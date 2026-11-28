@@ -1786,6 +1786,25 @@ body.tut-on #hint .hint-x {
   font: 12px ui-monospace, monospace;
   white-space: nowrap;
 }
+/* The one pointed at in Measure's list: plain to see among the others. */
+.pin.lit {
+  background: #ffd23a;
+  border-color: #fff;
+  color: #1f2125;
+  font-weight: 600;
+  z-index: 2;
+  box-shadow: 0 0 0 3px rgba(255, 210, 58, 0.35);
+}
+.measure-pin .measure-name {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.measure-pin > div:first-child {
+  min-width: 0;
+}
+.measure-pin.lit {
+  background: rgba(255, 210, 58, 0.14);
+}
 
 /* ---------------------------------------------------------- value panel */
 

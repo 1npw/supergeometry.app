@@ -11,6 +11,8 @@ import { hitToSel, sameSel, type AppContext, type Sel, type Tool } from "./tool"
 export interface MeasureHost extends AppContext {
   readonly pins: PinDef[];
   setPins(p: PinDef[]): void;
+  /** A pinned measurement shown lit on the model (null: none). */
+  lightPin(i: number | null): void;
 }
 
 interface Row {
@@ -72,6 +74,7 @@ export class MeasureTool implements Tool {
   }
 
   exit(): void {
+    this.app.lightPin(null);
     window.removeEventListener("resize", this.keepIn);
     this.card?.remove();
     this.app.ui.setHint(null);
@@ -92,8 +95,9 @@ export class MeasureTool implements Tool {
     } else {
       if (count >= 2 && (s.kind === "face" || s.kind === "edge" || s.kind === "vertex")) s = { kind: "body", body: s.body };
       const i = this.items.findIndex((x) => sameSel(x, s!));
+      // (Any number of them: faces add up to a total area, edges to a total length. Tapped again, one is let go.)
       if (i >= 0) this.items.splice(i, 1);
-      else this.items = [...this.items.slice(-1), s];
+      else this.items = [...this.items, s];
     }
     this.app.setSelection(this.items);
     this.render();
@@ -162,7 +166,7 @@ export class MeasureTool implements Tool {
       row.append(el("div", "measure-value", r.value), el("div", "measure-name", r.name));
       const pin = el("button", "icon-btn", "📌");
       pin.title = "Pin to always show";
-      pin.addEventListener("click", () => (this.app.addPin({ text: r.value, at: r.at, a: r.a, b: r.b }), this.render()));
+      pin.addEventListener("click", () => (this.app.addPin({ name: r.name.split(" · ")[0], text: r.value, at: r.at, a: r.a, b: r.b }), this.render()));
       row.append(pin);
       this.card.append(row);
     }
@@ -175,14 +179,32 @@ export class MeasureTool implements Tool {
       clear.addEventListener("click", () => (this.app.setPins([]), this.render()));
       head.append(clear);
       const list = el("div", "measure-pins");
+      // Each by what it measures, numbered among its own kind: "Minimum distance (2)". Pointed at, it is lit on the
+      // model - a list of bare numbers said nothing of which was which.
+      const seen = new Map<string, number>();
       pins.forEach((p, i) => {
         const row = el("div", "measure-pin");
-        row.append(el("div", "measure-value", p.text));
+        const kind = p.name ?? "Measurement";
+        const k = (seen.get(kind) ?? 0) + 1;
+        seen.set(kind, k);
+        const text = el("div", "");
+        text.append(el("div", "measure-value", p.text), el("div", "measure-name", `${kind} (${k})`));
+        row.append(text);
+        row.addEventListener("pointerenter", () => (row.classList.add("lit"), this.app.lightPin(i)));
+        row.addEventListener("pointerleave", () => (row.classList.remove("lit"), this.app.lightPin(null)));
+        // (A finger has no hover: a tap on the row lights it, another lets it go.)
+        row.addEventListener("click", (e) => {
+          if ((e.target as HTMLElement).closest("button")) return;
+          const on = !row.classList.contains("lit");
+          list.querySelectorAll(".measure-pin.lit").forEach((x) => x.classList.remove("lit"));
+          row.classList.toggle("lit", on);
+          this.app.lightPin(on ? i : null);
+        });
         const off = el("button", "icon-btn");
         off.type = "button";
         off.title = "Unpin";
         off.innerHTML = icons.close;
-        off.addEventListener("click", () => (this.app.setPins(this.app.pins.filter((_, k) => k !== i)), this.render()));
+        off.addEventListener("click", () => (this.app.lightPin(null), this.app.setPins(this.app.pins.filter((_, n) => n !== i)), this.render()));
         row.append(off);
         list.append(row);
       });
@@ -196,13 +218,27 @@ export class MeasureTool implements Tool {
   private measurements(): Row[] {
     const out: Row[] = [];
     const info = this.items.map((s) => this.describe(s)).filter((x): x is Described => !!x);
-    for (const d of info) out.push(...d.rows);
+    const mid = (p: Vec3, q: Vec3): Vec3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    const middle = (ps: Vec3[]): Vec3 => [0, 1, 2].map((k) => ps.reduce((s, p) => s + p[k], 0) / ps.length) as Vec3;
+    // The order: how far apart two things are at their nearest, then between their middles; then area; then the rest.
     if (info.length === 2) {
       const [a, b] = info;
-      const mid = (p: Vec3, q: Vec3): Vec3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
-      out.push({ name: "Distance (centers)", value: fmtLen(dist(a.anchor, b.anchor)), at: mid(a.anchor, b.anchor), a: a.anchor, b: b.anchor });
       const m = closestPair(a.points, b.points);
       out.push({ name: "Minimum distance", value: fmtLen(m.d), at: mid(m.p, m.q), a: m.p, b: m.q });
+      out.push({ name: "Distance (centers)", value: fmtLen(dist(a.anchor, b.anchor)), at: mid(a.anchor, b.anchor), a: a.anchor, b: b.anchor });
+    }
+    // Faces add up: one total, not a line for each. (One face alone: its own area, with what kind of face it is.)
+    const faces = this.items.flatMap((s) => (s.kind === "face" ? [this.app.view.body(s.body)?.faces[s.face]] : [])).filter((f): f is NonNullable<typeof f> => !!f);
+    if (faces.length > 1) out.push({ name: `Total surface area · ${faces.length} faces`, value: fmtArea(faces.reduce((s, f) => s + f.area, 0)), at: middle(faces.map((f) => f.center)) });
+    // ...and so do edges.
+    const edges = this.items.flatMap((s) => (s.kind === "edge" ? [this.app.view.body(s.body)?.edges[s.edge]] : [])).filter((e): e is NonNullable<typeof e> => !!e);
+    if (edges.length > 1) out.push({ name: `Total length · ${edges.length} edges`, value: fmtLen(edges.reduce((s, e) => s + e.length, 0)), at: middle(edges.map((e) => e.mid)) });
+    // Each thing's own sizes - with many picked, not its area or its length again (those are in the totals).
+    const first = (d: Described) => d.rows.filter((r) => /^Surface area/.test(r.name));
+    for (const d of info) if (faces.length <= 1) out.push(...first(d));
+    for (const d of info) out.push(...d.rows.filter((r) => !/^Surface area/.test(r.name) && !(edges.length > 1 && /^Length/.test(r.name)) && !(info.length > 2 && /^(Diameter|Radius)/.test(r.name))));
+    if (info.length === 2) {
+      const [a, b] = info;
       if (this.deltas) {
         const d = sub(b.anchor, a.anchor);
         ["X", "Y", "Z"].forEach((n, i) => {

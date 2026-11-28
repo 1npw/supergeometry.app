@@ -743,7 +743,10 @@ export class Sentence {
 
   private render(): void {
     const b = (this.built = this.build());
-    this.root.style.display = b.bare ? "none" : "";
+    // (Out of sight, but still in its place: undo and redo stand by it, and with the line gone altogether they
+    // dropped off the bottom of the screen.)
+    this.root.style.visibility = b.bare ? "hidden" : "";
+    this.root.style.pointerEvents = b.bare ? "none" : "";
     const fresh = b.about !== this.about;
     this.about = b.about;
     // The pick, then its tool: the sentence goes on from the word it started with.

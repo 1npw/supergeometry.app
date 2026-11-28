@@ -694,6 +694,11 @@ export class App implements AppContext {
     this.ui.toast(`Pinned ${pin.text}`);
   }
 
+  /** A pinned measurement pointed at in Measure's list (null: none): shown lit on the model. */
+  lightPin(i: number | null): void {
+    this.pinLayer.light(i);
+  }
+
   private showPins(): void {
     this.pinLayer.set(this.pins, settings.value.showPinned);
   }

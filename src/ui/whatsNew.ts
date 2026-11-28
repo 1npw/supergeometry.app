@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-28",
     added: [
+      "Measure: tap as many faces as you like and their areas add up to one Total surface area (edges add up to a Total length). With two things picked the list starts with Minimum distance, then Distance (centers), then the area. Pinned measurements are named and numbered, like Minimum distance (2), and pointing at one in the list lights it up on the model.",
       "The Section and Isolate buttons at the left edge pulse for as long as a section is on or bodies are isolated, so it is plain why the model is not shown whole and which button brings it back.",
       "Measure opens in a window of its own: drag it by its top bar to wherever it is out of the way, and close it with its X. It stays short. The pinned measurements are listed in it, each with its own X to unpin, and only that list scrolls when there are many. The bottom line is out of the way while Measure is on: all it had was a second X.",
       "Mirror a body (or a feature) across a line you draw: Draw mirror line, beside Mirror plane on the bottom line. Two taps on the floor set the line, catching on the grid, corners and edge ends, and the mirror stands upright on it. No plane has to be made first.",
@@ -45,6 +46,7 @@ export const UPDATES: Update[] = [
       "The timelapse can be saved as a video: the dot beside Play in History (tap it twice: the first tap lights it, the second records), or File > Export MP4 timelapse. It plays from the first step and saves the model with each step's name, without the panels or the grid, the app's name in the corner, 1280 x 720 (upright on a phone held upright). The time a step takes to build is left out. A browser that can't record MP4 saves a WebM instead, with its length written in so players show how long it is and can jump about in it. Keep the app on screen while it records.",
     ],
     fixed: [
+      "Undo and redo stay where they are while Measure is on. They dropped off the bottom of the screen.",
       "Sketch: the length box of a line being drawn follows the pointer again. With the number pad on, the box showed the first length it had and then stood still, on every line of a chain. A length you type still holds while the pointer moves.",
       "The Shaders and Settings windows open right beside their button. With History open they opened a History's width away from it, even when History was short and nowhere near. Their button, and the Section, Isolate and Measure buttons, now pulse while on.",
       "Show hidden edges (Shaders > Options) reads properly. Hidden edges are dark dashes that stand out on every face, light ones on a dark body; only the part of an edge that really is behind something is dashed, so the edges in front stay whole; and the dashes keep their size as you zoom.",

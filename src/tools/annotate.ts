@@ -401,6 +401,7 @@ export class PinLayer {
   set(pins: PinDef[], visible: boolean): void {
     this.lines.forEach((l) => (this.group.remove(l.group), l.dispose()));
     this.labels.forEach((l) => l.remove());
+    this.light(null);
     this.pins = pins;
     this.visible = visible;
     this.lines = [];
@@ -419,12 +420,36 @@ export class PinLayer {
     this.view.requestRender();
   }
 
+  /** The pin pointed at in the list of pinned measurements (null: none): its label lit, and its line drawn bright. */
+  private litAt: number | null = null;
+  private litLine: DimLine | null = null;
+  light(i: number | null): void {
+    if (i === this.litAt) return;
+    this.litAt = i;
+    if (this.litLine) {
+      this.view.overlay.remove(this.litLine.group);
+      this.litLine.dispose();
+      this.litLine = null;
+    }
+    this.labels.forEach((tag, k) => tag.classList.toggle("lit", k === i));
+    const p = i === null ? undefined : this.pins[i];
+    if (p?.a && p.b) {
+      this.litLine = new DimLine(this.view, 0xffd23a, true);
+      this.litLine.set(p.a, p.b);
+      this.view.overlay.add(this.litLine.group);
+    }
+    this.layout();
+    this.view.requestRender();
+  }
+
   private layout(): void {
     this.lines.forEach((l) => l.layout());
+    this.litLine?.layout();
     this.pins.forEach((p, i) => {
       const s = this.view.toScreen(p.at);
       const tag = this.labels[i];
-      tag.hidden = !this.visible || !s;
+      // (The one pointed at shows even with the pinned ones switched off: that is how to tell which it is.)
+      tag.hidden = (!this.visible && i !== this.litAt) || !s;
       if (s) tag.style.transform = `translate(${Math.round(s[0])}px, ${Math.round(s[1])}px) translate(-50%, -50%)`;
     });
   }

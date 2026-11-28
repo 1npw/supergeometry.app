@@ -934,6 +934,8 @@ export type Units = "mm" | "cm" | "m" | "in" | "ft";
 
 /** A measurement pinned in 3D: a label, optionally with a dimension line a→b. */
 export interface PinDef {
+  /** What it measures ("Minimum distance"): said with it in the list of pinned measurements. */
+  name?: string;
   text: string;
   at: Vec3;
   a?: Vec3;

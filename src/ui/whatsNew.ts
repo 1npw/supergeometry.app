@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-29",
     added: [
+      "A pinned angle between two edges that meet is drawn with its arc at the corner, dashed like the lines of the other pins and bright when pointed at. Pinned labels that would sit on top of each other (a distance and an angle of the same two edges) are placed one under the other.",
       "Measure: an arrow beside the X folds the two options away (Include X, Y, Z deltas, Show pinned measurements) to leave more room for the values, and brings them back.",
       "Measure: pointing at a pinned measurement on the model lights it up in the Measure window too, and the pinned list scrolls to it when it is out of view. On a touch screen, tap the label.",
       "Measure starts with what is already picked: select the faces, edges or bodies first, then tap Measure, and their sizes are listed at once. With two straight edges picked the list has their Angle, ready to pin. Where the two edges meet at a corner it is the angle between them at that corner (120 degrees on a hexagon, not 60), and the pin sits on the corner.",

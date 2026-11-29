@@ -44,6 +44,16 @@ class DimLine {
     this.layout();
   }
 
+  /** A line through many points (an angle's arc), with no arrowheads. */
+  setPath(pts: Vec3[]): void {
+    this.bare = true;
+    this.a.set(...pts[0]);
+    this.b.set(...pts[pts.length - 1]);
+    this.line.geometry.setFromPoints(pts.map((p) => new Vector3(...p)));
+    this.layout();
+  }
+  private bare = false;
+
   layout(): void {
     const wpp = this.view.cam.worldPerPixel(this.view.height);
     if (!this.solid) {
@@ -54,7 +64,7 @@ class DimLine {
     }
     const dir = this.b.clone().sub(this.a);
     const len = dir.length();
-    const show = len > wpp * 20;
+    const show = !this.bare && len > wpp * 20;
     dir.normalize();
     const s = wpp * 11;
     for (const [i, h] of this.heads.entries()) {
@@ -390,6 +400,8 @@ export class PinLayer {
   private lines: DimLine[] = [];
   private labels: HTMLElement[] = [];
   private pins: PinDef[] = [];
+  /** How wide each label is (measured once: this runs every frame). */
+  private widths: number[] = [];
   private visible = true;
   private host = document.getElementById("pins")!;
 
@@ -404,11 +416,13 @@ export class PinLayer {
     this.light(null);
     this.pins = pins;
     this.visible = visible;
+    this.widths = [];
     this.lines = [];
     this.labels = pins.map((p) => {
-      if (p.a && p.b) {
+      if ((p.a && p.b) || (p.path && p.path.length > 1)) {
         const l = new DimLine(this.view, 0x8fb4ff);
-        l.set(p.a, p.b);
+        if (p.path && p.path.length > 1) l.setPath(p.path);
+        else l.set(p.a!, p.b!);
         this.group.add(l.group);
         this.lines.push(l);
       }
@@ -444,9 +458,10 @@ export class PinLayer {
     }
     this.labels.forEach((tag, k) => tag.classList.toggle("lit", k === i));
     const p = i === null ? undefined : this.pins[i];
-    if (p?.a && p.b) {
+    if (p && ((p.a && p.b) || (p.path && p.path.length > 1))) {
       this.litLine = new DimLine(this.view, 0xffd23a, true);
-      this.litLine.set(p.a, p.b);
+      if (p.path && p.path.length > 1) this.litLine.setPath(p.path);
+      else this.litLine.set(p.a!, p.b!);
       this.view.overlay.add(this.litLine.group);
     }
     this.layout();
@@ -456,12 +471,20 @@ export class PinLayer {
   private layout(): void {
     this.lines.forEach((l) => l.layout());
     this.litLine?.layout();
+    // Labels that would lie on one another (two things pinned of the same pick: the distance between two edges and
+    // their angle are both said at the middle) go one under the other.
+    const taken: { x: number; y: number; w: number }[] = [];
     this.pins.forEach((p, i) => {
       const s = this.view.toScreen(p.at);
       const tag = this.labels[i];
       // (The one pointed at shows even with the pinned ones switched off: that is how to tell which it is.)
       tag.hidden = (!this.visible && i !== this.litAt) || !s;
-      if (s) tag.style.transform = `translate(${Math.round(s[0])}px, ${Math.round(s[1])}px) translate(-50%, -50%)`;
+      if (!s || tag.hidden) return;
+      const w = (this.widths[i] ||= tag.offsetWidth || 60);
+      let y = s[1];
+      for (let n = 0; n < 12 && taken.some((t) => Math.abs(t.x - s[0]) < (t.w + w) / 2 + 2 && Math.abs(t.y - y) < 22); n++) y += 24;
+      taken.push({ x: s[0], y, w });
+      tag.style.transform = `translate(${Math.round(s[0])}px, ${Math.round(y)}px) translate(-50%, -50%)`;
     });
   }
 }

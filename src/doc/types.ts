@@ -957,6 +957,8 @@ export interface PinDef {
    */
   of?: PinOf[];
   nth?: number;
+  /** A line through these points drawn with it, where a straight one from `a` to `b` will not do: an angle's arc. */
+  path?: Vec3[];
   text: string;
   at: Vec3;
   a?: Vec3;

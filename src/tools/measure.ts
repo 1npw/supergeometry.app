@@ -24,6 +24,8 @@ interface Row {
   at: Vec3;
   a?: Vec3;
   b?: Vec3;
+  /** A line through these points instead (an angle's arc). */
+  path?: Vec3[];
 }
 
 /** Where the Measure window was moved to (its top left corner, on the page): it opens there again. */
@@ -226,7 +228,7 @@ export class MeasureTool implements Tool {
       const kind = baseName(r.name);
       const nth = rows.filter((x) => baseName(x.name) === kind).indexOf(r);
       const of = this.items.every((s) => s.kind === "body" || s.kind === "face" || s.kind === "edge" || s.kind === "vertex") ? (structuredClone(this.items) as PinOf[]) : undefined;
-      pin.addEventListener("click", () => (this.app.addPin({ name: kind, ...(of ? { of, nth } : {}), text: r.value, at: r.at, a: r.a, b: r.b }), this.render()));
+      pin.addEventListener("click", () => (this.app.addPin({ name: kind, ...(of ? { of, nth } : {}), text: r.value, at: r.at, a: r.a, b: r.b, ...(r.path ? { path: r.path } : {}) }), this.render()));
       row.append(pin);
       this.card.append(row);
     }
@@ -300,8 +302,8 @@ export function remeasured(view: Viewport, pin: PinDef): PinDef | null {
   const rows = measureRows(view, pin.of as Sel[], /^(Δ|Point)/.test(pin.name), true).filter((r) => baseName(r.name) === pin.name);
   const r = rows[pin.nth ?? 0];
   if (!r) return null;
-  const { a: _a, b: _b, ...rest } = pin;
-  return { ...rest, text: r.value, at: r.at, ...(r.a && r.b ? { a: r.a, b: r.b } : {}) };
+  const { a: _a, b: _b, path: _p, ...rest } = pin;
+  return { ...rest, text: r.value, at: r.at, ...(r.a && r.b ? { a: r.a, b: r.b } : {}), ...(r.path ? { path: r.path } : {}) };
 }
 
 /** What can be measured about the things picked (and between two of them). `strict`: nothing unless every one is there. */
@@ -328,6 +330,21 @@ export function measureRows(view: Viewport, items: Sel[], deltas: boolean, stric
       const cos = corner ? dot(corner.u, corner.v) / (len(corner.u) * len(corner.v) || 1) : Math.abs(dot(a.dir!, b.dir!));
       const ang = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
       angle = { name: "Angle", value: `${trim(ang, 2)}°`, at: corner?.at ?? mid(a.anchor, b.anchor) };
+      // At a corner: the arc from one edge round to the other, a third of the way along the shorter one, and the
+      // angle said at the middle of it.
+      const th = (ang * Math.PI) / 180;
+      if (corner && th > 0.02 && th < Math.PI - 0.02) {
+        const [lu, lv] = [len(corner.u), len(corner.v)];
+        const r = Math.min(lu, lv) / 3;
+        const path: Vec3[] = [];
+        for (let k = 0; k <= 24; k++) {
+          const t = k / 24;
+          const [p, q] = [Math.sin((1 - t) * th) / Math.sin(th), Math.sin(t * th) / Math.sin(th)];
+          path.push([0, 1, 2].map((i) => corner!.at[i] + r * ((p * corner!.u[i]) / lu + (q * corner!.v[i]) / lv)) as Vec3);
+        }
+        angle.path = path;
+        angle.at = path[12];
+      }
     }
     const edgePair = items.length === 2 && items.every((s) => s.kind === "edge");
     if (info.length === 2) {

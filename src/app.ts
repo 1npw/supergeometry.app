@@ -10,7 +10,9 @@ import { showLibrary } from "./ui/library";
 import { showAbout } from "./ui/about";
 import { day, showWhatsNew } from "./ui/whatsNew";
 import { initAssistant } from "./ui/assistant";
-import { findAction, openCommandSearch, showShortcuts } from "./ui/commands";
+import { findAction, flatten, openCommandSearch, showShortcuts } from "./ui/commands";
+import { customKeys, KeyRunner, strokeOf, type KeyCommand } from "./ui/keymap";
+import { setKeySource, showKeys } from "./ui/keysWindow";
 import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, ImageFeature, LoftFeature, PathRef, PinDef, PinOf, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
 import { emptyDoc } from "./doc/types";
 import { editedStep } from "./doc/freeformEdits";
@@ -1845,6 +1847,13 @@ export class App implements AppContext {
     }
     const target = e.target as HTMLElement;
     if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) return;
+    // Shortcuts set by hand (Settings > Controls > Custom) come first: one runs its command, the start of a longer
+    // one waits for the rest, and the app's own key of a command that was given another does nothing.
+    const stroke = this.input.dragging ? null : strokeOf(e);
+    if (stroke && this.keyRunner.press(stroke)) {
+      e.preventDefault();
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (mod && k === "z") {
@@ -1905,19 +1914,23 @@ export class App implements AppContext {
     }
     if (this.tool !== this.selectTool) return;
     // The booleans: Ctrl+U / B / I.
+    // (A key that several commands share - E is Extrude's and Offset Face's - is still the others' when one of them
+    // has been given a shortcut of its own: only that one is left out.)
+    const kept = (labels: string[]) => labels.filter((l) => !this.reboundTool(l));
     if (mod && !e.shiftKey && (k === "u" || k === "b" || k === "i")) {
-      if (this.runCommand([{ u: "Union", b: "Subtract", i: "Intersect" }[k]])) e.preventDefault();
+      if (this.runCommand(kept([{ u: "Union", b: "Subtract", i: "Intersect" }[k]]))) e.preventDefault();
       return;
     }
     if (mod || e.altKey) return;
     if (k === "x") return void (e.preventDefault(), this.searchCommands());
     if (e.key === "?") return void showShortcuts();
     const none = !this.selection.length;
-    if (k === "s" && none) return void this.setTool(new SketchTool(this));
-    if (k === "f" && none) return void this.fit();
+    if (k === "s" && none && !this.reboundTool("Sketch")) return void this.setTool(new SketchTool(this));
+    if (k === "f" && none && !("app:fit" in customKeys.all)) return void this.fit();
     // A drawing tool's letter with nothing picked: a sketch, with that tool (once its plane is picked).
     const draw: Record<string, "line" | "arc" | "circle" | "rect" | "polygon" | "spline" | "offset" | "trim"> = { l: "line", a: "arc", c: "circle", r: "rect", g: "polygon", i: "spline", o: "offset", t: "trim" };
-    if (draw[k] && none && !e.shiftKey) return void this.setTool(new SketchTool(this, { kind: draw[k] }));
+    const drawName: Record<string, string> = { line: "Line", arc: "Arc", circle: "Circle", rect: "Rectangle", polygon: "Polygon", spline: "Spline", offset: "Offset Edge", trim: "Trim" };
+    if (draw[k] && none && !e.shiftKey && !(`sketch:${drawName[draw[k]]}` in customKeys.all)) return void this.setTool(new SketchTool(this, { kind: draw[k] }));
     // A modeling tool's letter: that tool, for what's picked (or waiting for it).
     const tools: Record<string, string[]> = {
       e: ["Extrude", "Offset Face"],
@@ -1931,11 +1944,73 @@ export class App implements AppContext {
       w: ["Sweep"],
       o: ["Offset Edge"],
     };
-    if (tools[k] && !e.shiftKey && this.runCommand(tools[k])) e.preventDefault();
+    if (tools[k] && !e.shiftKey && this.runCommand(kept(tools[k]))) e.preventDefault();
+  }
+
+  /** Has this tool of the menus been given a shortcut of its own (or none)? Its own key is then not its any more. */
+  private reboundTool(label: string): boolean {
+    return Object.keys(customKeys.all).some((id) => id.startsWith("tool:") && (id === `tool:${label}` || id.endsWith(` › ${label}`)));
   }
 
   /** Where the pointer was last over the view (Space zooms to the face there). */
   private pointerAt: [number, number] | null = null;
+
+  private keyRunner = new KeyRunner(
+    () => this.keyCommands(),
+    () => (this.tool instanceof SketchTool ? "sketch" : this.tool === this.selectTool ? "model" : "other"),
+  );
+
+  /**
+   * Every command a shortcut can be given to (Settings > Controls > Custom), with the shortcut the app gives it:
+   * the app's own (undo, save, search...), every tool of the menus, and a sketch's tools.
+   */
+  keyCommands(): KeyCommand[] {
+    const out: KeyCommand[] = [];
+    const app = (id: string, label: string, def: string | undefined, run: () => unknown) => out.push({ id: `app:${id}`, label, group: "General", def, run: () => (run(), true) });
+    app("undo", "Undo", "Ctrl+Z", () => this.undo());
+    app("redo", "Redo", "Ctrl+Shift+Z", () => this.redo());
+    app("save", "Save project", "Ctrl+S", () => this.save());
+    app("search", "Search commands", "Ctrl+F", () => this.searchCommands());
+    app("all", "Select all", "Ctrl+A", () => this.tool.selectAll?.());
+    app("through", "Select Through", "Ctrl+Shift+S", () => this.view.setSelectThrough(!this.view.selectThrough));
+    app("fit", "Fit the view", "F", () => this.fit());
+    app("list", "Keyboard shortcuts (the list)", "?", () => showShortcuts());
+    app("custom", "Custom shortcuts (this window)", undefined, () => showKeys());
+    ["Default view", "Front view", "Back view", "Top view", "Bottom view", "Right view", "Left view"].forEach((label, i) => app(`view${i + 1}`, label, `Ctrl+${i + 1}`, () => this.viewByNumber(i + 1)));
+    // The tools of the menus, each once, by where it is. (The letters the app gives some of them.)
+    const DEF: Record<string, string> = { Sketch: "S", Extrude: "E", "Offset Face": "E", Fillet: "F", Shell: "H", "Move/Rotate": "M", Translate: "N", Scale: "S", Revolve: "V", Sweep: "W", "Offset Edge": "O", Union: "Ctrl+U", Subtract: "Ctrl+B", Intersect: "Ctrl+I" };
+    const seen = new Set<string>();
+    for (const x of flatten(this.mainTools())) {
+      if (!x.item.run || seen.has(x.path)) continue;
+      seen.add(x.path);
+      const top = x.path.split(" › ")[0];
+      out.push({ id: `tool:${x.path}`, label: x.label, where: x.path, group: top === x.label ? "Tools" : top, def: DEF[x.label] ?? (x.item.shortcut && x.item.shortcut.length <= 2 ? x.item.shortcut.toUpperCase() : undefined), run: () => this.tool === this.selectTool && this.runCommand([x.label]) });
+    }
+    // A sketch's tools: in a sketch, as its buttons run them; from the model, those that draw begin a sketch.
+    const SKETCH: [string, string?, ("line" | "arc" | "circle" | "rect" | "polygon" | "spline" | "offset" | "trim")?][] = [
+      ["Select", "V"], ["Line", "L", "line"], ["Arc", "A", "arc"], ["Spline", "I", "spline"], ["Rectangle", "R", "rect"], ["Circle", "C", "circle"], ["Ellipse"], ["Polygon", "G", "polygon"], ["Text"], ["Project", "P"], ["Offset Edge", "O", "offset"], ["Fill Pattern"],
+      ["Fillet"], ["Chamfer"], ["Mirror"], ["Trim", "T", "trim"], ["Align"], ["Extend", "E"], ["Split"], ["Move/Rotate", "M"], ["Rotate About"], ["Scale", "S"], ["Pattern"], ["Construction"],
+    ];
+    for (const [label, def, kind] of SKETCH)
+      out.push({
+        id: `sketch:${label}`,
+        label,
+        group: "Sketch",
+        def,
+        anywhere: !!kind,
+        run: () => {
+          if (this.tool instanceof SketchTool) {
+            const hit = flatten(this.ui.offered()).find((a) => a.label.trim().toLowerCase() === label.toLowerCase() && a.item.run && !a.item.disabled);
+            hit?.item.run!();
+            return !!hit;
+          }
+          if (!kind || this.tool !== this.selectTool || this.selection.length) return false;
+          this.setTool(new SketchTool(this, { kind }));
+          return true;
+        },
+      });
+    return out;
+  }
 
   /** The picked sketch curves and edges, as paths (one per sketch, one per body): what Fill starts with. */
   private pickedCurves(): PathRef[] {
@@ -2054,6 +2129,10 @@ export class App implements AppContext {
     // Help and Tutorial: placeholders for now.
     // A newer build out? More pulses and its Update item says NEW.
     this.updates = new Updates(() => this.store.flush());
+    // Shortcuts set by hand: the window that sets them reads the commands from here, and the buttons that show
+    // a key beside their name are drawn again when one changes.
+    setKeySource(() => this.keyCommands());
+    customKeys.onChange(() => this.ui.setBottom(this.bottomTools()));
     moreItem("m-update", () => void this.confirmReset());
     // Phones and tablets: an offer to add the app to the home screen (More → Install app too).
     const install = new Install((t) => this.ui.toast(t));

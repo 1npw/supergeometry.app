@@ -6205,6 +6205,110 @@ html[data-screen="phone"] .bim-props {
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100vh - 48px);
 }
+/* Shortcuts of one's own: every command, its key a button. */
+.dialog.shortcuts.keys {
+  width: min(520px, calc(100vw - 24px));
+  max-height: min(680px, calc(100dvh - 32px - var(--safe-t) - var(--safe-b)));
+}
+.keys-find {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  outline: 0;
+}
+.keys-find:focus {
+  border-color: rgba(61, 139, 255, 0.85);
+}
+.keys-note {
+  min-height: 2.6em;
+}
+.keys-note.bad {
+  color: #ff8a8a;
+}
+.keys-body {
+  min-height: 0;
+  gap: 2px;
+  padding-right: 2px;
+}
+.keys-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0 3px 6px;
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+.keys-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.keys-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.keys-name small {
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.keys-key {
+  flex: none;
+  min-width: 92px;
+  max-width: 190px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: 600 12px ui-monospace, monospace;
+  text-align: center;
+}
+.keys-key:hover {
+  border-color: rgba(61, 139, 255, 0.6);
+}
+.keys-key.none {
+  color: var(--muted);
+  font-weight: 400;
+}
+.keys-key.changed {
+  border-color: rgba(61, 139, 255, 0.85);
+  color: #8fbcff;
+}
+.keys-key.recording {
+  border-color: #ffc23d;
+  color: #ffc23d;
+  background: rgba(255, 194, 61, 0.1);
+}
+.keys-reset {
+  flex: none;
+  background: none;
+  width: 30px;
+  height: 30px;
+}
+.keys-reset svg {
+  width: 15px;
+  height: 15px;
+}
+.keys-foot {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.keys-foot button:disabled {
+  opacity: 0.4;
+}
 .shortcuts-body {
   overflow-y: auto;
   display: flex;

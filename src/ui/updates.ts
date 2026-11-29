@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-29",
     added: [
+      "Shortcuts of your own. Settings > Controls (it was Mouse) has Custom under Keyboard shortcuts: a window with every command and tool, each with its key. Tap a key and press the new one: a single press, or two or three in a row, with or without Ctrl, Alt and Shift. Backspace takes a shortcut away, the small arrow puts the app's own back, and Reset all restores everything. They are kept on this device.",
       "More > Update says what the update brings. Before you take it, the window lists the new things and the fixes of the newer version, with its number. When you already have the newest version it says so, and the Update line in More reads Latest version. With no connection it asks as before.",
       "Measure: the pinned list has its own undo and redo, left of Clear all. They take back and bring back pinning, unpinning and Clear all, and leave the steps of the model alone.",
       "Measure: the window is narrower on phones, and a whole body lists its Volume first, then Surface area, then Size.",

@@ -5,6 +5,7 @@ import { screenClass, watchScreenClass } from "../device";
 import type { FeatureError } from "../kernel/protocol";
 import { evaluate, toDisplay, trim, UNIT_LABEL, units } from "../units";
 import { icons, type IconName } from "./icons";
+import { shownKey } from "./keymap";
 import { DIALOG_ACTION } from "./dialogAction";
 import { numpadInput, typingInto } from "./numpad";
 import { selectAll, textField } from "./textField";
@@ -2112,7 +2113,8 @@ function toolButton(item: ToolItem, withLabel: boolean): HTMLButtonElement {
     const l = el("span", "tool-label");
     const top = el("span", "tool-name", item.label);
     if (item.beta) top.append(betaTag());
-    if (item.shortcut) top.append(el("kbd", "", item.shortcut));
+    const key = shownKey(item.label, item.shortcut, document.body.classList.contains("sketching"));
+    if (key) top.append(el("kbd", "", key));
     l.append(top);
     if (item.sub) l.append(el("span", "tool-sub", item.sub));
     b.append(l);

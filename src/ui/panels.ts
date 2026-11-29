@@ -5,6 +5,7 @@
 // button at the top. (Their lists are still kept by id: other parts of the
 // app open them.)
 
+import { customCount, showKeys } from "./keysWindow";
 import type { SavedView, Units, Vec3 } from "../doc/types";
 import type { DocStore } from "../doc/store";
 import { MOUSE_PRESETS, mousePreset, settings, type Settings } from "../settings";
@@ -107,17 +108,27 @@ export function setupRightColumn(ui: UI, view: Viewport, store: DocStore, onUnit
   // to it. Only where there is a mouse.
   lists.mouse = (host) => {
     const s = settings.value;
-    const now = mousePreset(s.mouse);
-    host.append(heading("Mouse like in"));
-    for (const m of MOUSE_PRESETS) {
-      const row = choiceRow(m.apps, now.id === m.id, () => (settings.set("mouse", m.id), ui.refreshPopover()));
-      row.title = m.text;
-      host.append(row);
+    // (The mouse's part only where there is a mouse; the keyboard's everywhere - a tablet may have one.)
+    if (matchMedia("(any-pointer: fine)").matches) {
+      const now = mousePreset(s.mouse);
+      host.append(heading("Mouse like in"));
+      for (const m of MOUSE_PRESETS) {
+        const row = choiceRow(m.apps, now.id === m.id, () => (settings.set("mouse", m.id), ui.refreshPopover()));
+        row.title = m.text;
+        host.append(row);
+      }
+      host.append(el("div", "pop-note", now.text));
+      host.append(heading("Wheel"));
+      host.append(toggleRow("Forward zooms out", s.wheelReverse, (v) => settings.set("wheelReverse", v)));
+      host.append(el("div", "pop-note", "Always: the wheel zooms where the pointer is, a plain right drag turns the view, Alt + left drag turns it too (a trackpad), and a left drag on empty space draws a box to select with."));
     }
-    host.append(el("div", "pop-note", now.text));
-    host.append(heading("Wheel"));
-    host.append(toggleRow("Forward zooms out", s.wheelReverse, (v) => settings.set("wheelReverse", v)));
-    host.append(el("div", "pop-note", "Always: the wheel zooms where the pointer is, a plain right drag turns the view, Alt + left drag turns it too (a trackpad), and a left drag on empty space draws a box to select with."));
+    // Shortcuts of one's own: a window with every command and its keys.
+    host.append(heading("Keyboard shortcuts"));
+    const custom = el("button", "pop-row pop-nav");
+    const n = customCount();
+    custom.append(el("span", "", "Custom"), el("span", "pop-value", n ? `${n} changed` : "All default"), el("span", "pop-chev", "›"));
+    custom.addEventListener("click", () => (ui.closePopover(), showKeys()));
+    host.append(custom);
   };
 
   // Views (standard and saved): the button at the view cube's bottom right.
@@ -244,7 +255,7 @@ export function setupRightColumn(ui: UI, view: Viewport, store: DocStore, onUnit
         nav("Snapping", snaps ? `${snaps} of ${Object.keys(s.snap).length} on` : "Off", "snap"),
         nav("Appearance", `${s.ortho ? "Orthographic" : "Perspective"}${s.showGrid ? "" : " · no grid"}`, "appearance"),
       );
-      if (matchMedia("(any-pointer: fine)").matches) host.append(nav("Mouse", mousePreset(s.mouse).apps.split(",")[0], "mouse"));
+      host.append(nav("Controls", matchMedia("(any-pointer: fine)").matches ? mousePreset(s.mouse).apps.split(",")[0] : "Shortcuts", "mouse"));
       // The switches last, under the rows that open a list. Quick buttons: the round buttons beside what is picked
       // (off for working from the line at the bottom alone).
       const quick = toggleRow("Quick buttons", s.quickButtons, (v) => settings.set("quickButtons", v));

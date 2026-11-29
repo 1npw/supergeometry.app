@@ -1,3 +1,4 @@
+import { shownKey } from "../ui/keymap";
 import { AssemblyTool } from "../assembly/assemblyTool";
 import { QuickActions, type QuickKind, type QuickPlace } from "./quickActions";
 import { circleAxis } from "./slots";
@@ -520,7 +521,8 @@ export class SelectTool implements Tool {
     }
     if (e.ctrlKey || e.metaKey) return false;
     const want = k === "delete" || k === "backspace" ? "DEL" : k.toUpperCase();
-    const action = flatten(this.actions()).find((a) => a.shortcut?.toUpperCase() === want && !a.disabled && a.run);
+    // (Its key as it is now: a tool given a shortcut of its own in Settings is not run by its old letter.)
+    const action = flatten(this.actions()).find((a) => shownKey(a.label, a.shortcut, false)?.toUpperCase() === want && !a.disabled && a.run);
     if (action) {
       action.run!();
       return true;

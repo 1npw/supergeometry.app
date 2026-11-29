@@ -468,6 +468,14 @@ function faceKey(f: Face, R: Vec3, size: number): string | null {
     }
     // (Its two ends together, whichever is which: an edge may run either way round.)
     parts.push(sum[0] + sum[3], sum[1] + sum[4], sum[2] + sum[5], sum[6], sum[7], sum[8]);
+    // (And how far out its edges lie: a hole centred in a face sums to the same point whatever its size - a plate
+    // whose hole was made wider was measured with the old hole, and a join to it refused.)
+    let spread = 0;
+    for (const e of edges) {
+      const [p0, pm] = [e.startPoint, e.pointAt(0.5)];
+      for (const q of [p0, pm]) spread += (q.x - R[0]) ** 2 + (q.y - R[1]) ** 2 + (q.z - R[2]) ** 2;
+    }
+    parts.push(spread);
     return `${f.orientation}|${parts.join(",")}`;
   } catch {
     return null;

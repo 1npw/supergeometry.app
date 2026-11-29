@@ -166,6 +166,11 @@ export function entitiesWire(entities: SketchEntity[], ids: string[], plane: Pla
         edges.push(makeBSplineApproximation(pts, { tolerance: Math.max(1e-6, run * 1e-6), degMax: 5, degMin: 3 }));
         continue;
       }
+      // (A spline of two points: a straight line through space - it fell through to the flat curve, heights lost.)
+      if (pts.length === 2 && run > 1e-9) {
+        edges.push(makeLine(pts[0], pts[1]));
+        continue;
+      }
     }
     for (const p of entityPrims(e)) {
       if (p.t === "line") edges.push(makeLine(toWorld(plane, p.a), toWorld(plane, p.b)));

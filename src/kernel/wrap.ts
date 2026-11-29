@@ -7,6 +7,7 @@ import type { Vec3 } from "../doc/types";
 import { add, cross, dist, dot, len, norm, scale, sub } from "../geom";
 import { cylinderOf } from "./faceEdit";
 import { measureVolume, quickVolume } from "./ocFree";
+import { subShapes } from "./health";
 
 const tup = (v: { toTuple(): number[] }) => v.toTuple() as Vec3;
 
@@ -102,15 +103,23 @@ function seen(e: Edge, o: Vec3, n: Vec3, body: Shape3D, eps: number): boolean {
   // Run all the way inside the body, it's hidden too: the distance measured is
   // to the faces round it, not 0 (a circle drawn on a block's top went through
   // onto its bottom). Its middle inside, then.
+  // (Asked of each solid: of the body as a whole - a compound once a hole or a rounding has been made in it - the
+  // kernel never says "inside", and a circle drawn on a plate's top went through onto its bottom.)
   const mid = makeVertex(scale(add(q, pp), 0.5));
-  const at = new oc.BRepExtrema_DistShapeShape();
   try {
-    at.LoadS1(body.wrapped);
-    at.LoadS2(mid.wrapped);
-    at.Perform();
-    return !(at.IsDone() && at.InnerSolution());
+    for (const solid of subShapes(body, "SOLID")) {
+      const at = new oc.BRepExtrema_DistShapeShape();
+      try {
+        at.LoadS1(solid);
+        at.LoadS2(mid.wrapped);
+        at.Perform();
+        if (at.IsDone() && at.InnerSolution()) return false;
+      } finally {
+        at.delete();
+      }
+    }
+    return true;
   } finally {
-    at.delete();
     mid.delete();
   }
 }

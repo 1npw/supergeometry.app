@@ -754,12 +754,18 @@ function findFace(body: Shape3D, ok: (f: Face) => boolean, center: Vec3, area: n
 }
 
 function replacePlaneDirect(body: Shape3D, F: Face, to: PlaneDef): Shape3D {
-  const L = sizeOf(body) * 4;
+  const old = planeOf(F);
+  const nn = norm(to.normal);
+  // The new plane's origin brought over the face (the same plane): the spaces cut with are centred on it, and an
+  // origin far off (another body's face, the ground plane's middle) left them nowhere near the body - nothing done,
+  // nothing said. And long enough to reach the plane, however far off it is.
+  const gap = dot(sub(old.origin, to.origin), nn);
+  const origin = sub(old.origin, scale(nn, gap));
+  const L = sizeOf(body) * 4 + 2 * Math.abs(gap);
   const E = faceColumn(body, F, L);
   const behind = (pl: PlaneDef) => halfSpace({ ...pl, normal: scale(pl.normal, -1), xDir: xDirFor(scale(pl.normal, -1)) }, L);
   const front = (pl: PlaneDef) => halfSpace(pl, L);
-  const old = planeOf(F);
-  const neu: PlaneDef = { ...to, normal: norm(to.normal), xDir: xDirFor(norm(to.normal)) };
+  const neu: PlaneDef = { ...to, origin, normal: nn, xDir: xDirFor(nn) };
   let out = body;
   const grow = E.intersect(front(old)).intersect(behind(neu));
   if (!isEmpty(grow)) out = out.fuse(grow);

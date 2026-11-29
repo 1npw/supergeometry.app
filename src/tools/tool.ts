@@ -322,7 +322,7 @@ export function bodiesOf(sel: Sel[]): string[] {
  * Cancel, a selection's tools), then the view's: Zoom to Fit and the
  * on/off view switches. (x, y): the pointer, in the canvas's pixels.
  */
-export function viewMenu(app: AppContext, x: number, y: number, head: (MenuRow | "-")[]): void {
+export function viewMenu(app: AppContext, x: number, y: number, head: (MenuRow | "-")[], search = false): void {
   const r = app.view.canvas.getBoundingClientRect();
   const s = settings.value;
   const flip = (k: "showGrid" | "showAxes" | "showEdges" | "showHiddenEdges", label: string): MenuRow => ({ label, checked: s[k], run: () => settings.set(k, !settings.value[k]) });
@@ -335,5 +335,5 @@ export function viewMenu(app: AppContext, x: number, y: number, head: (MenuRow |
     flip("showAxes", "Show World Axes"),
     flip("showEdges", "Show Edges"),
     flip("showHiddenEdges", "Show Hidden Edges"),
-  ]);
+  ], search);
 }

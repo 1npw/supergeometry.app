@@ -479,7 +479,8 @@ export class SelectTool implements Tool {
       const ids = this.pickedIds();
       if (ids.length) rows.push("-", { label: "Reveal in Items", run: () => this.app.revealInItems(ids) });
     }
-    viewMenu(this.app, p.x, p.y, rows);
+    // (The menu starts with a search for any tool - with something picked, its own tools are found first.)
+    viewMenu(this.app, p.x, p.y, rows, true);
   }
 
   key(e: KeyboardEvent): boolean {

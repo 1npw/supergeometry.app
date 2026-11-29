@@ -2132,6 +2132,7 @@ export class App implements AppContext {
     // Shortcuts set by hand: the window that sets them reads the commands from here, and the buttons that show
     // a key beside their name are drawn again when one changes.
     setKeySource(() => this.keyCommands());
+    this.ui.menuTools = () => [...this.ui.offered(), ...this.mainTools()];
     customKeys.onChange(() => this.ui.setBottom(this.bottomTools()));
     moreItem("m-update", () => void this.confirmReset());
     // Phones and tablets: an offer to add the app to the home screen (More → Install app too).

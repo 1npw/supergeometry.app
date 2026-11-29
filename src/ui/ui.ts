@@ -6,6 +6,7 @@ import type { FeatureError } from "../kernel/protocol";
 import { evaluate, toDisplay, trim, UNIT_LABEL, units } from "../units";
 import { icons, type IconName } from "./icons";
 import { shownKey } from "./keymap";
+import { flatten, score, type Listed } from "./commands";
 import { DIALOG_ACTION } from "./dialogAction";
 import { numpadInput, typingInto } from "./numpad";
 import { selectAll, textField } from "./textField";
@@ -830,28 +831,93 @@ export class UI {
    * key hint, a tick for on/off ones), "-" for a dim line. Closes on a pick,
    * Esc, or a press anywhere else. Kept on screen (phones, a corner click).
    */
-  menu(x: number, y: number, rows: (MenuRow | "-")[]): void {
+  menu(x: number, y: number, rows: (MenuRow | "-")[], search = false): void {
     this.closeMenu();
     const m = el("div", "ctx-menu");
     m.id = "ctx-menu";
     m.setAttribute("role", "menu");
-    for (const r of rows) {
-      if (r === "-") {
-        m.append(el("div", "ctx-sep"));
-        continue;
-      }
-      const b = el("button", "ctx-row");
-      b.setAttribute("role", r.checked === undefined ? "menuitem" : "menuitemcheckbox");
-      if (r.checked !== undefined) b.setAttribute("aria-checked", String(r.checked));
-      b.disabled = !!r.disabled;
-      b.append(el("span", "ctx-tick", r.checked ? "✓" : ""), el("span", "ctx-label", r.label), el("span", "ctx-key", r.shortcut ?? ""));
-      b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this.closeMenu();
-        r.run();
+    const list = el("div", "ctx-rows");
+    const fill = (rows: (MenuRow | "-")[], lit = -1) => {
+      list.replaceChildren();
+      rows.forEach((r, i) => {
+        if (r === "-") return void list.append(el("div", "ctx-sep"));
+        const b = el("button", `ctx-row${i === lit ? " on" : ""}`);
+        b.setAttribute("role", r.checked === undefined ? "menuitem" : "menuitemcheckbox");
+        if (r.checked !== undefined) b.setAttribute("aria-checked", String(r.checked));
+        b.disabled = !!r.disabled;
+        b.append(el("span", "ctx-tick", r.checked ? "✓" : ""), el("span", "ctx-label", r.label), el("span", "ctx-key", r.shortcut ?? ""));
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.closeMenu();
+          r.run();
+        });
+        list.append(b);
       });
-      m.append(b);
+    };
+    fill(rows);
+    // Search, first in the menu: type the start of a tool's name - its name is filled in for you, the tools that
+    // fit are listed under it, and Enter takes the one that is lit (the arrows move to another).
+    let find: HTMLInputElement | null = null;
+    if (search && this.menuTools) {
+      const all = () => {
+        const seen = new Set<string>();
+        return flatten(this.menuTools!()).filter((c) => c.item.run && !c.item.disabled && !seen.has(c.label) && !!seen.add(c.label));
+      };
+      const input = (find = document.createElement("input"));
+      input.className = "ctx-find";
+      input.type = "text";
+      input.placeholder = "Search tools";
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.setAttribute("aria-label", "Search tools");
+      let found: Listed[] = [];
+      let at = 0;
+      const show = () =>
+        fill(
+          found.map((c) => ({ label: c.label, shortcut: c.path.includes(" › ") ? c.path.split(" › ").slice(0, -1).join(" › ") : (c.item.shortcut ?? ""), run: () => c.item.run!() })),
+          at,
+        );
+      input.addEventListener("input", (e) => {
+        const typed = input.value.slice(0, input.selectionStart ?? input.value.length);
+        if (!typed.trim()) return fill(rows);
+        // Names that start with what is typed come first, then the rest that fit, best first.
+        const q = typed.trim().toLowerCase();
+        found = all()
+          .map((c) => ({ c, s: (c.label.toLowerCase().startsWith(q) ? 100 : 0) + (score(q, c.label) ?? -1e9) }))
+          .filter((x) => x.s > -1e8)
+          .sort((a, b) => b.s - a.s)
+          .slice(0, 8)
+          .map((x) => x.c);
+        at = 0;
+        // (The rest of the first name, picked out: the next letter typed goes over it. Not while letters are being
+        // taken away - it would come straight back.)
+        const first = found[0]?.label;
+        if (first && first.toLowerCase().startsWith(typed.toLowerCase()) && !(e as InputEvent).inputType?.startsWith("delete")) {
+          input.value = first;
+          input.setSelectionRange(typed.length, first.length);
+        }
+        if (found.length) show();
+        else list.replaceChildren(el("div", "ctx-none", "No tool of that name"));
+      });
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") return;
+        e.stopPropagation();
+        if (!found.length || !input.value.trim()) return;
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          at = (at + (e.key === "ArrowDown" ? 1 : found.length - 1)) % found.length;
+          input.value = found[at].label;
+          show();
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          const c = found[at];
+          this.closeMenu();
+          c.item.run!();
+        }
+      });
+      m.append(input);
     }
+    m.append(list);
     document.body.append(m);
     const w = m.offsetWidth;
     const h = m.offsetHeight;
@@ -875,8 +941,12 @@ export class UI {
         removeEventListener("wheel", away, true);
       };
     });
-    (m.querySelector("button:not(:disabled)") as HTMLButtonElement | null)?.focus({ preventScroll: true });
+    if (find) find.focus({ preventScroll: true });
+    else (m.querySelector("button:not(:disabled)") as HTMLButtonElement | null)?.focus({ preventScroll: true });
   }
+
+  /** Every tool there is to search among from the right-click menu (the app says). */
+  menuTools: (() => ToolItem[]) | null = null;
 
   private menuOff: (() => void) | null = null;
 

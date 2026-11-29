@@ -74,7 +74,9 @@ export class VariableTags {
     this.nameInput.autocomplete = "off";
     this.nameInput.spellcheck = false;
     this.nameInput.title = "The variable's name. Tab: its value.";
-    this.box.append(this.boxName, this.nameInput, el("span", "vtag-box-name vtag-eq", "="), this.input, this.boxValue);
+    const tab = el("kbd", "vtag-tab", "⇥ Tab");
+    tab.title = "Tab switches between the name and the value";
+    this.box.append(this.boxName, this.nameInput, el("span", "vtag-box-name vtag-eq", "="), this.input, this.boxValue, tab);
     this.nameInput.addEventListener("input", () => (this.nameInput.size = Math.max(3, this.nameInput.value.length)));
     this.nameInput.addEventListener("keydown", (e) => {
       e.stopPropagation();

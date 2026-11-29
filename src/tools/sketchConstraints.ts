@@ -223,7 +223,7 @@ export class ConstraintGlyphs {
   private pointed: string | null = null;
   /** The curves picked in the sketch. */
   private focus = new Set<string>();
-  private editing: { id: string; input: HTMLInputElement } | null = null;
+  private editing: { id: string; input: HTMLInputElement; hint?: HTMLElement } | null = null;
 
   constructor(
     private view: Viewport,
@@ -393,14 +393,26 @@ export class ConstraintGlyphs {
         input.value = was = part === "name" ? variable.name : variable.value;
         input.title = part === "name" ? "The variable's name. Tab: its value." : `${variable.name}'s value. Tab: its name.`;
         input.classList.toggle("of-value", part === "value");
+        if (hint) hint.lastChild!.textContent = part === "name" ? "value" : "name";
         input.select();
       }
     });
-    if (variable) input.title = "The variable's name. Tab: its value.";
+    // (Over the box - the number pad opens under it - the Tab key and where it goes: no one guesses that the value
+    // is a Tab away.)
+    let hint: HTMLElement | undefined;
+    if (variable) {
+      input.title = "The variable's name. Tab: its value.";
+      hint = document.createElement("div");
+      hint.className = "cglyph-tab";
+      const key = document.createElement("kbd");
+      key.textContent = "⇥ Tab";
+      hint.append(key, document.createTextNode("value"));
+    }
     // (Left for somewhere else: the size typed so far is taken if the sketch can take it.)
     input.addEventListener("blur", () => this.editing?.input === input && (take(), this.endEdit()));
     this.host.append(input);
-    this.editing = { id, input };
+    if (hint) this.host.append(hint);
+    this.editing = { id, input, hint };
     chip.classList.add("editing");
     this.layout();
     input.focus();
@@ -414,6 +426,7 @@ export class ConstraintGlyphs {
     if (!ed) return;
     this.editing = null;
     ed.input.remove();
+    ed.hint?.remove();
     this.chips.get(ed.id)?.classList.remove("editing");
   }
 
@@ -542,7 +555,10 @@ export class ConstraintGlyphs {
       m.x = at[0];
       m.y = at[1];
       chip.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px) translate(-50%, -50%)`;
-      if (this.editing?.id === m.key) this.editing.input.style.transform = chip.style.transform;
+      if (this.editing?.id === m.key) {
+        this.editing.input.style.transform = chip.style.transform;
+        if (this.editing.hint) this.editing.hint.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1] - 27)}px) translate(-50%, -50%)`;
+      }
     }
     this.lines.setAttribute("d", d.line);
     this.heads.setAttribute("d", d.head);

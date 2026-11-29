@@ -1124,7 +1124,58 @@ function offsetByContinuation(body: Shape3D, F: Face, d: number): Shape3D {
 }
 
 /** Offset a face along its normal: flat faces move, cylinders change radius. */
+/**
+ * A flat face whose every neighbour stands upright on it (flat walls square to it, round walls with their axis
+ * along its normal - the top of a plate with its holes and rounded corners): moved along its normal it is the face
+ * itself pushed out as one piece and joined on, or pushed in and cut away. One cut, where carrying on each
+ * neighbour's surface in turn is a cut per neighbour: the top of an imported plate with dozens of holes took a
+ * minute to move 1 mm, and the tick seemed dead. Null where it is not that case (the old ways then): a neighbour
+ * that leans or bends, a move in deeper than the shortest wall, a result that is not exactly the face's area times
+ * the distance (something else stood in the way), or one with more faces than the body had.
+ */
+function offsetUpright(body: Shape3D, F: Face, d: number): Shape3D | null {
+  try {
+    if (F.geomType !== "PLANE" || !(Math.abs(d) > 1e-9)) return null;
+    const { origin, normal: n } = planeOf(F);
+    const tol = sizeOf(body) * 1e-7;
+    let depth = Infinity;
+    for (const g of neighbours(body, F)) {
+      if (g.geomType === "PLANE") {
+        if (Math.abs(dot(planeOf(g).normal, n)) > 1e-9) return null;
+      } else if (g.geomType === "CYLINDRE") {
+        const cy = cylinderOf(g);
+        if (!cy || Math.abs(Math.abs(dot(norm(cy.a), n)) - 1) > 1e-9) return null;
+      } else return null;
+      if (d < 0) {
+        // How far down the wall goes whole: to the nearest of its corners that is not on the face.
+        let top = Infinity;
+        for (const e of g.edges)
+          for (const p of [tup(e.startPoint), tup(e.endPoint)]) {
+            const h = -dot(sub(p, origin), n);
+            if (h > tol) top = Math.min(top, h);
+          }
+        depth = Math.min(depth, top);
+      }
+    }
+    if (d < 0 && !(-d < depth * (1 - 1e-6))) return null;
+    const slab = basicFaceExtrusion(F.clone(), new Vector(scale(n, d))) as Shape3D;
+    const out = sanity(body, d > 0 ? (body.fuse(slab) as Shape3D) : (body.cut(slab) as Shape3D));
+    const want = measureArea(F) * d;
+    const got = measureVolume(out) - measureVolume(body);
+    if (!(Math.abs(got - want) <= Math.abs(want) * 1e-6 + tol)) return null;
+    if (subShapes(out, "SOLID").length !== subShapes(body, "SOLID").length) return null;
+    // (Every wall one face with what was added to it: a wall left in two - a round whose outline on the face is
+    // not a true arc - is the old ways' to do.)
+    if (out.faces.length > body.faces.length) return null;
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 export function offsetFace(body: Shape3D, F: Face, d: number): Shape3D {
+  const direct = offsetUpright(body, F, d);
+  if (direct) return direct;
   // Curved neighbours, or a face with inward corners (a zigzag, an L): the
   // half-space trick would clip it to its convex part, so each edge carries on
   // along its own neighbour instead.

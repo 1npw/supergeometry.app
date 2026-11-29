@@ -40,6 +40,7 @@ export const UPDATES: Update[] = [
       "Sketch: a picked line is easier to tell apart. It is drawn wider with dark edges, so it no longer blends into the blue fill of the closed shape it belongs to.",
     ],
     fixed: [
+      "Offset Face on a big flat face with many holes (the top of an imported plate) is worked out at once. It took a minute or more for 1 mm, with Working… on the whole time, so the tick, the X and Escape seemed dead.",
       "A loft held by guides or connection points has a face for each side and exact ends, so cutting or intersecting it with another body works. A spline of two points with heights keeps them when used as a sweep path or loft guide.",
       "Project as Edge no longer marks the hidden far face once the body has a hole or a rounding.",
       "A Hole Pattern started from a counterbored or countersunk hole copies the whole hole, not only its narrow bore.",

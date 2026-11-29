@@ -2400,7 +2400,7 @@ export class App implements AppContext {
         }
       }
     }
-    const keeps = "Your project stays on this device - you can also save a copy to a file first.";
+    const keeps = "Your project stays on this device.";
     const choice = await this.ui.ask(
       news && coming ? `Update to version ${coming.version}?` : "Update?",
       news

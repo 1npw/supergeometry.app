@@ -137,6 +137,9 @@ export const icons = {
   eyeOff: svg('<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4"/><path d="M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/>'),
   check: svg('<path d="M5 12.5l4.5 4.5L19 7"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  /** Fold away (an arrow up) and bring back (an arrow down). */
+  foldUp: svg('<path d="M6 15l6-6 6 6"/>'),
+  foldDown: svg('<path d="M6 9l6 6 6-6"/>'),
   play: svg('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" fill-opacity=".25"/>'),
   pause: svg('<path d="M9 5.5v13M15 5.5v13"/>'),
   record: svg('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>'),

@@ -2373,6 +2373,16 @@ body.items-open #bottom-left {
   touch-action: none;
   user-select: none;
 }
+/* The arrow that folds the two switches away: a phone's (a big screen has the room). */
+.measure-fold {
+  display: none;
+}
+html[data-screen="phone"] .measure-fold {
+  display: inline-flex;
+}
+html[data-screen="phone"] .measure-card.folded .measure-toggle {
+  display: none;
+}
 .measure-bar:active {
   cursor: grabbing;
 }

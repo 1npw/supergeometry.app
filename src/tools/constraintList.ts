@@ -11,6 +11,7 @@
 import { icons } from "../ui/icons";
 import { numpadInput } from "../ui/numpad";
 import { el } from "../ui/ui";
+import { topLimit } from "./measure";
 
 export interface ConstraintRow {
   id: string;
@@ -58,7 +59,7 @@ export function showConstraintList(host: ConstraintListHost): { refresh(): void;
   const moveTo = (x: number, y: number) => {
     const r = box.getBoundingClientRect();
     const nx = Math.max(4, Math.min(window.innerWidth - r.width - 4, x));
-    const ny = Math.max(4, Math.min(window.innerHeight - Math.min(r.height, 80) - 4, y));
+    const ny = Math.max(topLimit(), Math.min(window.innerHeight - Math.min(r.height, 80) - 4, y));
     box.style.left = `${nx}px`;
     box.style.top = `${ny}px`;
     box.style.right = "auto";

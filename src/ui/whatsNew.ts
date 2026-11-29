@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-29",
     added: [
+      "Measure on a phone: an arrow beside the X folds the two options away (Include X, Y, Z deltas, Show pinned measurements) to leave more room for the values, and brings them back.",
       "Measure: pointing at a pinned measurement on the model lights it up in the Measure window too, and the pinned list scrolls to it when it is out of view. On a touch screen, tap the label.",
       "Measure starts with what is already picked: select the faces, edges or bodies first, then tap Measure, and their sizes are listed at once. With two straight edges picked the list has their Angle, ready to pin. Where the two edges meet at a corner it is the angle between them at that corner (120 degrees on a hexagon, not 60), and the pin sits on the corner.",
       "Pinned measurements follow the model. Change a size, drag a face or an edge, scale the body or undo a step, and every pinned value is measured again and moves with what it measures. Measurements pinned before this update stay as they were: pin them again to have them follow.",
@@ -26,6 +27,7 @@ export const UPDATES: Update[] = [
       "Sketch: a picked line is easier to tell apart. It is drawn wider with dark edges, so it no longer blends into the blue fill of the closed shape it belongs to.",
     ],
     fixed: [
+      "The Measure window (and the sketch constraints window) can no longer be dragged up under the bar at the top of the page. On a phone its top ended up behind the project name and the File, Items and More buttons, and every try to drag it back pressed one of them.",
       "Sketch: with two lines picked, tapping the angle box and pressing Enter keeps that angle as a constraint, shown on the drawing as an angle dimension. Before, the angle was only kept when a different number was typed over it.",
       "Sketch: a second angle set on a line that already had one no longer throws the shape about. The first angle came to mean its opposite, and the line at its other side swung over to make it true. Each angle now stays the number it was given.",
     ],

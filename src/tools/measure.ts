@@ -28,6 +28,17 @@ interface Row {
 
 /** Where the Measure window was moved to (its top left corner, on the page): it opens there again. */
 let placed: { x: number; y: number } | null = null;
+/** Its two switches folded away (a phone's arrow beside the X): room for the values on a small screen. */
+let folded = false;
+
+/**
+ * The highest a movable window may go: under the bar across the top of the page. Dragged up under the project's
+ * name and File, Items, More, its top bar was behind them - every try to drag it back pressed one of those.
+ */
+export function topLimit(): number {
+  const bar = document.getElementById("topbar")?.getBoundingClientRect();
+  return bar && bar.height ? bar.bottom + 4 : 4;
+}
 
 /**
  * Measure: tap faces, edges or bodies; a window lists what can be measured
@@ -72,7 +83,7 @@ export class MeasureTool implements Tool {
     if (!c) return;
     const r = c.getBoundingClientRect();
     const nx = Math.max(4, Math.min(window.innerWidth - r.width - 4, x));
-    const ny = Math.max(4, Math.min(window.innerHeight - Math.min(r.height, 80) - 4, y));
+    const ny = Math.max(topLimit(), Math.min(window.innerHeight - Math.min(r.height, 80) - 4, y));
     c.style.width = `${r.width}px`;
     c.style.left = `${nx}px`;
     c.style.top = `${ny}px`;
@@ -166,7 +177,15 @@ export class MeasureTool implements Tool {
     close.innerHTML = icons.close;
     close.addEventListener("pointerdown", (e) => e.stopPropagation());
     close.addEventListener("click", () => this.app.setTool(null));
-    bar.append(close);
+    // (A phone: an arrow that folds the two switches away, and brings them back.)
+    const fold = el("button", "icon-btn measure-fold");
+    fold.type = "button";
+    fold.title = folded ? "Show the options" : "Hide the options";
+    fold.innerHTML = folded ? icons.foldDown : icons.foldUp;
+    fold.addEventListener("pointerdown", (e) => e.stopPropagation());
+    fold.addEventListener("click", () => ((folded = !folded), this.render()));
+    bar.append(fold, close);
+    this.card.classList.toggle("folded", folded);
     let grab: { id: number; dx: number; dy: number } | null = null;
     bar.addEventListener("pointerdown", (e) => {
       const r = this.card!.getBoundingClientRect();

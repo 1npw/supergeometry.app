@@ -1554,6 +1554,41 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
             }
           }
         }
+        // Several edges rounded (or bevelled) at once that came out loose: where they meet, the kernel can leave a
+        // corner whose pieces do not quite reach each other - "sound" only because it marks the corner as good to
+        // within a millimetre or so. Drawn, that is a dark slit beside the round and stray marks on it. One edge
+        // after another has no such corner to patch: taken instead where it comes out tight.
+        if (result && edges.length > 1 && ((f.type === "fillet" && !f.g2 && !r2 && !f.chord) || (f.type === "chamfer" && !d2))) {
+          const slack = sizeOf(body) * 1e-4;
+          const was = looseness(result);
+          if (was > slack) {
+            try {
+              // (Each made plain as a step's result is - flat faces flat - before the next edge is worked on it; and
+              // a hair smaller where the exact size fails, as above.)
+              const one = (b: Shape3D, list: Edge[]): Shape3D => {
+                let last: unknown = null;
+                for (const k of [1, 1 - 1e-6, 1 - 1e-5, 1 - 1e-4, 1 - 1e-3]) {
+                  try {
+                    const r = f.radius * k;
+                    return flatSplinesPlain((f.type === "fillet" ? b.fillet(r, (finder) => finder.inList(list)) : b.chamfer(r, (finder) => finder.inList(list))) as Shape3D);
+                  } catch (err) {
+                    last = err;
+                  }
+                }
+                // (The kernel will not round it there: the app's own exact round, as for a round too big for a face.)
+                if (f.type === "fillet") return flatSplinesPlain(blendFillet(b, list, f.radius, false));
+                throw last;
+              };
+              const each = oneAfterAnother(body, edges.map((e) => [e]), one);
+              if (each && looseness(each) < Math.min(slack, was / 10)) {
+                result = each;
+                editNotes.push(`The edges were ${f.type === "fillet" ? "rounded" : "bevelled"} one after another: all at once, the corner where they meet came out with a gap.`);
+              }
+            } catch (err) {
+              if (isFault(err)) throw err;
+            }
+          }
+        }
         // Too big for a face beside it (OpenCascade gives up): built as a true round that
         // cuts on through that face's far edge (overflow: keep surface).
         if (!result && f.type === "fillet" && !f.g2 && !r2 && !f.chord) {
@@ -5998,6 +6033,19 @@ function edgesApart(body: Shape3D, edges: Edge[]): Edge[][] | null {
     else runs.push([i]);
   });
   return runs.length > 1 ? runs.map((r) => r.map((i) => edges[i])) : null;
+}
+
+/** How far off a body's loosest corner is allowed to be (the biggest tolerance of its vertices): next to nothing on a clean one. */
+function looseness(s: Shape3D): number {
+  const oc = getOC();
+  const ex = new oc.TopExp_Explorer(s.wrapped, oc.TopAbs_ShapeEnum.TopAbs_VERTEX, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+  let most = 0;
+  try {
+    for (; ex.More(); ex.Next()) most = Math.max(most, oc.BRep_Tool.Tolerance(oc.TopoDS.Vertex(ex.Current())));
+  } finally {
+    ex.delete();
+  }
+  return most;
 }
 
 /**

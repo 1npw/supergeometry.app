@@ -38,6 +38,7 @@ export const UPDATES: Update[] = [
       "Sketch: a picked line is easier to tell apart. It is drawn wider with dark edges, so it no longer blends into the blue fill of the closed shape it belongs to.",
     ],
     fixed: [
+      "Fillet or chamfer on several edges that meet could leave a dark slit beside the round and stray marks on it. The corner where the rounds met was built with a gap. When that happens the edges are now rounded one after another, which comes out clean, and the step says so in a note.",
       "A pinned measurement stays on the faces and edges it was pinned on. Moving or turning a face could renumber the faces of its body, and a pin then measured a different face. Pins now find their faces and edges by where they are, which way they face and how big they are.",
       "The Measure window (and the sketch constraints window) can no longer be dragged up under the bar at the top of the page. On a phone its top ended up behind the project name and the File, Items and More buttons, and every try to drag it back pressed one of them.",
       "Sketch: with two lines picked, tapping the angle box and pressing Enter keeps that angle as a constraint, shown on the drawing as an angle dimension. Before, the angle was only kept when a different number was typed over it.",

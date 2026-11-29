@@ -90,6 +90,8 @@ export class Updates {
     setTimeout(() => void this.check(), 20_000);
     setInterval(due, 10 * 60_000);
     document.addEventListener("visibilitychange", due);
+    // (More opened: what its Update item says - NEW, or Latest version - is of now, not of ten minutes ago.)
+    document.getElementById("more-btn")?.addEventListener("click", () => Date.now() - this.asked >= 60_000 && void this.check());
   }
 
   /** When the site was last asked. */
@@ -99,7 +101,14 @@ export class Updates {
   private markPending(): void {
     document.body.classList.add("update-pending");
     const item = document.getElementById("m-update");
+    item?.querySelector(".update-latest")?.remove();
     if (item && !item.querySelector(".new-badge")) item.append(el("span", "new-badge", "NEW"));
+  }
+
+  /** The site was asked, and this page is the version that is out: the Update item says so, where NEW would be. */
+  private markLatest(): void {
+    const item = document.getElementById("m-update");
+    if (item && !item.querySelector(".new-badge") && !item.querySelector(".update-latest")) item.append(el("span", "menu-soon update-latest", "Latest version"));
   }
 
   /** Is a newer build out? Marks More if so. Returns whether it is. */
@@ -107,6 +116,7 @@ export class Updates {
     this.asked = Date.now();
     const mine = loadedBuild();
     const live = mine ? await liveBuild(mine) : null;
+    if (mine && live === mine) this.markLatest();
     if (!mine || !live || live === mine) return false;
     // Offline mode: the new version is downloaded now, so it's there next start even with no connection.
     if (this.offline?.on) await this.offline.download(false);

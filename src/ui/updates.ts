@@ -19,7 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-29",
     added: [
-      "More > Update says what the update brings. Before you take it, the window lists the new things and the fixes of the newer version, with its number. When you already have the newest version it says so. With no connection it asks as before.",
+      "More > Update says what the update brings. Before you take it, the window lists the new things and the fixes of the newer version, with its number. When you already have the newest version it says so, and the Update line in More reads Latest version. With no connection it asks as before.",
       "Measure: the pinned list has its own undo and redo, left of Clear all. They take back and bring back pinning, unpinning and Clear all, and leave the steps of the model alone.",
       "Measure: the window is narrower on phones, and a whole body lists its Volume first, then Surface area, then Size.",
       "Section View: the cut can be turned. Two curved double arrows sit in front of the yellow arrow: drag one to tip the cut up and down, the other to swing it left and right. It turns about a line through the foot of the arrow, a whole degree at a time, and the angle is shown as you drag.",

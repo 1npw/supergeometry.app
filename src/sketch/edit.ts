@@ -1304,9 +1304,10 @@ export function offsetEntity(e: SketchEntity, d: number): SketchEntity | null {
       const s = scaleXf(c.c, k);
       return { ...base, kind: "arc", a: s(e.a), m: s(e.m), b: s(e.b) };
     }
-    case "spline":
-    case "polyline": {
-      const pts = e.kind === "spline" ? samplePrim(entityPrims(e)[0], 0, 1) : e.points;
+    case "polyline":
+      return offsetPolyline(e, d, base);
+    case "spline": {
+      const pts = samplePrim(entityPrims(e)[0], 0, 1);
       const closed = e.closed;
       const sign = closed && signedArea(pts) < 0 ? -1 : 1;
       const out = pts.map((p, i) => {
@@ -1327,6 +1328,70 @@ export function offsetEntity(e: SketchEntity, d: number): SketchEntity | null {
       return { ...base, kind: "spline", points: fitSpline(closed ? out.slice(0, -1) : out, closed, Math.max(size * 2e-4, 1e-9)), closed, mode: "fit" };
     }
   }
+}
+
+/**
+ * A polyline moved sideways by `d` (out of a closed one, as the other curves go; an open one to the left of the way
+ * it runs): each side moved and the sides meeting again at sharp corners. (It was moved point by point along the
+ * line from the point before to the one after - right for a curve sampled finely, but every corner of an outline
+ * came out skewed, and of a closed one whose first point is not repeated at its end the first and last were moved
+ * the wrong way.) Null when a side would turn round: moved in that far, the shape is gone.
+ */
+function offsetPolyline(e: Extract<SketchEntity, { kind: "polyline" }>, d: number, base: { id: string; construction?: boolean }): SketchEntity | null {
+  const same = (p: Vec2, q: Vec2) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 1e-12 * Math.max(1, Math.hypot(p[0], p[1]));
+  let pts = e.points.filter((p, i) => i === 0 || !same(p, e.points[i - 1]));
+  const closed = e.closed;
+  if (closed && pts.length > 2 && same(pts[0], pts[pts.length - 1])) pts = pts.slice(0, -1);
+  const n = pts.length;
+  if (n < 2 || (closed && n < 3)) return null;
+  const sign = closed ? (signedArea(pts) < 0 ? -1 : 1) : -1;
+  // Each side, moved: a point on it and its direction.
+  type Side = { p: Vec2; t: Vec2 };
+  let sides: Side[] = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const t: Vec2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    sides.push({ p: [a[0] + t[1] * sign * d, a[1] - t[0] * sign * d], t });
+  }
+  /** Where two sides meet (side by side in one line: where the second starts). */
+  const meet = (s1: Side, s2: Side, at: Vec2): Vec2 => {
+    const den = s1.t[0] * s2.t[1] - s1.t[1] * s2.t[0];
+    if (Math.abs(den) < 1e-9) return [at[0] + (s2.p[0] - at[0]) - s2.t[0] * ((s2.p[0] - at[0]) * s2.t[0] + (s2.p[1] - at[1]) * s2.t[1]), at[1] + (s2.p[1] - at[1]) - s2.t[1] * ((s2.p[0] - at[0]) * s2.t[0] + (s2.p[1] - at[1]) * s2.t[1])];
+    const s = ((s2.p[0] - s1.p[0]) * s2.t[1] - (s2.p[1] - s1.p[1]) * s2.t[0]) / den;
+    return [s1.p[0] + s1.t[0] * s, s1.p[1] + s1.t[1] * s];
+  };
+  // The original corner each pair of sides meets at (kept with the sides, for sides side by side in one line).
+  let at: Vec2[] = sides.map((_, i) => pts[i]);
+  // A short side moved in so far that it turns round is left out, its neighbours meeting instead (a jag in a
+  // freehand outline); the shape gone when too few are left.
+  for (let round = 0; round <= n; round++) {
+    const m = sides.length;
+    const out: Vec2[] = [];
+    if (closed) for (let i = 0; i < m; i++) out.push(meet(sides[(i - 1 + m) % m], sides[i], at[i]));
+    else {
+      const first = pts[0];
+      const last = pts[n - 1];
+      out.push([sides[0].p[0], sides[0].p[1]]);
+      for (let i = 1; i < m; i++) out.push(meet(sides[i - 1], sides[i], at[i]));
+      const t = sides[m - 1].t;
+      const k = (last[0] - sides[m - 1].p[0]) * t[0] + (last[1] - sides[m - 1].p[1]) * t[1];
+      out.push([sides[m - 1].p[0] + t[0] * k, sides[m - 1].p[1] + t[1] * k]);
+      void first;
+    }
+    const bad = sides.findIndex((side, i) => {
+      const a = out[i];
+      const b = out[closed ? (i + 1) % m : i + 1];
+      return (b[0] - a[0]) * side.t[0] + (b[1] - a[1]) * side.t[1] <= 0;
+    });
+    if (bad < 0) return { ...base, kind: "polyline", points: out, closed };
+    if (!closed && (bad === 0 || bad === m - 1)) return null;
+    sides = sides.filter((_, i) => i !== bad);
+    at = at.filter((_, i) => i !== bad);
+    if (sides.length < (closed ? 3 : 1)) return null;
+  }
+  return null;
 }
 
 function signedArea(p: Vec2[]): number {
@@ -1353,6 +1418,7 @@ export function filletCorner(entities: SketchEntity[], at: Vec2, radius: number,
   const ends: { e: (typeof lines)[number]; end: "a" | "b" }[] = [];
   for (const e of lines) for (const end of ["a", "b"] as const) if (Math.hypot(e[end][0] - at[0], e[end][1] - at[1]) < tol) ends.push({ e, end });
   if (ends.length < 2) return roundCorner(list, at, radius, tol);
+  if (!(radius > 0)) return null;
   const [p, q] = ends;
   const corner = p.e[p.end];
   const farP = p.e[p.end === "a" ? "b" : "a"];
@@ -1363,14 +1429,20 @@ export function filletCorner(entities: SketchEntity[], at: Vec2, radius: number,
   const half = Math.acos(Math.max(-1, Math.min(1, cos))) / 2;
   if (half < 1e-3 || Math.PI / 2 - half < 1e-3) return null;
   const dist = radius / Math.tan(half);
-  if (dist > Math.hypot(...sub2(farP, corner)) || dist > Math.hypot(...sub2(farQ, corner))) return null;
-  const tp: Vec2 = [corner[0] + u[0] * dist, corner[1] + u[1] * dist];
-  const tq: Vec2 = [corner[0] + v[0] * dist, corner[1] + v[1] * dist];
+  const [lenP, lenQ] = [Math.hypot(...sub2(farP, corner)), Math.hypot(...sub2(farQ, corner))];
+  // (A rounding that takes a line's whole length - both corners of a side rounded by half of it: the line goes,
+  // the round runs on from the next one. More than its length: no room.)
+  const fits = (l: number) => dist <= l * (1 + 1e-9);
+  if (!fits(lenP) || !fits(lenQ)) return null;
+  const whole = (l: number) => Math.abs(dist - l) <= l * 1e-9;
+  const tp: Vec2 = whole(lenP) ? farP : [corner[0] + u[0] * dist, corner[1] + u[1] * dist];
+  const tq: Vec2 = whole(lenQ) ? farQ : [corner[0] + v[0] * dist, corner[1] + v[1] * dist];
   const bis = unit([u[0] + v[0], u[1] + v[1]]);
   const cdist = radius / Math.sin(half);
   const c: Vec2 = [corner[0] + bis[0] * cdist, corner[1] + bis[1] * cdist];
   const mid: Vec2 = [c[0] - bis[0] * radius, c[1] - bis[1] * radius];
   list = list.map((e) => (e === p.e ? { ...p.e, [p.end]: tp } : e === q.e ? { ...q.e, [q.end]: tq } : e));
+  list = list.filter((e) => !(e.kind === "line" && (e.id === p.e.id || e.id === q.e.id) && Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]) <= 1e-9 * Math.max(1, dist)));
   list.push({ id: uid(), kind: "arc", a: tp, m: mid, b: tq, construction: p.e.construction });
   return list;
 }

@@ -243,7 +243,7 @@ const baseName = (name: string) => name.split(" · ")[0];
  */
 export function remeasured(view: Viewport, pin: PinDef): PinDef | null {
   if (!pin.of?.length || !pin.name) return null;
-  const rows = measureRows(view, pin.of as Sel[], /^Δ/.test(pin.name), true).filter((r) => baseName(r.name) === pin.name);
+  const rows = measureRows(view, pin.of as Sel[], /^(Δ|Point)/.test(pin.name), true).filter((r) => baseName(r.name) === pin.name);
   const r = rows[pin.nth ?? 0];
   if (!r) return null;
   const { a: _a, b: _b, ...rest } = pin;
@@ -254,7 +254,7 @@ export function remeasured(view: Viewport, pin: PinDef): PinDef | null {
 export function measureRows(view: Viewport, items: Sel[], deltas: boolean, strict = false): Row[] {
   {
     const out: Row[] = [];
-    const info = items.map((s) => describe(view, s)).filter((x): x is Described => !!x);
+    const info = items.map((s) => describe(view, s, deltas)).filter((x): x is Described => !!x);
     if (strict && info.length !== items.length) return [];
     const mid = (p: Vec3, q: Vec3): Vec3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
     const middle = (ps: Vec3[]): Vec3 => [0, 1, 2].map((k) => ps.reduce((s, p) => s + p[k], 0) / ps.length) as Vec3;
@@ -310,7 +310,7 @@ export function measureRows(view: Viewport, items: Sel[], deltas: boolean, stric
   }
 }
 
-function describe(view: Viewport, s: Sel): Described | null {
+function describe(view: Viewport, s: Sel, deltas: boolean): Described | null {
   {
     if (s.kind !== "face" && s.kind !== "edge" && s.kind !== "body" && s.kind !== "vertex") return null;
     const b = view.body(s.body);
@@ -318,8 +318,10 @@ function describe(view: Viewport, s: Sel): Described | null {
     if (s.kind === "vertex") {
       const v = view.vertexOf(s.body, s.vertex);
       if (!v) return null;
-      // (A point has no size of its own: it is picked to measure from. Its X, Y, Z are not listed.)
-      return { rows: [], anchor: v, points: [v] };
+      // (A point has no size of its own: it is picked to measure from. Its X, Y, Z are listed only with the X, Y, Z
+      // deltas asked for.)
+      const u = UNIT_MM[units()];
+      return { rows: deltas ? [{ name: "Point (X, Y, Z)", value: v.map((c) => trim(c / u, 3)).join(", "), at: v }] : [], anchor: v, points: [v] };
     }
     if (s.kind === "face") {
       const f = b.faces[s.face];

@@ -66,7 +66,7 @@ import { ExtrudeOp, LoftOp, RevolveOp, SweepOp } from "./ops";
 import { splitRegions } from "./select";
 import { CopyToggle, copyMode } from "./copyToggle";
 import type { PanelItem, ToolItem } from "../ui/ui";
-import { evaluate, fmtLen, toDisplay, trim as trimNum, UNIT_LABEL, units } from "../units";
+import { bareExpr, evaluate, fmtLen, toDisplay, trim as trimNum, UNIT_LABEL, units, withUnitOf } from "../units";
 import { showConstraintList, type ConstraintRow } from "./constraintList";
 import type { ToolPointer } from "../view/input";
 import { dotMaterial, sketchToWorld } from "../view/viewport";
@@ -730,6 +730,18 @@ export class SketchTool implements Tool {
         return c.expr ?? (c.prop === "angle" ? trimNum(c.value, 2) : trimNum(toDisplay(c.value), 3));
       },
       edit: (id, text) => this.typeConstraintValue(id, text),
+      variable: (id) => {
+        const name = this.constraints.find((x) => x.id === id)?.expr?.trim();
+        const v = name ? this.app.store.doc.variables.find((x) => x.name === name) : undefined;
+        return v ? { name: v.name, value: bareExpr(v.expr) } : null;
+      },
+      isVariable: (name) => this.app.store.doc.variables.some((x) => x.name === name),
+      renameVar: (from, to) => {
+        const problem = this.app.renameVar(from, to);
+        this.app.ui.toast(problem ? `${from} → ${to}: ${problem}` : `${from} is ${to} now, everywhere it is used`, problem ? "error" : undefined);
+        return problem;
+      },
+      setVar: (name, text) => this.app.setVar(name, withUnitOf(text, this.app.store.doc.variables.find((x) => x.name === name)?.expr ?? "")),
     });
     this.glyphs.selected = this.selConstraint;
     this.glyphs.setFocus(this.kind === "select" ? this.selected : []);

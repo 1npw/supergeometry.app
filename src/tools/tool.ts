@@ -73,6 +73,10 @@ export interface AppContext {
   /** A sketch's curves plus the outline of the face it sits on (what regions are made of). */
   sketchCurves(id: string): SketchEntity[];
   mainTools(): ToolItem[];
+  /** Give a variable another name, everywhere it is used. What is wrong with the name, or null: done. */
+  renameVar(from: string, to: string): string | null;
+  /** Set a variable's formula; false when it isn't a valid value (nothing changes). */
+  setVar(name: string, expr: string): boolean;
   /** The first model on its way: a shape drawn, nothing solid yet - Extrude is the next step (it pulses). */
   firstShape(): boolean;
   bottomTools(): ToolItem[];

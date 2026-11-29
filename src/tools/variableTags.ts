@@ -27,6 +27,9 @@ export interface VariableTagsHost {
   check(name: string, expr: string, kind: VarKind): number | null;
   /** Set a variable's formula; false when it isn't a valid value (nothing changes). */
   setVariable(name: string, expr: string): boolean;
+  /** Give a variable another name, everywhere it is used. What is wrong with the name, or null: done. */
+  rename(from: string, to: string): string | null;
+  toast(text: string): void;
 }
 
 export class VariableTags {
@@ -39,6 +42,8 @@ export class VariableTags {
   private openName: string | null = null;
   private box = el("div", "dim-widget vtag-box");
   private input = document.createElement("input");
+  /** The variable's name, to type another over (Tab goes on to its value). */
+  private nameInput = document.createElement("input");
   private boxName = el("span", "vtag-box-name");
   private boxValue = el("span", "vtag-box-value");
   /** Under the box: the variables made from it, with their formulas. */
@@ -65,7 +70,19 @@ export class VariableTags {
     this.input.spellcheck = false;
     this.input.inputMode = "decimal";
     numpadInput(this.input);
-    this.box.append(this.boxName, this.input, this.boxValue);
+    this.nameInput.className = "vtag-name";
+    this.nameInput.autocomplete = "off";
+    this.nameInput.spellcheck = false;
+    this.nameInput.title = "The variable's name. Tab: its value.";
+    this.box.append(this.boxName, this.nameInput, el("span", "vtag-box-name vtag-eq", "="), this.input, this.boxValue);
+    this.nameInput.addEventListener("input", () => (this.nameInput.size = Math.max(3, this.nameInput.value.length)));
+    this.nameInput.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") (e.preventDefault(), this.close());
+      else if (e.key === "Escape") (e.preventDefault(), this.close(false));
+      // (Tab: on to the value, its number picked out to type over.)
+      else if (e.key === "Tab" && !e.shiftKey) (e.preventDefault(), this.input.focus(), selectAll(this.input), openNumpad(this.input));
+    });
     this.box.hidden = true;
     this.rel.hidden = true;
     this.box.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -76,6 +93,7 @@ export class VariableTags {
       e.stopPropagation();
       if (e.key === "Enter") (e.preventDefault(), this.close());
       else if (e.key === "Escape") (e.preventDefault(), this.close(false));
+      else if (e.key === "Tab") (e.preventDefault(), this.nameInput.focus(), this.nameInput.select());
     });
     document.body.append(this.box, this.rel);
     // A tap anywhere else puts the box away (the numpad's own keys don't count);
@@ -159,7 +177,10 @@ export class VariableTags {
     this.openName = name;
     this.undoGroup = {};
     this.pending = null;
-    this.boxName.textContent = `${MARK[this.kindOf(name)]} ${name} =`;
+    this.boxName.textContent = MARK[this.kindOf(name)];
+    this.nameInput.value = name;
+    this.nameInput.size = Math.max(3, name.length);
+    this.nameInput.classList.remove("invalid");
     this.input.dataset.kind = this.kindOf(name);
     this.input.value = bareExpr(this.exprOf(name));
     this.input.classList.remove("invalid");
@@ -168,15 +189,21 @@ export class VariableTags {
     this.showRelated();
     this.showValue();
     this.layout();
-    this.input.focus();
-    selectAll(this.input);
-    openNumpad(this.input);
+    // The name first, picked out to type another over; Tab goes on to the value.
+    this.nameInput.focus();
+    this.nameInput.select();
   }
 
   /** Put away: what was typed applies (unless `keep` is false: Esc puts it back as it was). */
   private close(keep = true): void {
     if (!this.openName) return;
     if (keep) this.apply();
+    // Another name typed: the variable has it from here on, everywhere it is used (said, where it cannot be).
+    const to = this.nameInput.value.trim();
+    if (keep && to && to !== this.openName) {
+      const problem = this.app.rename(this.openName, to);
+      this.app.toast(problem ? `${this.openName} → ${to}: ${problem}` : `${this.openName} is ${to} now, everywhere it is used`);
+    }
     this.pending = null;
     this.openName = null;
     this.box.hidden = true;

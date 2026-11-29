@@ -162,6 +162,12 @@ export interface GlyphHost {
   text(id: string): string;
   /** A size typed at the dimension itself: true if it was taken. */
   edit(id: string, text: string): boolean;
+  /** The variable a dimension's size is (its name, and its value as typed) - null where it is a number or a sum. */
+  variable?(id: string): { name: string; value: string } | null;
+  isVariable?(name: string): boolean;
+  /** What is wrong with the new name, or null: renamed, everywhere it is used. */
+  renameVar?(from: string, to: string): string | null;
+  setVar?(name: string, text: string): boolean;
 }
 
 interface Mark {
@@ -356,12 +362,21 @@ export class ConstraintGlyphs {
     input.spellcheck = false;
     input.value = this.sketch.text(id);
     numpadInput(input);
-    const was = input.value;
+    let was = input.value;
+    // A size that is a variable: the box has its name first (another typed over it renames the variable, or - the
+    // name of another variable - puts that one in its place), and Tab goes on to the variable's value, and back.
+    let part: "name" | "value" = "name";
+    let variable = this.sketch.variable?.(id) ?? null;
     const take = (): boolean => {
-      if (input.value.trim() === was.trim()) return true;
-      if (this.sketch.edit(id, input.value)) return true;
-      input.classList.add("invalid");
-      return false;
+      const text = input.value.trim();
+      if (text === was.trim()) return true;
+      let ok: boolean;
+      if (variable && part === "value") ok = !!this.sketch.setVar?.(variable.name, text);
+      else if (variable && /^[a-z_]\w*$/i.test(text) && !this.sketch.isVariable?.(text)) ok = this.sketch.renameVar?.(variable.name, text) === null;
+      else ok = this.sketch.edit(id, text);
+      if (ok) was = input.value;
+      else input.classList.add("invalid");
+      return ok;
     };
     input.addEventListener("pointerdown", (e) => e.stopPropagation());
     input.addEventListener("input", () => input.classList.remove("invalid"));
@@ -369,7 +384,19 @@ export class ConstraintGlyphs {
       e.stopPropagation();
       if (e.key === "Enter") (e.preventDefault(), take() && this.endEdit());
       if (e.key === "Escape") (e.preventDefault(), this.endEdit());
+      if (e.key === "Tab" && variable) {
+        e.preventDefault();
+        if (!take()) return;
+        variable = this.sketch.variable?.(id) ?? null;
+        if (!variable) return this.endEdit();
+        part = part === "name" ? "value" : "name";
+        input.value = was = part === "name" ? variable.name : variable.value;
+        input.title = part === "name" ? "The variable's name. Tab: its value." : `${variable.name}'s value. Tab: its name.`;
+        input.classList.toggle("of-value", part === "value");
+        input.select();
+      }
     });
+    if (variable) input.title = "The variable's name. Tab: its value.";
     // (Left for somewhere else: the size typed so far is taken if the sketch can take it.)
     input.addEventListener("blur", () => this.editing?.input === input && (take(), this.endEdit()));
     this.host.append(input);

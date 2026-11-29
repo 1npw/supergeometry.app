@@ -1,3 +1,4 @@
+import { nameProblem, renameVariable } from "./doc/renameVariable";
 import { isTouchDevice } from "./device";
 import { circleAxis } from "./tools/slots";
 import { CurvePointPlaneOp, EdgeAnglePlaneOp, FacePointPlaneOp, ThreePointPlaneOp } from "./tools/planeOps";
@@ -270,6 +271,8 @@ export class App implements AppContext {
     this.pinLayer = new PinLayer(this.view);
     this.varTags = new VariableTags(this.view, {
       variables: () => this.store.doc.variables,
+      toast: (text) => this.ui.toast(text),
+      rename: (from, to) => this.renameVar(from, to),
       check: (name, expr, kind) => {
         const list = this.store.doc.variables;
         setVariables(list.map((v) => (v.name === name ? { name, expr } : v)));
@@ -279,16 +282,7 @@ export class App implements AppContext {
           setVariables(list);
         }
       },
-      setVariable: (name, expr) => {
-        const list = this.store.doc.variables;
-        const next = list.map((v) => (v.name === name ? { name, expr } : v));
-        setVariables(next);
-        const bad = next.some((v) => evaluate(v.expr) === null);
-        setVariables(list);
-        if (bad) return false;
-        if (list.find((v) => v.name === name)?.expr !== expr) this.store.commit((d) => (d.variables = next));
-        return true;
-      },
+      setVariable: (name, expr) => this.setVar(name, expr),
     });
     // ƒx buttons on number fields create named variables.
     this.ui.variableFactory = (current) => createVariable(this, current);
@@ -736,6 +730,32 @@ export class App implements AppContext {
   /** The pinned measurement whose label is at that place on the page (null: none). */
   pinAt(clientX: number, clientY: number): number | null {
     return this.pinLayer.hit(clientX, clientY);
+  }
+
+  /** Give a variable another name, everywhere it is used. What is wrong with the name, or null: done. */
+  renameVar(from: string, to: string): string | null {
+    // (Tried on a copy: the name is taken everywhere it is used, or not at all.)
+    const trial = structuredClone(this.store.doc);
+    const problem = nameProblem(trial, from, to);
+    if (problem) return problem;
+    renameVariable(trial, from, to);
+    this.store.commit((d) => {
+      d.variables = trial.variables;
+      d.features = trial.features;
+    });
+    return null;
+  }
+
+  /** Set a variable's formula; false when it isn't a valid value (nothing changes). */
+  setVar(name: string, expr: string): boolean {
+    const list = this.store.doc.variables;
+    const next = list.map((v) => (v.name === name ? { name, expr } : v));
+    setVariables(next);
+    const bad = next.some((v) => evaluate(v.expr) === null);
+    setVariables(list);
+    if (bad) return false;
+    if (list.find((v) => v.name === name)?.expr !== expr) this.store.commit((d) => (d.variables = next));
+    return true;
   }
 
   /** A pinned measurement pointed at in Measure's list (null: none): shown lit on the model. */

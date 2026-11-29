@@ -66,7 +66,7 @@ import { ViewCube } from "./view/viewcube";
 import { PivotButton } from "./ui/pivot";
 import { HelpPanel } from "./ui/help";
 import { icons } from "./ui/icons";
-import { Updates } from "./ui/update";
+import { comingUpdate, Updates } from "./ui/update";
 import { Offline } from "./ui/offline";
 import { Install, isInstalled, isIOS, notice } from "./ui/install";
 import { onShortPage } from "./ui/steady";
@@ -2383,13 +2383,32 @@ export class App implements AppContext {
 
   /** More → Update: asked first (it reloads the app), with the option to save a copy. */
   private async confirmReset(): Promise<void> {
+    // What the update brings, asked of the site first (a moment's wait at most): this page only knows the list it
+    // was built with.
+    const coming = await comingUpdate();
+    const news = coming && (coming.added.length || coming.fixed.length) ? el("div", "update-news") : undefined;
+    if (news && coming) {
+      for (const [title, lines] of [["New", coming.added], ["Fixed", coming.fixed]] as const) {
+        if (!lines.length) continue;
+        news.append(el("div", "whats-new-kind", title));
+        const ul = el("ul", "");
+        for (const line of lines) ul.append(el("li", "", line));
+        news.append(ul);
+      }
+    }
+    const keeps = "Your project stays on this device - you can also save a copy to a file first.";
     const choice = await this.ui.ask(
-      "Update?",
-      "The app reloads with its newest version. Your project stays on this device - you can also save a copy to a file first.",
+      news && coming ? `Update to version ${coming.version}?` : "Update?",
+      news
+        ? `This update brings what is listed below. The app reloads with it. ${keeps}`
+        : coming
+          ? `You already have the newest version (${coming.version}): there is nothing new to bring in. Updating only loads the app's files afresh. ${keeps}`
+          : `The app reloads with its newest version. ${keeps}`,
       [
         { id: "reset", label: "Yes, update" },
         { id: "save", label: "Save a copy & update", primary: true },
       ],
+      news,
     );
     if (!choice) return;
     if (choice === "save") {

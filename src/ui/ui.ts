@@ -1047,12 +1047,14 @@ export class UI {
   }
 
   /** A question with a few answers (buttons); resolves with the chosen id, or null (Esc / Cancel). */
-  ask(title: string, note: string, choices: { id: string; label: string; primary?: boolean; /** Runs inside the tap itself (for things a browser only allows on a tap, like sharing). */ run?: () => void }[]): Promise<string | null> {
+  ask(title: string, note: string, choices: { id: string; label: string; primary?: boolean; /** Runs inside the tap itself (for things a browser only allows on a tap, like sharing). */ run?: () => void }[], more?: HTMLElement): Promise<string | null> {
     return new Promise((resolve) => {
       const back = el("div", "dialog-back");
       const box = el("div", "dialog");
       box.append(el("div", "panel-title", title));
       if (note) box.append(el("div", "dialog-note", note));
+      // (Something more to read under the note: what an update brings.)
+      if (more) box.append(more);
       const row = el("div", "panel-buttons");
       const close = (v: string | null) => {
         back.remove();

@@ -5,6 +5,36 @@
 // the app's files and reloads. Your project is saved first and stays.
 
 import { el } from "./ui";
+import { UPDATES, type Update } from "./updates";
+
+/** What the version that is out has and this page has not: its number, and the new lines of What's new. */
+export interface Coming {
+  version: string;
+  added: string[];
+  fixed: string[];
+}
+
+/**
+ * What an update would bring: asked of the site's /whats-new.json (the newest entries of What's new, written out
+ * with every build) and set against the list this page was built with. Null where the site cannot say (no
+ * connection, an older build on it); nothing in `added` and `fixed` where this page is the newest.
+ */
+export async function comingUpdate(): Promise<Coming | null> {
+  try {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 3500);
+    const res = await fetch(`/whats-new.json?check=${Date.now()}`, { cache: "no-store", signal: stop.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const live = (await res.json()) as { version?: unknown; updates?: Update[] };
+    if (typeof live.version !== "string" || !Array.isArray(live.updates)) return null;
+    const have = new Set(UPDATES.flatMap((u) => [...(u.added ?? []), ...(u.fixed ?? [])]));
+    const fresh = (pick: (u: Update) => string[] | undefined) => live.updates!.flatMap((u) => pick(u) ?? []).filter((line) => typeof line === "string" && !have.has(line));
+    return { version: live.version, added: fresh((u) => u.added), fixed: fresh((u) => u.fixed) };
+  } catch {
+    return null;
+  }
+}
 
 /** The app's main script of this page (its name changes with every build). */
 export function loadedBuild(): string | null {

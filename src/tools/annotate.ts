@@ -12,6 +12,12 @@ import type { Viewport } from "../view/viewport";
 
 const COLOR = 0xdfe6f3;
 
+/** Making a variable from a value box (the app says how): the window that asks its name, with the box's value in it. */
+let newVariable: ((value: string) => Promise<string | null>) | null = null;
+export function dimVariables(create: (value: string) => Promise<string | null>): void {
+  newVariable = create;
+}
+
 /** Dashed line a→b with screen-constant arrowheads at both ends. */
 class DimLine {
   readonly group = new Group();
@@ -208,6 +214,22 @@ export class DimWidget {
         if (sel.value) opts.onVariable!(sel.value);
       });
       this.box.append(sel);
+    } else if (opts.onInput && newVariable) {
+      // ƒx in a box that can be typed into: a variable made of its value. The window asks for its name; made, its
+      // name goes into the box in place of the number, and the size follows the variable from then on.
+      const fx = el("button", "dim-var dim-fx", "ƒx");
+      fx.type = "button";
+      fx.title = "Make a variable of this value";
+      fx.addEventListener("pointerdown", (e) => e.stopPropagation());
+      fx.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const name = await newVariable!(this.input.value.trim());
+        if (!name || !this.box.isConnected) return;
+        this.input.value = name;
+        this.input.dispatchEvent(new Event("input"));
+        opts.onCommit?.();
+      });
+      this.box.append(fx);
     }
     if (opts.onPin) {
       const pin = el("button", "dim-pin", "📌");

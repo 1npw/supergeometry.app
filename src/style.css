@@ -3850,6 +3850,14 @@ body.items-open #left-col {
 }
 
 /* ƒx: pick a variable for a value box. */
+button.dim-fx {
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1.2;
+}
+button.dim-fx:hover {
+  border-color: rgba(61, 139, 255, 0.85);
+}
 .dim-var {
   margin-left: 4px;
   background: #2b2e34;

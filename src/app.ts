@@ -28,7 +28,7 @@ import { freeformBodies } from "./doc/freeformCopies";
 import { KernelClient } from "./kernel/client";
 import type { ExportFormat, RegenResult } from "./kernel/protocol";
 import { settings } from "./settings";
-import { PinLayer } from "./tools/annotate";
+import { dimVariables, PinLayer } from "./tools/annotate";
 import { MeasureTool, remeasured } from "./tools/measure";
 import { BimTool } from "./bim/bimTool";
 import { openSheet } from "./bim/sheet";
@@ -294,6 +294,7 @@ export class App implements AppContext {
     this.ui.variableFactory = (current) => createVariable(this, current);
     this.ui.variableNames = () => this.store.doc.variables.map((v) => v.name);
     numpadVariables({ names: () => this.store.doc.variables.map((v) => v.name), create: (value) => createVariable(this, value) });
+    dimVariables((value) => createVariable(this, value));
     settings.onChange(() => this.showPins());
     // Quick buttons switched on or off (Settings): the tool in use shows its own, or takes them away, at once.
     let quick = settings.value.quickButtons;

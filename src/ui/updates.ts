@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-29",
     added: [
+      "Exported files are named after their body. One body exported (picked, isolated, or the only one in view) gives a file with that body's name: on its own while the project is still Untitled, after the project's name otherwise. Several bodies in one file keep the project's name. To name a body, use the pencil beside it in Items.",
       "File menu: the exports are in two groups. Export has STL, STEP, 3MF, GLB, USDZ and Each body separately; Export sketch has DXF and SVG. Tap a group and the menu shows just that group, with its name at the top as the way back.",
       "While Variables is on, a Vars button shows at the bottom of the right-edge column: tap it to switch the variables' tags off again. It is only there while they are on.",
       "A size that is a variable can be renamed and changed where it is shown. In a sketch, tap the dimension that reads a variable's name: the box has the name to type another over, and Tab goes on to the variable's value (Tab again goes back). A small button over the box says so and does the same when tapped: on a phone or tablet it reads Edit value, then Edit name. The same in the box of a variable's tag when Variables is on. A new name is taken everywhere the variable is used.",

@@ -1,3 +1,4 @@
+import { exportName } from "./doc/exportName";
 import { nameProblem, renameVariable } from "./doc/renameVariable";
 import { isTouchDevice } from "./device";
 import { circleAxis } from "./tools/slots";
@@ -2845,6 +2846,22 @@ export class App implements AppContext {
   }
 
   /** The bodies as a USDZ file (io/usdz.ts, fetched when first asked for); null: nothing to show. */
+  /**
+   * What an exported file is called (without its ending), from the bodies in it (none named: all of them). One body:
+   * its own name - by itself in a project that has no name yet, after the project's name otherwise (left out where
+   * it is the project's only body and was never named). Several: the project's name. Every export was the project's
+   * name alone: a body picked and exported for printing came out "Untitled" each time.
+   */
+  private exportName(ids: string[] = []): string {
+    return exportName(this.store.doc.name, (this.result?.bodies ?? []).map((b) => ({ id: b.id, name: b.name })), this.store.doc.names ?? {}, ids);
+  }
+
+  /** The bodies an export of the meshes takes: those picked or isolated, else those in view. */
+  private exportIds(): string[] {
+    const ids = chosenBodies(this);
+    return (this.result?.bodies ?? []).filter((b) => (ids.length ? ids.includes(b.id) : !this.view.isHidden(b.id))).map((b) => b.id);
+  }
+
   private async usdzFile(): Promise<Blob | null> {
     const ids = chosenBodies(this);
     const bodies = (this.result?.bodies ?? []).filter((b) => (ids.length ? ids.includes(b.id) : !this.view.isHidden(b.id)));
@@ -2860,7 +2877,7 @@ export class App implements AppContext {
       this.ui.setStatus("Exporting USDZ…");
       const blob = await this.usdzFile();
       if (!blob) return this.ui.toast("Nothing to export");
-      await this.deliver(blob, `${this.store.doc.name}.usdz`, how);
+      await this.deliver(blob, `${this.exportName(this.exportIds())}.usdz`, how);
     } catch (err) {
       this.ui.toast(`Export failed: ${(err as Error).message}`, "error");
     } finally {
@@ -2881,7 +2898,7 @@ export class App implements AppContext {
       const a = document.createElement("a");
       a.rel = "ar";
       a.href = url;
-      a.download = `${this.store.doc.name}.usdz`;
+      a.download = `${this.exportName(this.exportIds())}.usdz`;
       // (The viewer opens only for a link that holds a picture.)
       a.append(document.createElement("img"));
       a.click();
@@ -2901,7 +2918,7 @@ export class App implements AppContext {
     try {
       this.ui.setStatus("Exporting GLB…");
       const out = glb(await this.fineMeshes(bodies.map((b) => b.id)), this.store.doc.name);
-      await this.deliver(new Blob([out as BlobPart], { type: "model/gltf-binary" }), `${this.store.doc.name}.glb`, how);
+      await this.deliver(new Blob([out as BlobPart], { type: "model/gltf-binary" }), `${this.exportName(bodies.map((b) => b.id))}.glb`, how);
     } catch (err) {
       this.ui.toast(`Export failed: ${(err as Error).message}`, "error");
     } finally {
@@ -2964,7 +2981,7 @@ export class App implements AppContext {
         this.store.doc.name,
         step,
       );
-      await this.deliver(blob, `${this.store.doc.name}.3mf`, how);
+      await this.deliver(blob, `${this.exportName(bodies.map((b) => b.id))}.3mf`, how);
     } catch (err) {
       this.ui.toast(`Export failed: ${(err as Error).message}`, "error");
     } finally {
@@ -2979,7 +2996,7 @@ export class App implements AppContext {
     try {
       this.ui.setStatus(`Exporting ${bodies.length ? `${bodies.length} bod${bodies.length > 1 ? "ies" : "y"} as ` : ""}${format.toUpperCase()}…`);
       const blob = await this.kernel.export(this.store.doc.features, format, bodies.length ? bodies : undefined, this.store.doc.colors);
-      await this.deliver(blob, `${this.store.doc.name}.${format === "step" ? "step" : "stl"}`, how);
+      await this.deliver(blob, `${this.exportName(bodies)}.${format === "step" ? "step" : "stl"}`, how);
     } catch (err) {
       this.ui.toast(`Export failed: ${(err as Error).message}`, "error");
     } finally {

@@ -17,6 +17,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    date: "2026-11-30",
+    fixed: [
+      "Rounds on the rims of freeform bodies: a rim whose flat side is kept as a freeform patch, or is in several flat pieces, is made plain first. Such rims refused 0.3 or never finished at 1.",
+      "Two rounds or bevels on either side of a face too narrow for both (a thin wall's two rims) are refused at once, with what to do. One such round never finished.",
+      "Replace Face that would leave the body joined to itself only along a line is refused, saying so.",
+      "Repair on a closed mesh with tiny triangles says there is nothing to repair and keeps it. A body with a small hole says it has a hole.",
+      "Delete Faces beside a freeform face says why the gap can't be closed.",
+      "A sweep path whose points are all in one place is refused with a message. The sweep never finished.",
+    ],
+  },
+  {
     date: "2026-11-29",
     added: [
       "Exported files are named after their body. One body exported (picked, isolated, or the only one in view) gives a file with that body's name: on its own while the project is still Untitled, after the project's name otherwise. Several bodies in one file keep the project's name. To name a body, use the pencil beside it in Items.",

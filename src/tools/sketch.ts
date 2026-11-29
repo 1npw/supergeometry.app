@@ -5,7 +5,7 @@ import { simplifyStroke } from "../sketch/freehand";
 import { Box3, BufferGeometry, DoubleSide, Line, LineBasicMaterial, LineDashedMaterial, Mesh, MeshBasicMaterial, Points, PointsMaterial, ShapeUtils, Vector2, Vector3 } from "three";
 import type { EdgeLink, ExtrudeSource, FaceRef, OutlineOffset, PlaneDef, PointRef, SketchConstraint, SketchEntity, SketchFeature, SketchFill, SketchRedo, SketchRef, SketchRepeat, Vec2, Vec3 } from "../doc/types";
 import { add as add3, dot, GROUND, niceStep as niceStepOf, originOnPlane, patternSpacing, planeY, roundSig, scale as scale3, startSize, sub as sub3, toPlane } from "../geom";
-import { addForUser, addStrict, constraintError, constraintName, copiedConstraints, LINKED, pointOf, pointsOf, refsOf, lengthFromHeldEnd, setValueStrict, sizeStrict, sizeOf as sizeOfFn, solve, touchingEnds } from "../sketch/constraints";
+import { addForUser, addStrict, constraintError, constraintName, copiedConstraints, LINKED, pointOf, pointsOf, refsOf, lengthFromHeldEnd, setValueStrict, sizeStrict, sizeOf as sizeOfFn, solve, swapLineEnds, touchingEnds } from "../sketch/constraints";
 import { isExpression } from "../ui/ui";
 import { caretToEnd, selectAll, textField, type TextField } from "../ui/textField";
 import { nearestSnap } from "../sketch/snapPick";
@@ -802,10 +802,9 @@ export class SketchTool implements Tool {
   private setLinesAngle(id1: string, id2: string, deg: number, expr?: string): void {
     const r = angleLines(this.entities, id1, id2, deg);
     if (!r) return;
-    const swap = (p: string) => (p === "a" ? "b" : p === "b" ? "a" : p);
-    const remap = (c: SketchConstraint): SketchConstraint => (c.pts ? { ...c, pts: c.pts.map((q) => (r.swapped.includes(q.e) ? { ...q, p: swap(q.p) } : q)) } : c);
     const same = (c: SketchConstraint) => c.type === "dim" && c.prop === "angle" && c.curves?.length === 2 && c.curves.includes(id1) && c.curves.includes(id2);
-    const res = addStrict(r.entities, this.constraints.filter((c) => !same(c)).map(remap), [{ id: uid(), type: "dim" as const, curves: [id1, id2], prop: "angle", value: deg, ...(expr ? { expr } : {}) }], { fixed: new Set([id1]) });
+    // (A line turned end for end to measure this angle: the other angles on it are said the other way round too.)
+    const res = addStrict(r.entities, swapLineEnds(this.constraints.filter((c) => !same(c)), r.swapped), [{ id: uid(), type: "dim" as const, curves: [id1, id2], prop: "angle", value: deg, ...(expr ? { expr } : {}) }], { fixed: new Set([id1]) });
     if (!res.ok) return this.refused();
     this.commit(res.result.entities, res.constraints);
   }

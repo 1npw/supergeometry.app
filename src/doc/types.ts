@@ -145,6 +145,11 @@ export interface SketchConstraint {
   prop?: string;
   value?: number;
   expr?: string;
+  /**
+   * dim, the angle between two lines: which of the two is measured from its b end to its a end (the angle is
+   * between the two ways out from where the lines meet, and a line may have been drawn towards that place).
+   */
+  rev?: [boolean, boolean];
   /** fix: where the point is held. pattern: the copy's offset (move), or the centre it turns round (turn). */
   at?: Vec2;
   /** fix: X / Y of `at` typed with a variable ("Ws/2 - S/2"): the point follows it. */

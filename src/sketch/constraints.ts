@@ -353,9 +353,11 @@ function residuals(c: SketchConstraint, get: Lookup): number[] {
       const e = E(0);
       if (!e || !c.prop || c.value === undefined) return [];
       if (c.prop === "angle" && c.curves?.length === 2) {
-        const d1 = dirOf(e);
-        const d2 = E(1) && dirOf(E(1)!);
-        if (!d1 || !d2) return [];
+        const r1 = dirOf(e);
+        const r2 = E(1) && dirOf(E(1)!);
+        if (!r1 || !r2) return [];
+        const d1 = c.rev?.[0] ? [-r1[0], -r1[1]] : r1;
+        const d2 = c.rev?.[1] ? [-r2[0], -r2[1]] : r2;
         const ang = Math.atan2(d1[0] * d2[1] - d1[1] * d2[0], d1[0] * d2[0] + d1[1] * d2[1]);
         return [wrap(Math.abs(ang) - (c.value * Math.PI) / 180)];
       }
@@ -1439,6 +1441,35 @@ export function addForUser(
     return { ok: true, constraints: rest, removed, result: r };
   }
   return { ok: false, constraints: existing, removed: [], result: last! };
+}
+
+/**
+ * The constraints, after the lines `swapped` had their two ends exchanged (a becomes b): what names an end names the
+ * other one, and an angle that is measured along a line's direction follows - the angle between two lines is measured
+ * the other way along the one that was turned (it stays the number that was typed), a line's own angle is half a turn
+ * on. `keep`: a constraint left as it is (the one being set anew).
+ *
+ * Without this an angle already on a line came to mean its opposite when the line was turned end for end for a
+ * second angle, and the solver swung the other line over to the far side to make it true.
+ */
+export function swapLineEnds(constraints: SketchConstraint[], swapped: string[], keep: (c: SketchConstraint) => boolean = () => false): SketchConstraint[] {
+  if (!swapped.length) return constraints;
+  const sw = new Set(swapped);
+  const other = (p: string) => (p === "a" ? "b" : p === "b" ? "a" : p);
+  return constraints.map((c) => {
+    if (keep(c)) return c;
+    let out = c;
+    if (c.pts?.some((q) => sw.has(q.e))) out = { ...out, pts: c.pts.map((q) => (sw.has(q.e) ? { ...q, p: other(q.p) } : q)) };
+    if (c.type === "dim" && c.prop === "angle" && c.value !== undefined && c.curves?.length) {
+      const n = c.curves.filter((id) => sw.has(id)).length;
+      if (c.curves.length === 2 && n) out = { ...out, rev: [!!c.rev?.[0] !== sw.has(c.curves[0]), !!c.rev?.[1] !== sw.has(c.curves[1])] };
+      else if (c.curves.length === 1 && n === 1) {
+        const v = c.value > 0 ? c.value - 180 : c.value + 180;
+        out = { ...out, value: v, ...(c.expr ? { expr: `(${c.expr})${c.value > 0 ? "-" : "+"}180` } : {}) };
+      }
+    }
+    return out;
+  });
 }
 
 /** Short name of a constraint for messages ("angle dimension", "parallel"). */

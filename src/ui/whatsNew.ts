@@ -24,6 +24,7 @@ export const UPDATES: Update[] = [
     ],
     fixed: [
       "Sketch: with two lines picked, tapping the angle box and pressing Enter keeps that angle as a constraint, shown on the drawing as an angle dimension. Before, the angle was only kept when a different number was typed over it.",
+      "Sketch: a second angle set on a line that already had one no longer throws the shape about. The first angle came to mean its opposite, and the line at its other side swung over to make it true. Each angle now stays the number it was given.",
     ],
   },
   {

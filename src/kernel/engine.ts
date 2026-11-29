@@ -82,7 +82,7 @@ import { cylinderOf, deleteFace,
  deleteFaces as deleteBodyFaces, editNotes, freeformFace, sameSizesAgain, sheetFace, sheetFaces, hasBlends, inFlatFace, looseBox, offsetFace, onFace as pointOnFace, planeOf, replaceFacePlane, SIDES_MEET, sizeOf, unify } from "./faceEdit";
 import { threadDepth } from "./threads";
 import { faceMiddle, holeCutter, holeFault, roundCentre } from "./hole";
-import { bossFault, bossOn, lipFault, lipOn, ribFault, ribOn, snapFault, snapOn } from "./enclosure";
+import { bossFault, bossOn, lipFault, lipOn, offsetFlat, ribFault, ribOn, snapFault, snapOn } from "./enclosure";
 import { meshFlatFaces, meshModel, meshParts, stlTriangles, type MeshModel, type MeshCylinder, type MeshFace, type MeshStandIn } from "./meshRound";
 import { holeFromLines } from "../doc/holeSizes";
 import { anchorOf, freeformFaces, meshViews, viewEdge } from "./viewLines";
@@ -1253,8 +1253,13 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       }
       // Symmetric: from `distance` behind the shape to `distance` in front.
       const parts = startFaces().map(({ face, normal }) => {
+        // Draft: the sides lean from the shape's own plane - both ways, each half in towards its own end (leaned as
+        // one piece, the half behind the shape widened as the one in front narrowed).
+        if (f.symmetric && f.draft) {
+          const half = (k: number) => drafted(basicFaceExtrusion(face.clone(), new Vector(normal).multiply(k * distance)) as Shape3D, scale(normal, k * (Math.sign(distance) || 1)), face.center.toTuple() as Vec3, f.draft!);
+          return half(1).fuse(half(-1)) as Shape3D;
+        }
         const straight = f.symmetric ? basicFaceExtrusion(face.clone().translate(scale(normal, -distance)), new Vector(normal).multiply(2 * distance)) : basicFaceExtrusion(face, new Vector(normal).multiply(distance));
-        // Draft: the sides lean from the shape's own plane (both ways from it, symmetric).
         return f.draft ? drafted(straight, scale(normal, Math.sign(distance) || 1), face.center.toTuple() as Vec3, f.draft) : straight;
       });
       let solid = fuseAll(parts);
@@ -1613,6 +1618,8 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
     }
 
     case "shell": {
+      // (0 thick: the kernel was asked for walls of nothing and worked at it for over 20 minutes.)
+      if (!(Math.abs(f.thickness) > 1e-6)) throw new Error("The wall thickness must be more than 0");
       const body = need(bodies, f.body);
       let faces = f.faces.map((r) => resolveFace(body, r));
       // Every face picked (a ball's one round face) leaves no wall to keep: hollow it sealed instead.
@@ -1820,6 +1827,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
 
     case "split": {
       const body = need(bodies, f.body);
+      for (const q of [...(f.noPlane ? [] : [f.plane]), ...(f.planes ?? [])]) if (!(len(q.normal) > 1e-9) || q.normal.some((v) => !Number.isFinite(v))) throw new Error("A split plane has no direction: pick it again");
       // Several planes, or bodies, at once: every piece they cut it into. The
       // biggest stays the body; the others are new ones.
       if (f.planes?.length || f.tools?.length || f.noPlane) {
@@ -2123,19 +2131,32 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       if (f.path.kind !== "sketch") throw new Error("A rib is made from lines of a sketch");
       const sketch = ctx.sketches.get(f.path.sketch);
       if (!sketch) throw new Error("The rib's sketch was deleted");
-      const wire = pathWire(f.path, ctx);
+      // Lines that do not run end to end (a cross, two apart): a rib along each by itself.
+      let wires: Wire[];
+      try {
+        wires = [pathWire(f.path, ctx)];
+      } catch (err) {
+        const path = f.path;
+        if (path.entities.length < 2 || path.entities.some((e) => !sketch.entities.some((x) => x.id === e))) throw err;
+        wires = path.entities.map((e) => entitiesWire(sketch.entities, [e], sketch.plane));
+      }
       // The body named, or the first one the lines are on or over.
       const ids = f.target && bodies.has(f.target) ? [f.target] : [...bodies.keys()];
-      let why: Error | null = null;
-      for (const id of ids) {
-        try {
-          bodies.set(id, ribOn(bodies.get(id)!, wire, sketch.plane.normal, f));
-          return;
-        } catch (err) {
-          why ??= err as Error;
+      for (const wire of wires) {
+        let why: Error | null = null;
+        let made = false;
+        for (const id of ids) {
+          try {
+            bodies.set(id, ribOn(bodies.get(id)!, wire, sketch.plane.normal, f));
+            made = true;
+            break;
+          } catch (err) {
+            why ??= err as Error;
+          }
         }
+        if (!made) throw why ?? new Error("There is no body for the rib to stand on");
       }
-      throw why ?? new Error("There is no body for the rib to stand on");
+      return;
     }
 
     case "thread": {
@@ -3927,7 +3948,7 @@ function shellByOffset(body: Shape3D, faces: Face[], t: number, cutouts = false)
     let skin = body.cut(hollow);
     for (const { face, n } of byOutline) {
       // (No such floor found: the face's outline brought in by the wall thickness, pushed through.)
-      const wire = face.clone().outerWire().offset2D(-t, "intersection");
+      const wire = offsetFlat(face.clone().outerWire(), -t, "intersection", n);
       const start = new Vector(scale(n, t * 0.5));
       const hole = basicFaceExtrusion(makeFace(wire).translate(start), new Vector(scale(n, -t * 2)));
       skin = skin.cut(hole);
@@ -4131,6 +4152,13 @@ function trimSweepEnd(body: Shape3D, F: Face, by: number, ctx: Ctx): Shape3D | n
 }
 
 function resolveAxis(a: AxisRef, ctx: Ctx): { origin: Vec3; dir: Vec3 } {
+  const ax = axisOf(a, ctx);
+  // (An axis with no length - a line drawn as a dot: the kernel turning round it never comes back.)
+  if (!(len(ax.dir) > 0.5) || ax.dir.some((v) => !Number.isFinite(v)) || ax.origin.some((v) => !Number.isFinite(v))) throw new Error("The axis has no direction: pick a line or an axis that has some length");
+  return ax;
+}
+
+function axisOf(a: AxisRef, ctx: Ctx): { origin: Vec3; dir: Vec3 } {
   if (a.ref?.kind === "sketchLine") {
     const s = ctx.sketches.get(a.ref.sketch);
     const e = s?.entities.find((x) => x.id === (a.ref as { entity: string }).entity);
@@ -4682,7 +4710,9 @@ function featureRepeat(f: Extract<Feature, { type: "transform" }>, ctx: Ctx): vo
   if (missed === places.length) throw new Error(op.kind === "mirror" ? "Mirrored there, the feature changes nothing: it is there already, or off the body" : "None of the copies changes the body: check the direction and the spacing");
   if (missed) editNotes.push(`${missed} of the ${places.length} copies changed nothing: off the body, or there already.`);
   // (A piece added where the body is not: it would be a loose lump - said, not kept as a second solid.)
-  if (subShapes(out, "SOLID").length > subShapes(body, "SOLID").length) throw new Error("There the feature does not touch the body: it would be a loose piece. Check the mirror plane, or the direction and the spacing.");
+  // (Only cuts, and more pieces: the copies together cut a piece of the body off - a ring of holes that lap.)
+  if (subShapes(out, "SOLID").length > subShapes(body, "SOLID").length)
+    throw new Error(parts.some((p) => p.add) ? "There the feature does not touch the body: it would be a loose piece. Check the mirror plane, or the direction and the spacing." : "The copies together cut the body in pieces: space them further apart, or make fewer.");
   const kept = guardEdit(body, out, true);
   if (!kept) throw new Error("That would cut the whole body away");
   ctx.bodies.set(id, kept);

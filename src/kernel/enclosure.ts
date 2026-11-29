@@ -157,12 +157,23 @@ export function lipFault(f: LipFeature): string | null {
   return null;
 }
 
+/**
+ * A flat wire moved sideways by `d` in its own plane (`n` its normal). The kernel puts a lone circle moved so back
+ * at twice its height off the origin (a rim at 15 up comes back at 30): here it is put back on the wire's plane.
+ */
+export function offsetFlat(w: Wire, d: number, kind: "arc" | "intersection", n?: Vec3): Wire {
+  const out = w.clone().offset2D(d, kind);
+  const normal = norm(n ?? (makeFace(w.clone()).normalAt().toTuple() as Vec3));
+  const shift = dot(sub(w.startPoint.toTuple() as Vec3, out.startPoint.toTuple() as Vec3), normal);
+  return Math.abs(shift) > 1e-9 ? (out.translate(scale(normal, shift)) as Wire) : out;
+}
+
 /** The outline moved out (`grow`) or in by `d` in its plane: of the two ways the kernel can move it, the bigger or the smaller. */
-function moved(w: Wire, d: number, grow: boolean): Face | null {
+function moved(w: Wire, d: number, grow: boolean, n?: Vec3): Face | null {
   let best: { face: Face; area: number } | null = null;
   for (const s of [d, -d]) {
     try {
-      const face = makeFace(w.clone().offset2D(s, "intersection"));
+      const face = makeFace(offsetFlat(w, s, "intersection", n));
       const area = measureArea(face);
       if (!(area > 0)) continue;
       if (!best || (grow ? area > best.area : area < best.area)) best = { face, area };
@@ -206,7 +217,9 @@ export function lipOn(body: Shape3D, faces: Face[], f: LipFeature): Shape3D {
     }
     if (!band || !(measureVolume(band) > 1e-9)) throw new Error("The lip came out with nothing in it");
     if (measureVolume(band) > whole * 0.999) throw new Error(`The ${groove ? "groove" : "lip"} is as wide as the wall: make it narrower.`);
+    const before = pieces(made).length;
     made = (groove ? made.cut(band) : made.fuse(band)) as Shape3D;
+    if (groove && pieces(made).length > before) throw new Error("The groove is so deep it cuts the body in two: make it shallower.");
   }
   return made;
 }
@@ -220,15 +233,19 @@ export function ribFault(f: RibFeature): string | null {
 }
 
 /** The loose ends of a path, each with the way the path runs out of it (null: it ends on a curve). */
-function looseEnds(wire: Wire): { p: Vec3; dir: Vec3 | null }[] {
-  const ends: { p: Vec3; other: Vec3; line: boolean }[] = [];
+function looseEnds(wire: Wire): { p: Vec3; dir: Vec3 | null; out: Vec3 }[] {
+  const ends: { p: Vec3; other: Vec3; line: boolean; out: Vec3 }[] = [];
   for (const e of wire.edges) {
     const a = e.pointAt(0).toTuple() as Vec3;
     const b = e.pointAt(1).toTuple() as Vec3;
-    ends.push({ p: a, other: b, line: e.geomType === "LINE" }, { p: b, other: a, line: e.geomType === "LINE" });
+    const line = e.geomType === "LINE";
+    // (Which way the curve runs out of each end: along it, for a curve its tangent there.)
+    const ta = scale(norm(e.tangentAt(0).toTuple() as Vec3), -1);
+    const tb = norm(e.tangentAt(1).toTuple() as Vec3);
+    ends.push({ p: a, other: b, line, out: ta }, { p: b, other: a, line, out: tb });
   }
   const size = Math.max(1e-9, ...ends.map((x) => dist(x.p, x.other)));
-  return ends.filter((x, i) => !ends.some((y, k) => k !== i && dist(x.p, y.p) < size * 1e-6)).map((x) => ({ p: x.p, dir: x.line ? norm(sub(x.p, x.other)) : null }));
+  return ends.filter((x, i) => !ends.some((y, k) => k !== i && dist(x.p, y.p) < size * 1e-6)).map((x) => ({ p: x.p, dir: x.line ? norm(sub(x.p, x.other)) : null, out: x.out }));
 }
 
 /**
@@ -245,7 +262,7 @@ export function ribOn(body: Shape3D, wire: Wire, normal: Vec3, f: RibFeature): S
   let regions: Face[];
   if (ends.length) {
     try {
-      regions = [makeFace(wire.clone().offset2D(t / 2, "arc"))];
+      regions = [makeFace(offsetFlat(wire, t / 2, "arc", n))];
       if (!(measureArea(regions[0]) > 0)) throw new Error("empty");
     } catch {
       // (Straight all the way - one line, or lines end to end: the kernel has no plane to move it in. Each line its own strip.)
@@ -258,13 +275,40 @@ export function ribOn(body: Shape3D, wire: Wire, normal: Vec3, f: RibFeature): S
       });
     }
   } else {
-    const [a, b] = [moved(wire, t / 2, true), moved(wire, t / 2, false)];
+    const [a, b] = [moved(wire, t / 2, true, n), moved(wire, t / 2, false, n)];
     if (!a) throw new Error("The rib could not follow the lines");
-    regions = [b ? makeFace(a.clone().outerWire(), [b.clone().outerWire()]) : a];
+    // (The inner outline goes round the other way to be a hole in the band: as it comes, the face is broken.)
+    const ring = (inner: Wire) => makeFace(a.clone().outerWire(), [inner]);
+    const want = b ? measureArea(a) - measureArea(b) : 0;
+    let band: Face = a;
+    if (b) {
+      band = ring(cast(b.clone().outerWire().wrapped.Reversed()) as Wire);
+      if (!(Math.abs(measureArea(band) - want) <= 1e-6 * Math.max(1, want))) band = ring(b.clone().outerWire());
+    }
+    regions = [band];
   }
-  const mid = wire.edges[0].pointAt(0.5).toTuple() as Vec3;
   const eps = Math.max(2e-3, t * 0.02);
-  const [above, below] = inside(body, [add(mid, scale(n, eps)), sub(mid, scale(n, eps))]);
+  // Where the lines stand: on the body, over it, or in it - told at a place along them that is not in the body
+  // (a line crossing a rib already made has its middle in that rib).
+  const along = wire.edges.flatMap((e) => [0.5, 0.3, 0.7, 0.1, 0.9].map((k) => e.pointAt(k).toTuple() as Vec3));
+  let mid = along[0];
+  let [above, below] = inside(body, [add(mid, scale(n, eps)), sub(mid, scale(n, eps))]);
+  for (const q of along) {
+    if (!(above && below)) break;
+    mid = q;
+    [above, below] = inside(body, [add(q, scale(n, eps)), sub(q, scale(n, eps))]);
+  }
+  // The band round a curve or a corner comes with round ends: cut square, as a straight line's are.
+  const square = (part: Shape3D): Shape3D => {
+    let out = part;
+    for (const end of ends) {
+      const w = norm(cross(n, end.out));
+      const span = reachOf(part) * 2 + 1;
+      const q = (along: number, side: number): Vec3 => add(add(add(end.p, scale(end.out, along)), scale(w, side)), scale(n, -span));
+      out = out.cut(prism([q(0, -t), q(t, -t), q(t, t), q(0, t)], scale(n, 2 * span))) as Shape3D;
+    }
+    return out;
+  };
   if (above && below) throw new Error("The lines are inside the body: draw them on a face of it, or above it.");
   const E = reachOf(body) * 1.5;
   const parts: Shape3D[] = [];
@@ -273,7 +317,7 @@ export function ribOn(body: Shape3D, wire: Wire, normal: Vec3, f: RibFeature): S
   if (above !== below) {
     // On the body: up from it.
     dir = above ? scale(n, -1) : n;
-    for (const region of regions) parts.push(basicFaceExtrusion(region, new Vector(scale(dir, f.height))) as Shape3D);
+    for (const region of regions) parts.push(square(basicFaceExtrusion(region, new Vector(scale(dir, f.height))) as Shape3D));
   } else {
     // Above it: down to what is under the lines.
     const [lo, hi] = body.boundingBox.bounds as [Vec3, Vec3];
@@ -282,7 +326,7 @@ export function ribOn(body: Shape3D, wire: Wire, normal: Vec3, f: RibFeature): S
     deep = E;
     const samples = wire.edges.flatMap((e) => [0.1, 0.5, 0.9].map((k) => e.pointAt(k).toTuple() as Vec3));
     const kept = regions.flatMap((region) =>
-      pieces((basicFaceExtrusion(region, new Vector(scale(dir, deep))) as Shape3D).cut(body) as Shape3D).filter((piece) => {
+      pieces(square(basicFaceExtrusion(region, new Vector(scale(dir, deep))) as Shape3D).cut(body) as Shape3D).filter((piece) => {
         const near = inside(piece, samples.map((q) => add(q, scale(dir, eps))));
         const far = inside(piece, samples.map((q) => add(q, scale(dir, deep - eps))));
         return near.some(Boolean) && !far.some(Boolean);

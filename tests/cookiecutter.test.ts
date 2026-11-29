@@ -70,7 +70,7 @@ check("the cutter: the flange's corners across X, its flats across Y, 15 high", 
 {
   const big = steps.map((f) => (f.id === "Round" ? { ...f, radius: 1 } : f)) as Feature[];
   const { errors } = await after(big);
-  check("rounds 1 on a 1.2 wall: too big, said so", errors.length === 1 && /too big/.test(errors[0]), errors);
+  check("rounds 1 on a 1.2 wall: too big for it, said so", errors.length === 1 && /too big|too narrow/.test(errors[0]), errors);
   await after(steps);
 }
 

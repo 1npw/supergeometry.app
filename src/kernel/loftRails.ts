@@ -146,11 +146,29 @@ function gridSolid(rows: Vec3[][], size: number): Shape3D {
     if (!sharp(rows)) fit.Interpolate(grid, false);
     const surf = fit.Surface();
     const sew = keep(new oc.BRepBuilderAPI_Sewing(size * 1e-6, true, true, true, false));
-    const side = keep(new oc.BRepBuilderAPI_MakeFace(surf, 1e-6));
-    sew.Add(side.Face());
+    // The side a face between each two corners (where the fit allows a kink): one face kinked along its corners
+    // was a face the kernel can't cut well - intersecting the loft with a block failed.
+    const vd = surf.VDegree();
+    const kinks: number[] = [];
+    for (let k = 1; k <= surf.NbVKnots(); k++) if (k === 1 || k === surf.NbVKnots() || surf.VMultiplicity(k) >= vd) kinks.push(surf.VKnot(k));
+    const u0 = surf.UKnot(1);
+    const u1 = surf.UKnot(surf.NbUKnots());
+    for (let k = 0; k + 1 < kinks.length; k++) {
+      if (kinks[k + 1] - kinks[k] < 1e-12) continue;
+      const side = keep(new oc.BRepBuilderAPI_MakeFace(surf, u0, u1, kinks[k], kinks[k + 1], 1e-6));
+      sew.Add(side.Face());
+    }
     for (const [u, row] of [[surf.UKnot(1), rows[0]], [surf.UKnot(surf.NbUKnots()), rows[nu - 1]]] as const) {
-      const edge = keep(new oc.BRepBuilderAPI_MakeEdge(surf.UIso(u)));
-      const wire = keep(new oc.BRepBuilderAPI_MakeWire(edge.Edge()));
+      // The end's outline, an edge a side: in one piece round a square's corners, the end's own plane rounded them
+      // off (its area read 372 for 400) and cutting the loft by another body failed.
+      const iso = surf.UIso(u);
+      const cuts = kinks;
+      const wire = keep(new oc.BRepBuilderAPI_MakeWire());
+      for (let k = 0; k + 1 < cuts.length; k++) {
+        if (cuts[k + 1] - cuts[k] < 1e-12) continue;
+        const piece = keep(new oc.BRepBuilderAPI_MakeEdge(iso, cuts[k], cuts[k + 1]));
+        wire.Add(piece.Edge());
+      }
       // On the profile's own plane (from its points).
       const c = centroidOf(row);
       const n = norm(row.reduce((a, p, j) => add(a, cross(sub(p, c), sub(row[(j + 1) % row.length], c))), [0, 0, 0] as Vec3));
@@ -164,7 +182,11 @@ function gridSolid(rows: Vec3[][], size: number): Shape3D {
     const sewed = sew.SewedShape();
     if (sewed.ShapeType() !== oc.TopAbs_ShapeEnum.TopAbs_SHELL) throw new Error("These profiles can't be lofted along those guides");
     const fix = keep(new oc.ShapeFix_Solid());
-    const solid = cast(fix.SolidFromShell(oc.TopoDS.Shell(sewed)));
+    const made = keep(fix.SolidFromShell(oc.TopoDS.Shell(sewed)));
+    // (The ends' edges made true to their planes and the side: as built, the ends' outlines were only near them,
+    // the volume and areas read 7 % low and cutting the loft by another body failed.)
+    oc.BRepLib.SameParameter(made, size * 1e-6, true);
+    const solid = cast(made);
     if (!isShape3D(solid)) throw new Error("These profiles can't be lofted along those guides");
     return solid;
   } finally {

@@ -78,7 +78,7 @@ import { railLoft } from "./loftRails";
 import { edgeOrigins, edgeSteps, faceAliases, faceOrigins, faceSteps, inheritTags, movedTags, oldEdgeSteps, sameSteps, seamEdges, setOrigins, tagBody, type OriginOf } from "./provenance";
 import { closestOnEntity } from "../sketch/regions";
 
-import { cylinderOf, deleteFace,
+import { coneOf, cylinderOf, deleteFace,
  deleteFaces as deleteBodyFaces, editNotes, freeformFace, sameSizesAgain, sheetFace, sheetFaces, hasBlends, inFlatFace, looseBox, offsetFace, onFace as pointOnFace, planeOf, replaceFacePlane, SIDES_MEET, sizeOf, unify } from "./faceEdit";
 import { threadDepth } from "./threads";
 import { faceMiddle, holeCutter, holeFault, roundCentre } from "./hole";
@@ -844,8 +844,23 @@ export async function exportBodies(features: Feature[], format: ExportFormat, on
 const printMeshes = new WeakMap<Shape3D, FaceMesh>();
 function printMesh(s: Shape3D): FaceMesh {
   let m = printMeshes.get(s);
-  if (!m) printMeshes.set(s, (m = meshFaces(deepCopy(s), PRINT_TOLERANCE, PRINT_ANGLE)));
-  return m;
+  if (!m) {
+    // (A thin wire wound many times - a spring - came out at 700 000 triangles, 35 MB, more than the app itself
+    // takes back in: meshed again a little coarser until it is under that, still well within what a printer draws.)
+    // Told first from a coarse mesh (quick, and small): each finer setting gives about 2.5 times the triangles,
+    // and the finest is made only when it will be under that - made to find out, the spring's took a gigabyte the
+    // kernel never gives back. (One copy, its triangles taken off again between meshes.)
+    const copy = deepCopy(s);
+    const coarse = meshFaces(copy, 0.04, 0.12);
+    meshOff(copy);
+    const n = coarse.triangles.length / 3;
+    if (n * 7 <= PRINT_MOST) m = meshFaces(copy, PRINT_TOLERANCE, PRINT_ANGLE);
+    else if (n * 2.8 <= PRINT_MOST) m = meshFaces(copy, 0.02, 0.08);
+    else m = coarse;
+    meshOff(copy);
+    printMeshes.set(s, m!);
+  }
+  return m!;
 }
 
 /**
@@ -855,6 +870,8 @@ function printMesh(s: Shape3D): FaceMesh {
  */
 const PRINT_TOLERANCE = 0.01;
 const PRINT_ANGLE = 0.05;
+/** The most triangles a body's print mesh has, where a coarser one will do (what the app takes back in: 250 000). */
+const PRINT_MOST = 240000;
 
 export async function regenerate(features: Feature[], saved = false): Promise<RegenResult> {
   const t0 = performance.now();
@@ -1501,6 +1518,8 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
 
     case "fillet":
     case "chamfer": {
+      // (None left - every edge taken off it: it did nothing, and nothing said so.)
+      if (!f.edges?.length) throw new Error(`Tap the edges to ${f.type === "fillet" ? "round" : "chamfer"}`);
       const byBody = new Map<string, EdgeRef[]>();
       for (const e of f.edges) byBody.set(e.body, [...(byBody.get(e.body) ?? []), e]);
       for (const [bodyId, refs] of byBody) {
@@ -2155,6 +2174,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       if (insideOf(body, [add(at, scale(out, Math.max(2e-3, f.diameter * 0.05)))])[0]) throw new Error("The body covers the hole there: tap the face the screw goes in from.");
       const made = body.cut(holeCutter(f, at, into, depth, Math.max(1e-3, f.diameter * 0.01))) as Shape3D;
       if (!(volumeOf(body) - volumeOf(made) > 1e-9)) throw new Error("The hole is off the body there: nothing to drill into. Drag it onto the face.");
+      if (pinchedEdges(made) > pinchedEdges(body)) editNotes.push(PINCHED_CUT);
       bodies.set(f.face.body, made);
       return;
     }
@@ -2266,6 +2286,17 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       const fa = resolveFace(A, ra);
       const fb = resolveFace(B, rb);
       if (ra.body === rb.body && fa.isSame(fb)) throw new Error("Pick two different faces to connect");
+      // A face already inside the other body (a post made taller, now up into the knob): nothing between them to
+      // bridge. Said at once - lower Bends worked at it for half a minute and then blamed the overlap being small.
+      if (ra.body !== rb.body) {
+        const off = (g: Face, of: Shape3D) => {
+          const at = areaProperties(g).center;
+          const n = norm(g.normalAt().toTuple() as Vec3);
+          const q = add(at, scale(n, 1e-3));
+          return q.every(Number.isFinite) && insideOf(of, [q])[0];
+        };
+        if (off(fa, B) || off(fb, A)) throw new Error("These faces are already inside the other body (the bodies overlap there), so there is nothing between them to bridge - join the bodies instead, or pick faces with a gap between them");
+      }
       const m = f.mode === "auto" ? "join" : f.mode;
       const size = f.size ?? 1;
       // Cut between two faces of one body: a tunnel, into the faces (else out of them).
@@ -3293,7 +3324,21 @@ export function threadFace(body: Shape3D, face: Face, pitch: number, left = fals
   const res = threadCut(body, face, cy, a, pitch, left, inside, depth, tip, mouth, hm, t0, t1, like?.phase, used, like?.anchor, starts);
   if (res) {
     let r = res;
-    for (const [t, way] of [[t0, -1], [t1, 1]] as const) if (freeAt(t, way)) r = threadEndChamfer(r, cy.c, a, side, cy.r, tip, out, t, way, pitch) ?? r;
+    // (A chamfer that leaves a sliver of the round face - where it meets a groove's end just so - is tried a little
+    // deeper; failing that, left off.)
+    const speck = pitch * pitch * 1e-3;
+    const specks = (s: Shape3D) => s.faces.filter((g) => measureArea(g) < speck).length;
+    for (const [t, way] of [[t0, -1], [t1, 1]] as const) {
+      if (!freeAt(t, way)) continue;
+      const n = specks(r);
+      for (const more of [0, 0.1, 0.25]) {
+        const c = threadEndChamfer(r, cy.c, a, side, cy.r, tip, out, t, way, pitch, more);
+        if (c && specks(c) <= n) {
+          r = c;
+          break;
+        }
+      }
+    }
     return r;
   }
   // A very fine pitch on a wide face is where this happens: "slightly different" sent people from 0.2 to 0.21.
@@ -3305,9 +3350,9 @@ export function threadFace(body: Shape3D, face: Face, pitch: number, left = fals
  * root (in to the minor diameter of a shank, out to the major of a hole), so
  * the groove's stopped end is cut away. Null when the cut goes wrong.
  */
-function threadEndChamfer(body: Shape3D, c: Vec3, a: Vec3, side: Vec3, r: number, tip: number, out: number, t: number, way: number, pitch: number): Shape3D | null {
+function threadEndChamfer(body: Shape3D, c: Vec3, a: Vec3, side: Vec3, r: number, tip: number, out: number, t: number, way: number, pitch: number, more = 0): Shape3D | null {
   try {
-    const e = 0.5 * pitch;
+    const e = (0.5 + more) * pitch;
     const air = r + out * e;
     const at = (rr: number, tt: number): Vec3 => add(add(c, scale(a, tt)), scale(side, rr));
     // A triangle in a plane through the axis, its slope through (root, end), turned all the way round.
@@ -4246,6 +4291,8 @@ function axisOf(a: AxisRef, ctx: Ctx): { origin: Vec3; dir: Vec3 } {
 /** Put a new solid into the model: new body, or join/cut a target. */
 /** A join that only touches along an edge. */
 const PINCHED = "This only touches the body along an edge, so the two hang together by nothing - let them overlap a little (start it inside the body).";
+/** A cut whose side just touches the body's side: the body is left joined along a line, by nothing. */
+const PINCHED_CUT = "This cut only just reaches the body's side: the body is left joined along a line there, held by nothing - make the cut go past that side, or stop short of it.";
 
 /** A cut that took nothing away: said (a pocket drawn on the wrong side did nothing, without a word). */
 /** Auto, drawn inside a body and reaching out of it: cut, not added. */
@@ -4312,6 +4359,7 @@ function combine(id: string, mode: string, target: string | undefined, solid: Sh
   // Joined, but only touching along an edge (a back stood on the base's
   // edge): one body by name, two pieces held by nothing. Said, not refused.
   if (m === "join" && pinchedEdges(result) > pinchedEdges(t) + pinchedEdges(solid)) editNotes.push(PINCHED);
+  if (m === "cut" && !isEmpty(result) && pinchedEdges(result) > pinchedEdges(t)) editNotes.push(PINCHED_CUT);
   // (Measured to a thousandth first: further apart than that, something was cut - and the exact measure isn't asked for.)
   if (m === "cut" && !isEmpty(result) && Math.abs(quickVolume(result) - quickVolume(t)) <= Math.abs(quickVolume(t)) * 0.01 && Math.abs(volumeOf(result) - volumeOf(t)) <= Math.abs(volumeOf(t)) * 1e-9) editNotes.push(MISSED_CUT);
   if (isEmpty(result)) ctx.bodies.delete(target);
@@ -4675,6 +4723,74 @@ function fuseAll(parts: Shape3D[]): Shape3D {
  * - cut out of the body again at each place of the pattern. (A pattern started from a hole's wall copied the whole
  * body: there was no way to repeat a hole.)
  */
+/**
+ * The whole of a hole, from one of its round walls: that wall and the walls, cones (a countersink) and flat rings
+ * (a counterbore's floor) on its axis joined to it, spun round the axis. (The wall alone was copied before: a
+ * counterbored hole's copy was its narrow bore, short of the top face.) An end with nothing past it (the mouth, the
+ * far side of a hole right through): a hair past it, so the cut comes out clean; an end with the body past it (a
+ * blind hole's bottom): exactly there.
+ */
+function holePlug(body: Shape3D, face: Face, c: Vec3, a: Vec3, r0: number): Shape3D {
+  const at = (p: Vec3) => {
+    const rel = sub(p, c);
+    const t = dot(rel, a);
+    return { t, r: len(sub(rel, scale(a, t))) };
+  };
+  const onAxis = (p: Vec3) => at(p).r < Math.max(1e-6, r0 * 1e-5);
+  const coaxial = (g: Face): boolean => {
+    if (g.geomType === "CYLINDRE") {
+      const q = cylinderOf(g);
+      return !!q && q.s < 0 && len(cross(norm(q.a), a)) < 1e-6 && onAxis(q.c);
+    }
+    if (g.geomType === "CONE") {
+      const q = coneOf(g);
+      return !!q && len(cross(q.a, a)) < 1e-6 && onAxis(q.apex);
+    }
+    // A flat ring square to the axis, all its edges circles round it (a counterbore's floor - not the plate's top).
+    if (g.geomType === "PLANE") {
+      const n = norm(g.normalAt().toTuple() as Vec3);
+      if (len(cross(n, a)) > 1e-6) return false;
+      return g.edges.every((e) => e.geomType === "CIRCLE" && [0, 0.33, 0.66].every((k) => Math.abs(at(e.pointAt(k).toTuple() as Vec3).r - at(e.pointAt(0).toTuple() as Vec3).r) < 1e-6 * Math.max(1, r0)));
+    }
+    return false;
+  };
+  const all = body.faces;
+  const got: Face[] = [face];
+  for (let k = 0; k < got.length && got.length < 40; k++) {
+    const es = got[k].edges;
+    for (const g of all) if (!got.some((h) => h.isSame(g)) && g.edges.some((e) => es.some((x) => x.isSame(e))) && coaxial(g)) got.push(g);
+  }
+  // Each wall or cone a slice (t from, t to, the radius at each); the rings only join them.
+  const slices: { t0: number; r0: number; t1: number; r1: number }[] = [];
+  for (const g of got) {
+    if (g.geomType === "PLANE") continue;
+    const pts = g.edges.flatMap((e) => [0, 0.25, 0.5, 0.75, 1].map((k) => at(e.pointAt(k).toTuple() as Vec3)));
+    const lo = pts.reduce((m, p) => (p.t < m.t ? p : m));
+    const hi = pts.reduce((m, p) => (p.t > m.t ? p : m));
+    if (hi.t - lo.t > 1e-9) slices.push({ t0: lo.t, r0: lo.r, t1: hi.t, r1: hi.r });
+  }
+  if (!slices.length) throw new Error("That hole has no depth to repeat");
+  const tMin = Math.min(...slices.map((x) => x.t0));
+  const tMax = Math.max(...slices.map((x) => x.t1));
+  const hair = Math.max(1e-3, r0 * 0.02);
+  const probe = Math.max(1e-4, Math.min(r0, tMax - tMin) * 0.01);
+  const [past0, past1] = insideOf(body, [add(c, scale(a, tMin - probe)), add(c, scale(a, tMax + probe))]);
+  // (A short round piece past a free end, its radius the end's: the slice itself moved out, a countersink's cone
+  // came out less steep, and its copy took less.)
+  for (const x of [...slices]) {
+    if (!past0 && Math.abs(x.t0 - tMin) < 1e-9) slices.push({ t0: x.t0 - hair, r0: x.r0, t1: x.t0, r1: x.r0 });
+    if (!past1 && Math.abs(x.t1 - tMax) < 1e-9) slices.push({ t0: x.t1, r0: x.r1, t1: x.t1 + hair, r1: x.r1 });
+  }
+  const side = norm(cross(a, Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+  const p = (t: number, r: number): Vec3 => add(add(c, scale(a, t)), scale(side, r));
+  let plug: Shape3D | null = null;
+  for (const x of slices) {
+    const part = revolution(makePolygon([p(x.t0, 0), p(x.t0, x.r0), p(x.t1, x.r1), p(x.t1, 0)]), c, a, 360) as Shape3D;
+    plug = plug ? (plug.fuse(part) as Shape3D) : part;
+  }
+  return plug!;
+}
+
 function holePattern(f: Extract<Feature, { type: "transform" }>, ctx: Ctx): void {
   const op = f.op;
   if (op.kind !== "linear" && op.kind !== "circular") throw new Error("A hole is repeated with a pattern");
@@ -4685,18 +4801,7 @@ function holePattern(f: Extract<Feature, { type: "transform" }>, ctx: Ctx): void
   if (!cy || cy.s >= 0) throw new Error("Pick the round wall of a hole to repeat the hole");
   patternCount(op.count);
   const a = norm(cy.a);
-  const ts: number[] = [];
-  for (const e of face.edges) for (const k of [0, 0.25, 0.5, 0.75, 1]) ts.push(dot(sub(e.pointAt(k).toTuple() as Vec3, cy.c), a));
-  let [t0, t1] = [Math.min(...ts), Math.max(...ts)];
-  if (!(t1 - t0 > 1e-9)) throw new Error("That hole has no depth to repeat");
-  // An end with nothing past it (the hole's mouth, the far side of a hole right through): a hair past it, so the
-  // cut comes out clean. An end with the body past it (a hole's bottom): exactly there, the same depth.
-  const hair = Math.max(1e-3, cy.r * 0.02);
-  const probe = Math.max(1e-4, Math.min(cy.r, t1 - t0) * 0.01);
-  const [past0, past1] = insideOf(body, [add(cy.c, scale(a, t0 - probe)), add(cy.c, scale(a, t1 + probe))]);
-  if (!past0) t0 -= hair;
-  if (!past1) t1 += hair;
-  const plug = makeCylinder(cy.r, t1 - t0, add(cy.c, scale(a, t0)), a) as Shape3D;
+  const plug = holePlug(body, face, cy.c, a, cy.r);
   let step: (k: number) => Affine;
   if (op.kind === "linear") {
     if (Math.abs(op.spacing) < 1e-9 || len(op.dir) < 1e-12) throw new Error("The spacing is zero: the holes would all be in one place");

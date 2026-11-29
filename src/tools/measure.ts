@@ -416,9 +416,9 @@ export function measureRows(view: Viewport, items: Sel[], deltas: boolean, stric
     const edges = items.flatMap((s) => (s.kind === "edge" ? [view.body(s.body)?.edges[s.edge]] : [])).filter((e): e is NonNullable<typeof e> => !!e);
     if (edges.length > 1) out.push({ name: `Total length · ${edges.length} edges`, value: fmtLen(edges.reduce((s, e) => s + e.length, 0)), at: middle(edges.map((e) => e.mid)) });
     // Each thing's own sizes - with many picked, not its area or its length again (those are in the totals).
-    const first = (d: Described) => d.rows.filter((r) => /^Surface area/.test(r.name));
+    const first = (d: Described) => d.rows.filter((r) => /^(Volume|Surface area)/.test(r.name));
     for (const d of info) if (faces.length <= 1) out.push(...first(d));
-    for (const d of info) out.push(...d.rows.filter((r) => !/^Surface area/.test(r.name) && !(edges.length > 1 && /^Length/.test(r.name)) && !(info.length > 2 && /^(Diameter|Radius)/.test(r.name))));
+    for (const d of info) out.push(...d.rows.filter((r) => !/^(Volume|Surface area)/.test(r.name) && !(edges.length > 1 && /^Length/.test(r.name)) && !(info.length > 2 && /^(Diameter|Radius)/.test(r.name))));
     if (info.length === 2) {
       const [a, b] = info;
       if (deltas) {
@@ -481,9 +481,10 @@ function describe(view: Viewport, s: Sel, deltas: boolean): Described | null {
     const area = b.faces.reduce((s2, f) => s2 + f.area, 0);
     return {
       rows: [
-        { name: "Size (X × Y × Z)", value: `${trim((max[0] - min[0]) / UNIT_MM[units()], 3)} × ${trim((max[1] - min[1]) / UNIT_MM[units()], 3)} × ${fmtLen(max[2] - min[2])}`, at: center },
-        { name: "Surface area", value: fmtArea(area), at: center },
+        // (A whole body: how much of it there is, then its skin, then the box it fits in.)
         { name: "Volume", value: fmtVolume(volume(b)), at: center },
+        { name: "Surface area", value: fmtArea(area), at: center },
+        { name: "Size (X × Y × Z)", value: `${trim((max[0] - min[0]) / UNIT_MM[units()], 3)} × ${trim((max[1] - min[1]) / UNIT_MM[units()], 3)} × ${fmtLen(max[2] - min[2])}`, at: center },
       ],
       anchor: center,
       points: pts,

@@ -3304,7 +3304,9 @@ body.items-open #left-col {
   }
   .measure-card {
     left: calc(8px + var(--safe-l));
-    width: auto;
+    /* (Narrower than the screen, with room still for its longest line, "Show pinned measurements".) */
+    right: auto;
+    width: 252px;
     bottom: calc(120px + var(--safe-b));
   }
 }

@@ -279,7 +279,8 @@ export function measureRows(view: Viewport, items: Sel[], deltas: boolean, stric
     if (info.length === 2) {
       const [a, b] = info;
       const m = closestPair(a.points, b.points);
-      out.push({ name: "Minimum distance", value: fmtLen(m.d), at: mid(m.p, m.q), a: m.p, b: m.q });
+      // (Two points: one distance, not the same one twice under two names.)
+      if (!items.every((s) => s.kind === "vertex")) out.push({ name: "Minimum distance", value: fmtLen(m.d), at: mid(m.p, m.q), a: m.p, b: m.q });
       out.push({ name: "Distance (centers)", value: fmtLen(dist(a.anchor, b.anchor)), at: mid(a.anchor, b.anchor), a: a.anchor, b: b.anchor });
       // (Two edges: their angle next - it is what two edges are picked for.)
       if (angle && edgePair) out.push(angle);

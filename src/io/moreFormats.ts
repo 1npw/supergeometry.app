@@ -126,9 +126,16 @@ export function gltfTriangles(bytes: Uint8Array): number[][][] {
     while (at + 8 <= bytes.length) {
       const len = dv.getUint32(at, true);
       const kind = dv.getUint32(at + 4, true);
+      // (A chunk running past the end of the file: cut short.)
+      if (at + 8 + len > bytes.length) throw new Error("it is cut short or damaged");
       const data = bytes.subarray(at + 8, at + 8 + len);
-      if (kind === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(data));
-      else if (kind === 0x004e4942) bin = data;
+      if (kind === 0x4e4f534a) {
+        try {
+          json = JSON.parse(new TextDecoder().decode(data));
+        } catch {
+          throw new Error("it isn't a glTF file, or it is damaged");
+        }
+      } else if (kind === 0x004e4942) bin = data;
       at += 8 + len;
     }
   } else {
@@ -176,6 +183,8 @@ export function gltfTriangles(bytes: Uint8Array): number[][][] {
         default: return d.getFloat32(o, true);
       }
     };
+    // (Said to hold more than its data does: a damaged file - said, not the reader's own words.)
+    if (a.count > 0 && start + (a.count - 1) * stride + n * size > buf.byteLength) throw new Error("its data is shorter than it says: the file is damaged");
     for (let i = 0; i < a.count; i++) {
       const row: number[] = [];
       for (let k = 0; k < n; k++) row.push(get(start + i * stride + k * size));
@@ -184,10 +193,18 @@ export function gltfTriangles(bytes: Uint8Array): number[][][] {
     return out;
   };
   const tris: number[][][] = [];
+  // (Nodes are a tree; one that names a node above it as its child would go round for ever: each is visited once
+  // on the way down. Deep trees are fine - a cut-off at 64 left the meshes further down out without a word.)
+  const onPath = new Set<number>();
   const visit = (index: number, parent: Mat, depth: number) => {
     const node = json.nodes?.[index];
-    if (!node || depth > 64) return;
+    if (!node || onPath.has(index)) return;
+    if (depth > 2000) throw new Error("its nodes are nested too deep to read");
+    onPath.add(index);
     const m = mul(parent, localMatrix(node));
+    // A node that mirrors (a negative scale): its triangles turned round, so they still face out (the other of a pair).
+    const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
+    const flip = det < 0;
     const mesh = node.mesh === undefined ? null : json.meshes?.[node.mesh];
     for (const prim of mesh?.primitives ?? []) {
       const mode = prim.mode ?? 4;
@@ -202,13 +219,14 @@ export function gltfTriangles(bytes: Uint8Array): number[][][] {
       const idx = prim.indices === undefined ? pts.map((_, i) => i) : read(prim.indices).map((r) => r[0]);
       const tri = (a: number, b: number, c: number) => {
         if (a === b || b === c || a === c || !pts[a] || !pts[b] || !pts[c]) return;
-        tris.push([pts[a], pts[b], pts[c]]);
+        tris.push(flip ? [pts[a], pts[c], pts[b]] : [pts[a], pts[b], pts[c]]);
       };
       if (mode === 4) for (let i = 0; i + 2 < idx.length; i += 3) tri(idx[i], idx[i + 1], idx[i + 2]);
       else if (mode === 5) for (let i = 0; i + 2 < idx.length; i++) (i % 2 ? tri(idx[i + 1], idx[i], idx[i + 2]) : tri(idx[i], idx[i + 1], idx[i + 2]));
       else if (mode === 6) for (let i = 1; i + 1 < idx.length; i++) tri(idx[0], idx[i], idx[i + 1]);
     }
     for (const c of node.children ?? []) visit(c, m, depth + 1);
+    onPath.delete(index);
   };
   const scene = json.scenes?.[json.scene ?? 0];
   const roots: number[] = scene?.nodes ?? (json.nodes ?? []).map((_: unknown, i: number) => i).filter((i: number) => !(json.nodes as { children?: number[] }[]).some((n) => n.children?.includes(i)));

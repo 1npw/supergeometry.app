@@ -35,7 +35,7 @@ export const QUICK = {
   image: ["scale", "delete"],
   // In a sketch: its picked curves and points (the sketch tool's own buttons).
   // (Constraints between them: its button opens the ones that fit what is picked.)
-  curve: ["construction", "constraints", "delete"],
+  curve: ["construction", "constraints", "variable", "delete"],
   point: ["delete"],
 } satisfies Record<string, string[]>;
 
@@ -123,7 +123,7 @@ const MOST = 2;
  * An edge has three: Fillet, Chamfer and Move/Rotate Edge. Move/Rotate Edge is for one straight edge: with a curved one, or several, it is not
  * offered and the row is the two.
  */
-const MOST_OF: Partial<Record<QuickKind, number>> = { edge: 3, curve: 3 };
+const MOST_OF: Partial<Record<QuickKind, number>> = { edge: 3, curve: 4 };
 
 export class QuickActions {
   private readonly box = document.createElement("div");

@@ -1,4 +1,4 @@
-import { acceptFor } from "../io/insert";
+import { acceptFor, createVariable } from "../io/insert";
 import { QuickActions } from "./quickActions";
 import { isTouchDevice } from "../device";
 import { simplifyStroke } from "../sketch/freehand";
@@ -2833,9 +2833,28 @@ export class SketchTool implements Tool {
     const items: ToolItem[] = [
       ...(sel.length ? [{ id: "construction", label: cons ? "Regular" : "Construction", icon: cons ? "line" : "lineDashed", run: () => this.toggleConstruction() } as ToolItem] : []),
       ...constraints,
+      // One line picked: a variable made of its length (as the fx in its length box does), a tap away.
+      ...(this.kind === "select" && sel.length === 1 && sel[0].kind === "line" && !this.selPts.length ? [{ id: "variable", label: "Variable", icon: "variable", run: () => void this.lengthToVariable() } as ToolItem] : []),
       { id: "delete", label: "Delete", icon: "trash", run: () => this.deleteSelected() },
     ];
     this.quick = QuickActions.show(this.app.view, sel.length ? "curve" : "point", items, at, { gap: 110 });
+  }
+
+  /** The picked line's length made a variable: the window asks its name, and the length follows it from then on. */
+  private async lengthToVariable(): Promise<void> {
+    const id = this.selected.size === 1 ? [...this.selected][0] : undefined;
+    const e = this.entities.find((x) => x.id === id);
+    if (!id || e?.kind !== "line") return;
+    const name = await createVariable(this.app, trimNum(toDisplay(sizeOfEntity(e, "length")), 3));
+    const v = name ? evaluate(name, "length") : null;
+    if (!name || v === null || !(v > 0)) return;
+    // (A line that has its length set already: that dimension takes the variable.)
+    const has = this.constraints.find((c) => c.type === "dim" && c.prop === "length" && c.curves?.length === 1 && c.curves[0] === id);
+    if (has) return void this.typeConstraintValue(has.id, name);
+    this.refreshPickBox();
+    if (this.pickBox?.id !== id) return;
+    this.pickBox.typed = { v, text: name };
+    this.applyPickBox();
   }
 
   private clearQuick(): void {

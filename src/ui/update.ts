@@ -92,6 +92,10 @@ export class Updates {
     document.addEventListener("visibilitychange", due);
     // (More opened: what its Update item says - NEW, or Latest version - is of now, not of ten minutes ago.)
     document.getElementById("more-btn")?.addEventListener("click", () => Date.now() - this.asked >= 60_000 && void this.check());
+    // A part of the app that is loaded when first used (Feedback, a file format) is gone from the site: a newer
+    // version is out, and this page's own files went with the old one. Said the way a new version is - More and
+    // its Update item marked - and asked of the site at once.
+    window.addEventListener("vite:preloadError", () => (this.markPending(), void this.check()));
   }
 
   /** When the site was last asked. */

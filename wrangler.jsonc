@@ -5,8 +5,10 @@
   "compatibility_date": "2026-10-01",
   "assets": {
     "directory": "./dist",
-    // Any unknown path opens the app itself.
-    "not_found_handling": "single-page-application"
+    // An address that is not a file of the site is not found (404, with dist/404.html). The app lives at "/" alone:
+    // answered with the app's page and "200 OK", a script of an older version that is gone came back as a web
+    // page - a browser still on that version got markup where it asked for code, and no error to act on.
+    "not_found_handling": "404-page"
   },
   // A branch other than main is built as a preview (`npx wrangler preview`), which needs this block to be here.
   // Empty: a preview uses the settings above.

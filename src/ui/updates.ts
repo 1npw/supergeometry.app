@@ -39,6 +39,7 @@ export const UPDATES: Update[] = [
       "Sketch: a picked line is easier to tell apart. It is drawn wider with dark edges, so it no longer blends into the blue fill of the closed shape it belongs to.",
     ],
     fixed: [
+      "A page left open across an update could ask the site for a part of the older version and get a web page back in place of it, with no error. The site now answers a missing file as missing, and the app marks More > Update when a part it needs is gone.",
       "A fillet or chamfer that the kernel builds with gaps (a round that looks torn, with later steps on the body failing: a hole, a moved corner) is caught. A fillet is built exactly by the app in its place, and where that cannot be done the step says the size does not fit, instead of leaving a broken body. Repair used to call such a body clean.",
       "A step could be saved several times over in History (the same Extrude five times) when a variable was made from its value box. A tool's Done now adds its step once, the fx button opens one window at a time, and a project that has such copies loses them when it is opened.",
       "Lip, groove and rib: a lip or groove on the outside of a round rim works; a rib round a closed outline is whole, ribs along lines that cross or do not join are made one by one, and curved ribs end square. A groove deep enough to cut the body in two is refused.",

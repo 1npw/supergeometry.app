@@ -384,29 +384,37 @@ export class ConstraintGlyphs {
       e.stopPropagation();
       if (e.key === "Enter") (e.preventDefault(), take() && this.endEdit());
       if (e.key === "Escape") (e.preventDefault(), this.endEdit());
-      if (e.key === "Tab" && variable) {
-        e.preventDefault();
-        if (!take()) return;
-        variable = this.sketch.variable?.(id) ?? null;
-        if (!variable) return this.endEdit();
-        part = part === "name" ? "value" : "name";
-        input.value = was = part === "name" ? variable.name : variable.value;
-        input.title = part === "name" ? "The variable's name. Tab: its value." : `${variable.name}'s value. Tab: its name.`;
-        input.classList.toggle("of-value", part === "value");
-        if (hint) hint.lastChild!.textContent = part === "name" ? "value" : "name";
-        input.select();
-      }
+      if (e.key === "Tab" && variable) (e.preventDefault(), flip());
     });
+    /** From the name to the value, or back: what is typed is taken first. */
+    const flip = () => {
+      if (!variable || !take()) return;
+      variable = this.sketch.variable?.(id) ?? null;
+      if (!variable) return this.endEdit();
+      part = part === "name" ? "value" : "name";
+      input.value = was = part === "name" ? variable.name : variable.value;
+      input.title = part === "name" ? "The variable's name. Tab: its value." : `${variable.name}'s value. Tab: its name.`;
+      input.classList.toggle("of-value", part === "value");
+      if (hint) hint.lastChild!.textContent = part === "name" ? "value" : "name";
+      input.focus();
+      input.select();
+    };
     // (Over the box - the number pad opens under it - the Tab key and where it goes: no one guesses that the value
     // is a Tab away.)
     let hint: HTMLElement | undefined;
     if (variable) {
       input.title = "The variable's name. Tab: its value.";
-      hint = document.createElement("div");
+      // (A button too: a phone or a tablet has no Tab key - a tap on it does what Tab does.)
+      hint = document.createElement("button");
+      (hint as HTMLButtonElement).type = "button";
       hint.className = "cglyph-tab";
+      hint.title = "Switch between the variable's name and its value";
       const key = document.createElement("kbd");
       key.textContent = "⇥ Tab";
       hint.append(key, document.createTextNode("value"));
+      // (The press must not take the box's focus: left, the box takes what is typed and closes.)
+      hint.addEventListener("pointerdown", (e) => (e.preventDefault(), e.stopPropagation()));
+      hint.addEventListener("click", (e) => (e.stopPropagation(), flip()));
     }
     // (Left for somewhere else: the size typed so far is taken if the sketch can take it.)
     input.addEventListener("blur", () => this.editing?.input === input && (take(), this.endEdit()));
@@ -557,7 +565,7 @@ export class ConstraintGlyphs {
       chip.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px) translate(-50%, -50%)`;
       if (this.editing?.id === m.key) {
         this.editing.input.style.transform = chip.style.transform;
-        if (this.editing.hint) this.editing.hint.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1] - 27)}px) translate(-50%, -50%)`;
+        if (this.editing.hint) this.editing.hint.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1] - 31)}px) translate(-50%, -50%)`;
       }
     }
     this.lines.setAttribute("d", d.line);

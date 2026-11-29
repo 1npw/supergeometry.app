@@ -1,9 +1,9 @@
 import type { PlaneDef, Vec3 } from "../doc/types";
-import { add, niceStep, scale } from "../geom";
+import { add, cross, dot, niceStep, norm, scale, sub } from "../geom";
 import { fmtLen } from "../units";
 import type { ToolPointer } from "../view/input";
 import { DragTyping } from "./dragTyping";
-import { axisDrag, Handle } from "./handles";
+import { axisDrag, Handle, TurnHandle } from "./handles";
 import { hitToSel, type AppContext, type Tool } from "./tool";
 
 export interface SectionState {
@@ -29,11 +29,37 @@ export function sectionPlane(s: SectionState): PlaneDef {
   return { origin: add(s.plane.origin, scale(s.plane.normal, s.offset)), normal: n, xDir: s.plane.xDir };
 }
 
-/** Section view: pick a plane or flat face, then drag the cut along its normal. */
+/** A direction turned by an angle (radians) about an axis (a unit vector). */
+function turned(v: Vec3, axis: Vec3, angle: number): Vec3 {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  return add(add(scale(v, c), scale(cross(axis, v), s)), scale(axis, dot(axis, v) * (1 - c)));
+}
+
+/**
+ * The section, its plane turned by an angle (radians) about one of the plane's own two directions ("x": the one
+ * across it, "y": the one up it), through the place the cut is at now - that place stays where it is.
+ */
+export function turnSection(s: SectionState, about: "x" | "y", angle: number): SectionState {
+  const at = add(s.plane.origin, scale(s.plane.normal, s.offset));
+  const axis = about === "x" ? norm(s.plane.xDir) : norm(cross(s.plane.normal, s.plane.xDir));
+  const normal = norm(turned(s.plane.normal, axis, angle));
+  const xDir = norm(turned(s.plane.xDir, axis, angle));
+  // (No longer the face it was cut from: a plane placed on it goes where the cut is.)
+  const { inset: _i, ...rest } = s;
+  return { ...rest, plane: { origin: sub(at, scale(normal, s.offset)), normal, xDir } };
+}
+
+/**
+ * Section view: pick a plane or flat face, then drag the cut along its normal - or turn it, by the two curved
+ * double arrows in front of that arrow: one tips the cut up and down, the other swings it left and right, each
+ * about a line through the arrow's foot.
+ */
 export class SectionTool implements Tool {
   readonly id = "section";
   private handle: Handle | null = null;
+  private turns: { x: TurnHandle; y: TurnHandle } | null = null;
   private dragging: { from: ToolPointer; o0: number } | null = null;
+  private turning: { about: "x" | "y"; from: ToolPointer; s0: SectionState; per: [number, number] } | null = null;
 
   constructor(private app: SectionHost) {}
 
@@ -45,9 +71,27 @@ export class SectionTool implements Tool {
     else this.askForPlane();
   }
 
-  exit(): void {
+  private dropHandles(): void {
     this.handle?.dispose();
     this.handle = null;
+    this.turns?.x.dispose();
+    this.turns?.y.dispose();
+    this.turns = null;
+  }
+
+  /** The turn handle under the pointer (null: none, or the straight arrow is nearer). */
+  private turnAt(p: ToolPointer): "x" | "y" | null {
+    if (!this.turns) return null;
+    const [dx, dy] = [this.turns.x.distance(p), this.turns.y.distance(p)];
+    const d = Math.min(dx, dy);
+    if (d > Math.max(16, p.tol * 1.2)) return null;
+    const tip = this.handle?.grabPoint();
+    if (tip && Math.hypot(tip[0] - p.x, tip[1] - p.y) < d) return null;
+    return dx <= dy ? "x" : "y";
+  }
+
+  exit(): void {
+    this.dropHandles();
     this.app.view.setOriginPlanesVisible(false);
     this.app.ui.showPanel(null);
     this.app.ui.setHint(null);
@@ -61,6 +105,11 @@ export class SectionTool implements Tool {
   }
 
   hover(p: ToolPointer | null): void {
+    // (The handle the pointer is on stands out: which of the three a press would take.)
+    const turn = p && this.app.section ? this.turnAt(p) : null;
+    this.turns?.x.setHot(turn === "x");
+    this.turns?.y.setHot(turn === "y");
+    this.handle?.setHot(!!p && !turn && !!this.app.section && this.handle.hit(p));
     if (!p || this.app.section) return this.app.setHover(null);
     const hit = this.app.view.pick(p.x, p.y, { edges: false, vertices: false, profiles: false, planes: true, planesFirst: true });
     const ok = hit && (hit.kind === "plane" || (hit.kind === "face" && !!this.app.view.body(hit.body)?.faces[hit.face]?.plane));
@@ -89,8 +138,9 @@ export class SectionTool implements Tool {
   private showControls(): void {
     const s = this.app.section!;
     this.handle ??= new Handle(this.app.view, "arrow");
+    this.turns ??= { x: new TurnHandle(this.app.view), y: new TurnHandle(this.app.view) };
     this.placeHandle();
-    this.app.ui.setHint("Drag the arrow to move the cut. It stays until you delete it in History.");
+    this.app.ui.setHint("Drag the arrow to move the cut, or one of the curved arrows in front of it to turn the cut. It stays until you delete it in History.");
     this.app.ui.showPanel({
       title: "Section View",
       items: [
@@ -109,7 +159,7 @@ export class SectionTool implements Tool {
         { type: "button", label: "Normal to Section", icon: "normal", onClick: () => this.lookAtCut() },
         { type: "button", label: "Add Plane", icon: "plane", onClick: () => this.placePlane() },
       ],
-      actions: [{ id: "delete", label: "Delete Section", icon: "trash", run: () => (this.app.setSection(null), this.handle?.dispose(), (this.handle = null), this.askForPlane()) }],
+      actions: [{ id: "delete", label: "Delete Section", icon: "trash", run: () => (this.app.setSection(null), this.dropHandles(), this.askForPlane()) }],
       onDone: () => this.app.setTool(null),
     });
   }
@@ -152,10 +202,20 @@ export class SectionTool implements Tool {
   private placeHandle(): void {
     const s = this.app.section;
     if (!s || !this.handle) return;
-    this.handle.set(add(s.plane.origin, scale(s.plane.normal, s.offset)), s.plane.normal);
+    const at = add(s.plane.origin, scale(s.plane.normal, s.offset));
+    this.handle.set(at, s.plane.normal);
+    // Each arc runs the way its turn takes the arrow: about the plane's across direction, up and down; about its
+    // up direction, left and right.
+    this.turns?.x.set(at, s.plane.xDir, s.plane.normal);
+    this.turns?.y.set(at, cross(s.plane.normal, s.plane.xDir), s.plane.normal);
   }
 
   down(p: ToolPointer): boolean {
+    const about = this.app.section ? this.turnAt(p) : null;
+    if (about && this.turns) {
+      this.turning = { about, from: p, s0: this.app.section!, per: this.turns[about].perRadian(p) };
+      return true;
+    }
     if (!this.handle?.hit(p) || !this.app.section) return false;
     this.dragging = { from: p, o0: this.app.section.offset };
     return true;
@@ -178,6 +238,19 @@ export class SectionTool implements Tool {
   }
 
   drag(p: ToolPointer): void {
+    const t = this.turning;
+    if (t) {
+      // As far round as the pointer has gone along the arc (as the arc lay on screen when it was taken), to the
+      // whole degree.
+      const l2 = t.per[0] * t.per[0] + t.per[1] * t.per[1];
+      // (The arc seen edge on: no telling how far round from it - by how far across the screen, then.)
+      const rad = l2 > 400 ? ((p.x - t.from.x) * t.per[0] + (p.y - t.from.y) * t.per[1]) / l2 : (p.x - t.from.x + (t.from.y - p.y)) / 124;
+      const deg = Math.max(-180, Math.min(180, Math.round((rad * 180) / Math.PI)));
+      this.app.setSection(turnSection(t.s0, t.about, (deg * Math.PI) / 180));
+      this.placeHandle();
+      this.app.ui.setLabel(p.x, p.y, `${deg}°`);
+      return;
+    }
     const s = this.app.section;
     if (!this.dragging || !s) return;
     this.typing.track(p);
@@ -190,6 +263,11 @@ export class SectionTool implements Tool {
   }
 
   up(): void {
+    if (this.turning) {
+      this.turning = null;
+      // (The panel's values are of the plane as it is now.)
+      this.showControls();
+    }
     this.dragging = null;
     this.typing.reset();
     this.app.ui.setLabel(0, 0, null);

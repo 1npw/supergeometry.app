@@ -143,6 +143,143 @@ export class Handle {
   }
 }
 
+/** How far out a turn handle's arc is from its centre, and how far it runs to either side of straight ahead. */
+const TURN_PX = 124;
+const TURN_HALF = (32 * Math.PI) / 180;
+
+/**
+ * A curved double arrow, drawn at constant screen size: an arc about an axis through a point, in front of an arrow
+ * there, with a head at each end. Dragged along itself it turns something about that axis.
+ */
+export class TurnHandle {
+  private group = new Group();
+  private mat = new MeshBasicMaterial({ color: COLOR, depthTest: false, transparent: true });
+  private heads: Mesh[];
+  private line: LineSegments2;
+  private under: LineSegments2;
+  private lineMat;
+  private underMat;
+  private center = new Vector3();
+  private axis = new Vector3(1, 0, 0);
+  private ahead = new Vector3(0, 0, 1);
+  private onFrame = () => this.layout();
+  private hot = false;
+
+  constructor(private view: Viewport) {
+    this.lineMat = view.lineMaterial(COLOR, 3);
+    this.lineMat.transparent = true;
+    this.underMat = view.lineMaterial(EDGE, 6);
+    this.underMat.transparent = true;
+    this.underMat.opacity = 0.55;
+    this.under = new LineSegments2(new LineSegmentsGeometry(), this.underMat);
+    this.under.renderOrder = 49;
+    this.line = new LineSegments2(new LineSegmentsGeometry(), this.lineMat);
+    this.line.renderOrder = 50;
+    this.heads = [0, 1].map(() => {
+      const m = new Mesh(new ConeGeometry(0.095, 0.3, 24), this.mat);
+      m.renderOrder = 50;
+      return m;
+    });
+    this.group.add(this.under, this.line, ...this.heads);
+    view.overlay.add(this.group);
+    view.frameHooks.add(this.onFrame);
+    view.helpers.add(this);
+  }
+
+  /** About `axis` through `center`; `ahead` (square to the axis) is the middle of the arc. */
+  set(center: Vec3, axis: Vec3, ahead: Vec3): void {
+    this.center.set(...center);
+    this.axis.set(...axis).normalize();
+    this.ahead.set(...ahead).normalize();
+    this.layout();
+    this.view.requestRender();
+  }
+
+  setHot(on: boolean): void {
+    if (on === this.hot) return;
+    this.hot = on;
+    this.mat.color.setHex(on ? HOT : COLOR);
+    this.view.releaseLineMaterial(this.lineMat);
+    this.lineMat = this.view.lineMaterial(on ? HOT : COLOR, on ? 4.5 : 3);
+    this.lineMat.transparent = true;
+    this.line.material = this.lineMat;
+    this.layout();
+    this.view.requestRender();
+  }
+
+  /** The point of the arc at an angle from straight ahead. */
+  private at(angle: number): Vector3 {
+    const r = this.view.cam.worldPerPixel(this.view.height) * TURN_PX;
+    const side = this.axis.clone().cross(this.ahead);
+    return this.center.clone().addScaledVector(this.ahead, r * Math.cos(angle)).addScaledVector(side, r * Math.sin(angle));
+  }
+
+  /** How near the pointer is to the arc, on screen (pixels; Infinity where the arc is out of view). */
+  distance(p: ToolPointer): number {
+    let best = Infinity;
+    for (let k = 0; k <= 12; k++) {
+      const s = this.view.toScreen(this.at(-TURN_HALF + (k / 12) * 2 * TURN_HALF));
+      if (s) best = Math.min(best, Math.hypot(s[0] - p.x, s[1] - p.y));
+    }
+    return best;
+  }
+
+  /**
+   * The pixels the arc moves across the screen for a turn of one radian (as an x, y on screen), where the pointer
+   * took hold of it - seen at a slant, one end of the arc runs faster across the screen than the other.
+   */
+  perRadian(p: ToolPointer): [number, number] {
+    let best = { d: Infinity, angle: 0 };
+    for (let k = 0; k <= 12; k++) {
+      const angle = -TURN_HALF + (k / 12) * 2 * TURN_HALF;
+      const s = this.view.toScreen(this.at(angle));
+      const d = s ? Math.hypot(s[0] - p.x, s[1] - p.y) : Infinity;
+      if (d < best.d) best = { d, angle };
+    }
+    const a = this.view.toScreen(this.at(best.angle - 0.05));
+    const b = this.view.toScreen(this.at(best.angle + 0.05));
+    return a && b ? [(b[0] - a[0]) / 0.1, (b[1] - a[1]) / 0.1] : [0, 0];
+  }
+
+  dispose(): void {
+    this.view.helpers.delete(this);
+    this.view.frameHooks.delete(this.onFrame);
+    this.view.overlay.remove(this.group);
+    this.heads.forEach((h) => h.geometry.dispose());
+    this.line.geometry.dispose();
+    this.under.geometry.dispose();
+    this.view.releaseLineMaterial(this.lineMat);
+    this.view.releaseLineMaterial(this.underMat);
+    this.view.requestRender();
+  }
+
+  private layout(): void {
+    const wpp = this.view.cam.worldPerPixel(this.view.height);
+    const hs = wpp * HEAD_PX * 0.7 * (this.hot ? 1.25 : 1);
+    const h = hs * 0.3;
+    // (The line stops where the heads begin: a head's length is that much of the arc.)
+    const cut = Math.min(TURN_HALF * 0.6, h / (wpp * TURN_PX));
+    const pts: number[] = [];
+    const n = 14;
+    for (let k = 0; k < n; k++) {
+      const a0 = -TURN_HALF + cut + (k / n) * 2 * (TURN_HALF - cut);
+      const a1 = -TURN_HALF + cut + ((k + 1) / n) * 2 * (TURN_HALF - cut);
+      pts.push(...this.at(a0).toArray(), ...this.at(a1).toArray());
+    }
+    (this.line.geometry as LineSegmentsGeometry).setPositions(pts);
+    (this.under.geometry as LineSegmentsGeometry).setPositions(pts);
+    for (const [i, head] of this.heads.entries()) {
+      const end = i === 0 ? -TURN_HALF : TURN_HALF;
+      const tip = this.at(end);
+      const back = this.at(end - (i === 0 ? -cut : cut));
+      const out = tip.clone().sub(back).normalize();
+      head.scale.setScalar(hs);
+      head.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), out);
+      head.position.copy(tip).addScaledVector(out, -h / 2);
+    }
+  }
+}
+
 /** Screen-space drag along a world axis → signed world distance. */
 /**
  * How far (world units, signed along `dir`) the pointer has dragged along the

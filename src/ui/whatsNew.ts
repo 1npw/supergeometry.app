@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-29",
     added: [
+      "Section View: the cut can be turned. Two curved double arrows sit in front of the yellow arrow: drag one to tip the cut up and down, the other to swing it left and right. It turns about a line through the foot of the arrow, a whole degree at a time, and the angle is shown as you drag.",
       "Section View: the cut face is a calmer, dusty pink. It is still the hatched pink that marks a cut, without the glare it had when a zoomed-in detail filled the screen with it.",
       "A pinned angle between two edges or two flat faces is drawn with its arc, dashed with an arrow at each end like the lines of the other pins, and bright when pointed at. Edges that meet have it at their corner; edges that do not touch have it where their lines cross when run on. Two faces have it on the line where they meet, and their angle is the one between the faces there (90 degrees at a box's edge, 120 between a hexagon's sides). Pinned labels that would sit on top of each other (a distance and an angle of the same two edges) are placed one under the other.",
       "Measure: an arrow beside the X folds the two options away (Include X, Y, Z deltas, Show pinned measurements) to leave more room for the values, and brings them back.",

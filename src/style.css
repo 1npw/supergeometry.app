@@ -473,7 +473,9 @@ button.menu-note {
   cursor: grab;
   touch-action: none;
   user-select: none;
-  padding-left: 4px;
+  margin: -4px -10px 0;
+  padding: 0 6px 4px 14px;
+  border-bottom: 1px solid var(--line);
 }
 .constraint-list.floating .library-head:active {
   cursor: grabbing;
@@ -2363,8 +2365,10 @@ body.items-open #bottom-left {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: -4px -4px 4px;
-  padding: 2px 2px 2px 6px;
+  /* (A line under it from edge to edge, as History and Items have under theirs.) */
+  margin: -4px -8px 6px;
+  padding: 2px 6px 4px 10px;
+  border-bottom: 1px solid var(--line);
   cursor: grab;
   touch-action: none;
   user-select: none;

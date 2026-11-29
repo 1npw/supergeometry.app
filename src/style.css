@@ -2401,7 +2401,7 @@ body.items-open #bottom-left {
   max-height: 104px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  /* (No bar of its own: the app draws one beside the window while it scrolls, and there were two.) */
 }
 .measure-pin {
   display: flex;

@@ -522,16 +522,16 @@ records, the guide text says what the buttons do.
   file is downloaded as before.
 - **File → Import file…** brings a STEP, STL, OBJ, 3MF, glTF, FreeCAD, BRep, IFC, DXF or SVG file into the project that is
   open (the same as More → Insert → File).
-- **File → Export STL** or **Export 3MF** for 3D printing (3MF keeps body
-  names and colours), **Export STEP** for other CAD programs (colours go
+- **File → Export → STL** or **3MF** for 3D printing (3MF keeps body
+  names and colours), **STEP** for other CAD programs (colours go
   with it, and a STEP file's own colours come in with its bodies),
   **Export USDZ** for AR on an iPhone or iPad and for 3D viewers. With bodies
   selected (or isolated), only those are exported. On phones and tablets the
   **share mark** next to each export (and Save) sends the file straight to
   another app - mail, messages, a slicer…
-- **File → Export DXF (sketch)** saves a sketch's curves as a 2D drawing for
+- **File → Export sketch → DXF** saves a sketch's curves as a 2D drawing for
   laser cutters, CNC and drawing programs: open **Items**, tap the sketch, then
-  File → Export DXF. Construction lines go on their own layer.
+  File → Export sketch → DXF. Construction lines go on their own layer.
 - **File → Export MP4 timelapse** plays History from the first step to the last
   and saves it as a video (see [History](#history-change-anything-later)).
 - **File → New project** starts an empty one; the open project stays in the

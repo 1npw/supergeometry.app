@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-29",
     added: [
+      "File menu: the exports are in two groups that fold open. Export has STL, STEP, 3MF, GLB, USDZ and Each body separately; Export sketch has DXF and SVG.",
       "While Variables is on, a Vars button shows at the bottom of the right-edge column: tap it to switch the variables' tags off again. It is only there while they are on.",
       "A size that is a variable can be renamed and changed where it is shown. In a sketch, tap the dimension that reads a variable's name: the box has the name to type another over, and Tab goes on to the variable's value (Tab again goes back). A small button over the box says so and does the same when tapped: on a phone or tablet it reads Edit value, then Edit name. The same in the box of a variable's tag when Variables is on. A new name is taken everywhere the variable is used.",
       "Value boxes on the drawing have an fx button (a picked line's length, a circle's radius, the angle of two lines and the like). Tap it to make a variable of that value: the Create Variable window opens with the number filled in, and once named, the size follows the variable. A line picked in a sketch has a Variable button among its quick buttons that does the same for its length.",

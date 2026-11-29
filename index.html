@@ -133,15 +133,20 @@
           <hr />
           <button id="m-import" title="Bring a STEP, STL, OBJ, 3MF, glTF, FreeCAD, BRep, IFC, DXF or SVG file into this project">Import file…</button>
           <hr />
-          <button id="m-stl">Export STL</button>
-          <button id="m-step">Export STEP</button>
-          <button id="m-3mf">Export 3MF</button>
-          <button id="m-glb">Export GLB</button>
-          <button id="m-usdz" title="For AR on an iPhone or iPad, and for 3D viewers">Export USDZ</button>
-          <button id="m-each">Export each body separately…</button>
-          <hr />
-          <button id="m-dxf">Export DXF (sketch)</button>
-          <button id="m-svg">Export SVG (sketch)</button>
+          <button id="m-export" aria-expanded="false">Export <span class="menu-soon" id="m-export-arrow">▸</span></button>
+          <div id="m-export-list" class="menu-sub" hidden>
+            <button id="m-stl">STL</button>
+            <button id="m-step">STEP</button>
+            <button id="m-3mf">3MF</button>
+            <button id="m-glb">GLB</button>
+            <button id="m-usdz" title="For AR on an iPhone or iPad, and for 3D viewers">USDZ</button>
+            <button id="m-each">Each body separately…</button>
+          </div>
+          <button id="m-exportsk" aria-expanded="false">Export sketch <span class="menu-soon" id="m-exportsk-arrow">▸</span></button>
+          <div id="m-exportsk-list" class="menu-sub" hidden>
+            <button id="m-dxf">DXF</button>
+            <button id="m-svg">SVG</button>
+          </div>
           <hr />
           <button id="m-timelapse" title="History played from the first step to the last, saved as a video">Export MP4 timelapse</button>
         </div>

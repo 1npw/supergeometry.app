@@ -2327,6 +2327,20 @@ export class App implements AppContext {
         menu.hidden = true;
         fn();
       });
+    // Export and Export sketch: each a group, its kinds folded away under it. One open at a time; both shut when
+    // the menu is opened again.
+    const groups = ["m-export", "m-exportsk"];
+    const fold = (id: string, open: boolean) => {
+      (document.getElementById(`${id}-list`) as HTMLElement).hidden = !open;
+      document.getElementById(`${id}-arrow`)!.textContent = open ? "▾" : "▸";
+      document.getElementById(id)!.setAttribute("aria-expanded", String(open));
+    };
+    for (const id of groups)
+      on(id, () => {
+        const open = !!(document.getElementById(`${id}-list`) as HTMLElement).hidden;
+        for (const g of groups) fold(g, g === id && open);
+      });
+    on("file-btn", () => groups.forEach((g) => fold(g, false)));
     item("m-new", () => void this.newProject());
     item("m-open", () => void this.showProjects());
     item("m-save", () => this.save());
@@ -2803,7 +2817,7 @@ export class App implements AppContext {
     const id = this.tool.activeSketch ?? fromSel;
     const sk = id ? this.store.find<SketchFeature>(id) : undefined;
     if (!sk || sk.type !== "sketch") {
-      this.ui.toast(`Select a sketch first: open Items, tap the sketch, then File → Export ${as.toUpperCase()}.`);
+      this.ui.toast(`Select a sketch first: open Items, tap the sketch, then File → Export sketch → ${as.toUpperCase()}.`);
       if (!document.getElementById("items")?.classList.contains("open")) this.items.toggle(true);
       return;
     }

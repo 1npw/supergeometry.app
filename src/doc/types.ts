@@ -945,6 +945,14 @@ export interface PinOf {
   face?: number;
   edge?: number;
   vertex?: number;
+  /**
+   * A face or an edge as it was when last found: where its middle is, which way it faces or runs, and how big it
+   * is. A change to the model can number a body's faces and edges anew: it is found again by these, not by its
+   * number.
+   */
+  at?: Vec3;
+  dir?: Vec3;
+  size?: number;
 }
 
 export interface PinDef {

@@ -11,7 +11,7 @@ import { showAbout } from "./ui/about";
 import { showWhatsNew } from "./ui/whatsNew";
 import { initAssistant } from "./ui/assistant";
 import { findAction, openCommandSearch, showShortcuts } from "./ui/commands";
-import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, ImageFeature, LoftFeature, PathRef, PinDef, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
+import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, ImageFeature, LoftFeature, PathRef, PinDef, PinOf, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
 import { emptyDoc } from "./doc/types";
 import { editedStep } from "./doc/freeformEdits";
 import { createVariable, insertFile, insertImage, acceptFor, MESH_MAX } from "./io/insert";
@@ -689,9 +689,34 @@ export class App implements AppContext {
     const src = this.store.doc.pins;
     const c = this.pinsNow;
     if (c && c.src === src && c.result === this.result && c.units === this.store.doc.units) return c.out;
-    const out = src.map((p) => remeasured(this.view, p) ?? p);
+    // (Each from where its faces and edges were found last - through a drag, step by step - not from where they
+    // were when the project last kept them.)
+    const out = src.map((p) => {
+      const last = this.pinTrack.get(p);
+      const now = remeasured(this.view, last ? { ...p, of: last } : p);
+      if (now?.of) this.pinTrack.set(p, now.of);
+      return now ?? p;
+    });
     this.pinsNow = { src, result: this.result, units: this.store.doc.units, out };
     return out;
+  }
+  /** Where each pin's faces and edges were found last. */
+  private pinTrack = new WeakMap<PinDef, PinOf[]>();
+  private pinKeep = 0;
+
+  /**
+   * The project keeps where its pins' faces and edges are now (a moment after the model has settled): opened again,
+   * or a step undone, they are looked for from there. Not a step of its own to undo.
+   */
+  private keepPinTrack(): void {
+    window.clearTimeout(this.pinKeep);
+    this.pinKeep = window.setTimeout(() => {
+      if (this.kernel.busy || this.tool !== this.selectTool) return;
+      const live = this.pins;
+      const kept = this.store.doc.pins;
+      if (live.length !== kept.length || !live.some((p, i) => p.of && JSON.stringify(p.of) !== JSON.stringify(kept[i].of))) return;
+      this.store.adopt((d) => (d.pins = d.pins.map((p, i) => (live[i]?.of ? { ...p, of: live[i].of } : p))));
+    }, 800);
   }
   private pinsNow: { src: PinDef[]; result: RegenResult | null; units: Units; out: PinDef[] } | null = null;
   private pinsShown = "";
@@ -1117,6 +1142,7 @@ export class App implements AppContext {
     this.known = now;
     this.view.setBodies(r.bodies);
     this.showPins();
+    if (features === this.store.doc.features && this.store.doc.pins.length) this.keepPinTrack();
     this.applyVisibility();
     this.refreshConstruction(features);
     this.refreshSketches(features);

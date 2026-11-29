@@ -227,7 +227,7 @@ export class MeasureTool implements Tool {
       // (With what it is of: it is measured again when the model changes.)
       const kind = baseName(r.name);
       const nth = rows.filter((x) => baseName(x.name) === kind).indexOf(r);
-      const of = this.items.every((s) => s.kind === "body" || s.kind === "face" || s.kind === "edge" || s.kind === "vertex") ? (structuredClone(this.items) as PinOf[]) : undefined;
+      const of = this.items.every((s) => s.kind === "body" || s.kind === "face" || s.kind === "edge" || s.kind === "vertex") ? (structuredClone(this.items) as PinOf[]).map((o) => marked(this.app.view, o)) : undefined;
       pin.addEventListener("click", () => (this.app.addPin({ name: kind, ...(of ? { of, nth } : {}), text: r.value, at: r.at, a: r.a, b: r.b, ...(r.path ? { path: r.path } : {}) }), this.render()));
       row.append(pin);
       this.card.append(row);
@@ -299,11 +299,74 @@ const baseName = (name: string) => name.split(" · ")[0];
  */
 export function remeasured(view: Viewport, pin: PinDef): PinDef | null {
   if (!pin.of?.length || !pin.name) return null;
-  const rows = measureRows(view, pin.of as Sel[], /^(Δ|Point)/.test(pin.name), true).filter((r) => baseName(r.name) === pin.name);
+  const of = pin.of.map((o) => found(view, o));
+  if (of.some((o) => !o)) return null;
+  const rows = measureRows(view, of as Sel[], /^(Δ|Point)/.test(pin.name), true).filter((r) => baseName(r.name) === pin.name);
   const r = rows[pin.nth ?? 0];
   if (!r) return null;
   const { a: _a, b: _b, path: _p, ...rest } = pin;
-  return { ...rest, text: r.value, at: r.at, ...(r.a && r.b ? { a: r.a, b: r.b } : {}), ...(r.path ? { path: r.path } : {}) };
+  return { ...rest, of: of as PinOf[], text: r.value, at: r.at, ...(r.a && r.b ? { a: r.a, b: r.b } : {}), ...(r.path ? { path: r.path } : {}) };
+}
+
+/** How big a body is (the diagonal of its box): what "near" and "far" are measured against on it. */
+const spans = new WeakMap<object, number>();
+function span(b: BodyMesh): number {
+  let d = spans.get(b);
+  if (d === undefined) {
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < b.positions.length; i++) {
+      lo[i % 3] = Math.min(lo[i % 3], b.positions[i]);
+      hi[i % 3] = Math.max(hi[i % 3], b.positions[i]);
+    }
+    d = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+    spans.set(b, d);
+  }
+  return d;
+}
+
+/** A thing picked, with what it looks like now (a face's or an edge's middle, direction and size) to find it by later. */
+export function marked(view: Viewport, s: PinOf): PinOf {
+  const b = view.body(s.body);
+  const { at: _a, dir: _d, size: _s, ...bare } = s;
+  if (s.kind === "face" && s.face !== undefined && b?.faces[s.face]) {
+    const f = b.faces[s.face];
+    return { ...bare, at: f.center, dir: f.normal, size: f.area };
+  }
+  if (s.kind === "edge" && s.edge !== undefined && b?.edges[s.edge]) {
+    const e = b.edges[s.edge];
+    return { ...bare, at: e.mid, dir: e.dir, size: e.length };
+  }
+  return bare;
+}
+
+/**
+ * A thing a pin measures, as it is on the model now: the face or the edge of its body most like the one it was -
+ * nearest, facing or running the same way, about as big - whatever number it has there now (null: nothing like it
+ * is left). A step that moves a face makes that face anew, and the body's faces are numbered differently after it:
+ * by number alone, a pin on two faces ended up measuring another face altogether.
+ */
+export function found(view: Viewport, o: PinOf): PinOf | null {
+  const b = view.body(o.body);
+  if (!b) return null;
+  if (o.kind !== "face" && o.kind !== "edge") return o;
+  // (A pin from before it kept these: by its number, and marked from here on.)
+  if (!o.at || !o.dir || o.size === undefined) return marked(view, o);
+  const L = span(b);
+  const cost = (at: Vec3, dir: Vec3, size: number, same: boolean) => dist(at, o.at!) / L + (1 - (same ? dot(dir, o.dir!) : Math.abs(dot(dir, o.dir!)))) + (0.25 * Math.abs(size - o.size!)) / Math.max(size, o.size!, 1e-9);
+  let best = { i: -1, c: Infinity };
+  if (o.kind === "face")
+    b.faces.forEach((f, i) => {
+      const c = cost(f.center, f.normal, f.area, true);
+      if (c < best.c) best = { i, c };
+    });
+  else
+    b.edges.forEach((e, i) => {
+      const c = cost(e.mid, e.dir, e.length, false);
+      if (c < best.c) best = { i, c };
+    });
+  if (best.i < 0 || best.c > 1.2) return null;
+  return marked(view, o.kind === "face" ? { ...o, face: best.i } : { ...o, edge: best.i });
 }
 
 /** What can be measured about the things picked (and between two of them). `strict`: nothing unless every one is there. */

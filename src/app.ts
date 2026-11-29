@@ -2327,13 +2327,17 @@ export class App implements AppContext {
         menu.hidden = true;
         fn();
       });
-    // Export and Export sketch: each a group, its kinds folded away under it. One open at a time; both shut when
-    // the menu is opened again.
+    // Export and Export sketch: each a group. Tapped, the menu shows that group alone - its name at the top as the
+    // way back, its kinds under it (a page of its own, as Settings' are: no long list to scroll on a phone). The
+    // menu opened again starts at its first page.
     const groups = ["m-export", "m-exportsk"];
     const fold = (id: string, open: boolean) => {
+      const head = document.getElementById(id)!;
       (document.getElementById(`${id}-list`) as HTMLElement).hidden = !open;
-      document.getElementById(`${id}-arrow`)!.textContent = open ? "▾" : "▸";
-      document.getElementById(id)!.setAttribute("aria-expanded", String(open));
+      head.classList.toggle("group-open", open);
+      head.setAttribute("aria-expanded", String(open));
+      head.title = open ? "Back to the File menu" : "";
+      menu.classList.toggle("in-group", groups.some((g) => document.getElementById(g)!.classList.contains("group-open")));
     };
     for (const id of groups)
       on(id, () => {

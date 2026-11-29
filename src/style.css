@@ -4444,6 +4444,31 @@ html[data-screen="tablet"] #more-menu {
   }
 }
 
+/* File: a group of exports opened - the menu is that group alone, its name the way back. */
+/* (Over the rules that lay the menu's buttons out, here and on phones: they are more exact than this one.) */
+.menu.in-group > :not(.group-open):not(.menu-sub) {
+  display: none !important;
+}
+.menu.in-group > .menu-sub {
+  padding-left: 0;
+}
+.menu button.group-open {
+  justify-content: flex-start;
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  margin-bottom: 4px;
+}
+.menu button.group-open::before {
+  content: "‹";
+  margin-right: 10px;
+  font-size: 16px;
+  line-height: 1;
+}
+.menu button.group-open .menu-soon {
+  display: none;
+}
 /* More → Boost / Donate / Support: the ways, indented under it. */
 .menu-sub {
   display: flex;

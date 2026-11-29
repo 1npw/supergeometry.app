@@ -349,6 +349,37 @@ export function measureRows(view: Viewport, items: Sel[], deltas: boolean, stric
           corner = { at, u, v: [d2[0] * k, d2[1] * k, d2[2] * k] };
         }
       }
+      // Two flat faces: seen along the line their planes meet in, they are two lines - the arc is between those, at
+      // that line (on the edge they share, where they share one), from the way to one face round to the way to the
+      // other. Planes that meet only far off: at the first face, the second's way carried there.
+      const [fa, fb] = items.map((s) => (s.kind === "face" ? view.body(s.body)?.faces[s.face] : undefined));
+      if (fa?.plane && fb?.plane) {
+        const [n1, n2] = [fa.normal, fb.normal];
+        const L = cross(n1, n2);
+        const k = dot(n1, n2);
+        if (len(L) > 1e-6) {
+          const M = mid(fa.center, fb.center);
+          const [g1, g2] = [dot(n1, sub(fa.center, M)), dot(n2, sub(fb.center, M))];
+          const [p, q] = [(g1 - k * g2) / (1 - k * k), (g2 - k * g1) / (1 - k * k)];
+          const X: Vec3 = [M[0] + p * n1[0] + q * n2[0], M[1] + p * n1[1] + q * n2[1], M[2] + p * n1[2] + q * n2[2]];
+          const l = len(L);
+          const across = (c: Vec3): Vec3 => {
+            const w = sub(c, X);
+            const t = dot(w, L) / (l * l);
+            return [w[0] - L[0] * t, w[1] - L[1] * t, w[2] - L[2] * t];
+          };
+          const [u, v] = [across(fa.center), across(fb.center)];
+          const size = Math.sqrt(fa.area) + Math.sqrt(fb.area);
+          if (len(u) > 1e-9 && len(v) > 1e-9) {
+            // (Out to most of the way to the nearer face's middle: an arc a third of that was a speck under its own label.)
+            if (len(u) < 4 * size && len(v) < 4 * size) corner = { at: X, u: u.map((x) => x * 2.4) as Vec3, v: v.map((x) => x * 2.4) as Vec3 };
+            else {
+              const r = Math.sqrt(fa.area);
+              corner = { at: fa.center, u: u.map((x) => (-x / len(u)) * r) as Vec3, v: v.map((x) => (-x / len(v)) * r) as Vec3 };
+            }
+          }
+        }
+      }
       const cos = corner ? dot(corner.u, corner.v) / (len(corner.u) * len(corner.v) || 1) : Math.abs(dot(a.dir!, b.dir!));
       const ang = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
       angle = { name: "Angle", value: `${trim(ang, 2)}°`, at: corner?.at ?? mid(a.anchor, b.anchor) };

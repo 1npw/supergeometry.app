@@ -1402,7 +1402,18 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         if (parallel) return whole(flatFaces(fixedSweep(w, spine, corner, law)));
         // A circle round the path's start, square to it, is the same twisted or not (a gear's bore): swept
         // plainly it stays a true cylinder (twisted, a spline with a winding seam that threads couldn't use).
-        if (!twisted || roundAboutPath(w, spine)) return whole(flatFaces(genericSweep(w, spine, { frenet: false, transitionMode: corner, law }) as Shape3D));
+        if (!twisted || roundAboutPath(w, spine)) {
+          try {
+            return whole(flatFaces(genericSweep(w, spine, { frenet: false, transitionMode: corner, law }) as Shape3D));
+          } catch (err) {
+            // (Along some curves through space - a spline climbing as it winds - the kernel cannot work out the
+            // corrected frame at all: the path's own frame, where it gives one sound solid, is the sweep.)
+            if (isFault(err) || (err instanceof Error && /sharp corner|came apart|twist/.test(err.message))) throw err;
+            const again = whole(flatFaces(genericSweep(w, spine, { frenet: true, transitionMode: corner, law }) as Shape3D));
+            if (!shapeValid(again)) throw err;
+            return again;
+          }
+        }
         // Twisted: the profile's sideways direction follows a curve wound round the path.
         const reach = Math.max(1, len(sub(...(outer.boundingBox.bounds as [Vec3, Vec3]))));
         try {
@@ -2564,6 +2575,18 @@ function freeformShape(f: Extract<Feature, { type: "freeform" }>, m: Affine): Sh
  * of each other) would make a solid every later edit trips over.
  */
 function checkedFreeform(cage: { verts: Vec3[]; faces: [number, number, number, number][] }, thicken?: { thickness: number; side: "up" | "down" | "both" }): Shape3D {
+  // A damaged cage (a damaged file): said before the surfaces are worked out - a face naming a point that is not
+  // there broke them with no word of what was wrong, and a face given twice made a body that was not sound.
+  const nv = cage.verts?.length ?? 0;
+  if (!nv || !cage.faces?.length) throw new Error("This freeform's cage is empty - the file may be damaged");
+  if (cage.verts.some((v) => !Array.isArray(v) || v.length !== 3 || !v.every(Number.isFinite))) throw new Error("A point of this freeform's cage is not a number - the file may be damaged");
+  const seenFaces = new Set<string>();
+  for (const f of cage.faces) {
+    if (!Array.isArray(f) || f.length !== 4 || f.some((i) => !Number.isInteger(i) || i < 0 || i >= nv)) throw new Error("A face of this freeform's cage names a point that is not there - the file may be damaged");
+    const key = [...f].sort((a, b) => a - b).join(",");
+    if (seenFaces.has(key)) throw new Error("A face of this freeform's cage is there twice - the file may be damaged");
+    seenFaces.add(key);
+  }
   if (selfCrossings(cage, 2, 1).length) throw new Error("This freeform passes through itself (a cage point pulled through the body, or faces folded over) - pull it back; it shows red while you edit it");
   let shape: Shape3D;
   try {
@@ -6346,6 +6369,11 @@ function readSTL(bytes: Uint8Array): Shape3D {
 function readBRep(bytes: Uint8Array): Shape3D {
   const text = new TextDecoder().decode(bytes);
   if (!/CASCADE Topology/.test(text.slice(0, 400))) throw new Error("not a BRep file");
+  // A file cut short inside its shapes sends the kernel's reader round for ever (the page hangs): it is read only
+  // when whole - as many shapes as it says, each closed by its "*", and the shape they make named last.
+  const shapes = /\nTShapes\s+(\d+)\s*\n/.exec(text);
+  const stars = shapes ? text.slice(shapes.index).match(/(^|\s)\*(?=\s|$)/g)?.length ?? 0 : 0;
+  if (!shapes || stars < Number(shapes[1]) || !/\*\s*[+\-]\d+\s+\d+\s*$/.test(text)) throw new Error("the file is cut short");
   const all = deserializeShape(text) as unknown as Shape3D;
   const solids = subShapes(all, "SOLID");
   return solids.length === 1 ? (cast(solids[0]) as Shape3D) : all;

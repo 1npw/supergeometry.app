@@ -152,6 +152,8 @@ export function wrapOnto(body: Shape3D, round: Face, src: Src, height: number): 
   if (Math.abs(height) < 1e-6) throw new Error("Height is zero");
   const cy = cylinderOf(round);
   if (!cy) throw new Error("Wrap goes on a round face (a cylinder)");
+  // (Towards the axis as far as it or past it: the shape squeezed to nothing there - a broken body, or none at all.)
+  if (Math.sign(height) * cy.s < 0 && Math.abs(height) >= cy.r * (1 - 1e-6)) throw new Error(`Sunk ${Math.abs(height)} into a round face ${cy.r.toFixed(2).replace(/\.?0+$/, "")} in radius: make it less deep than that`);
   const oc = getOC();
   const ad = new oc.BRepAdaptor_Surface(round.wrapped, true);
   const cyl = ad.Cylinder();

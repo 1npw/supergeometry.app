@@ -77,13 +77,22 @@ export function about(origin: Vec3, axis: Vec3, deg: number, along = 0): Mat4 {
 
 /** What a joint does to its `b` at a value: the move from home. */
 export function motion(j: Joint, value: number): Mat4 {
+  // (A line of no length gives no turn: the turn worked out round it shrank the body to a point.)
+  if (!(Math.hypot(...j.axis) > 1e-12) || !Number.isFinite(value)) return IDENTITY;
   if (j.type === "hinge") return about(j.origin, j.axis, value);
   if (j.type === "slide") return about(j.origin, j.axis, 0, value);
   if (j.type === "screw") return about(j.origin, j.axis, value, ((j.pitch ?? 1) * value) / 360);
   return IDENTITY;
 }
 
-const clamp = (j: Joint, v: number): number => Math.min(j.max ?? Infinity, Math.max(j.min ?? -Infinity, v));
+/** Kept in its limits (a value that is not a number: home; limits that are not numbers: none; the wrong way round: put right). */
+const clamp = (j: Joint, v: number): number => {
+  if (!Number.isFinite(v)) return 0;
+  let lo = Number.isFinite(j.min) ? j.min! : -Infinity;
+  let hi = Number.isFinite(j.max) ? j.max! : Infinity;
+  if (lo > hi) [lo, hi] = [hi, lo];
+  return Math.min(hi, Math.max(lo, v));
+};
 
 /** Each joint's value as it is: its own, kept in its limits - or what the joint it follows gives it. */
 export function effective(joints: Joint[], values: Record<string, number>): Record<string, number> {
@@ -91,7 +100,8 @@ export function effective(joints: Joint[], values: Record<string, number>): Reco
   const out: Record<string, number> = {};
   const of = (j: Joint, depth: number): number => {
     if (j.id in out) return out[j.id];
-    const d = j.drive && depth < 32 ? by.get(j.drive.joint) : undefined;
+    // (A ratio that is not a number follows nothing: the joint's own value.)
+    const d = j.drive && depth < 32 && Number.isFinite(j.drive.ratio) ? by.get(j.drive.joint) : undefined;
     const v = j.type === "fixed" ? 0 : d && d.id !== j.id ? of(d, depth + 1) * j.drive!.ratio : clamp(j, values[j.id] ?? 0);
     return (out[j.id] = v);
   };
@@ -105,7 +115,7 @@ export function driverOf(joints: Joint[], id: string): { joint: Joint; ratio: nu
   let j = by.get(id);
   let ratio = 1;
   for (let i = 0; j && i < 32; i++) {
-    const d = j.drive ? by.get(j.drive.joint) : undefined;
+    const d = j.drive && Number.isFinite(j.drive.ratio) ? by.get(j.drive.joint) : undefined;
     if (!d || d.id === j.id) return { joint: j, ratio };
     ratio *= j.drive!.ratio;
     j = d;

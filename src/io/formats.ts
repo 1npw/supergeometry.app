@@ -19,7 +19,8 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
   const out = new Map<string, Uint8Array>();
   const dec = new TextDecoder();
   for (let k = 0; k < count; k++) {
-    if (dv.getUint32(at, true) !== 0x02014b50) throw new Error("the file is damaged");
+    // (Every place it names inside the file: a damaged file names places past its end.)
+    if (at + 46 > bytes.length || dv.getUint32(at, true) !== 0x02014b50) throw new Error("the file is damaged");
     const method = dv.getUint16(at + 10, true);
     const packed = dv.getUint32(at + 20, true);
     const n = dv.getUint16(at + 28, true);
@@ -27,7 +28,9 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
     const comment = dv.getUint16(at + 32, true);
     const local = dv.getUint32(at + 42, true);
     const name = dec.decode(bytes.subarray(at + 46, at + 46 + n));
+    if (local + 30 > bytes.length) throw new Error("the file is damaged");
     const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+    if (start + packed > bytes.length) throw new Error("the file is cut short or damaged");
     const data = bytes.subarray(start, start + packed);
     if (!name.endsWith("/")) out.set(name, method === 8 ? await inflate(data) : data);
     at += 46 + n + extra + comment;
@@ -36,8 +39,12 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
 }
 
 async function inflate(d: Uint8Array): Promise<Uint8Array> {
-  const s = new Blob([d as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(s).arrayBuffer());
+  try {
+    const s = new Blob([d as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  } catch {
+    throw new Error("the file is damaged (a part of it can't be unpacked)");
+  }
 }
 
 // -------------------------------------------------------------------- 3MF

@@ -25,9 +25,21 @@ export async function usdz(bodies: UsdzBody[]): Promise<Uint8Array> {
   scene.add(root);
   const made: { geometry: BufferGeometry; material: MeshStandardMaterial }[] = [];
   for (const b of bodies) {
+    // A point that is not a number would be written as "nan", and AR Quick Look refuses the whole file: such
+    // points are put at 0 and the triangles that use them, or name a point that is not there, left out.
+    const n = b.positions.length / 3;
+    const bad = (i: number) => i >= n || !Number.isFinite(b.positions[3 * i]) || !Number.isFinite(b.positions[3 * i + 1]) || !Number.isFinite(b.positions[3 * i + 2]);
+    let positions = b.positions;
+    let indices = b.indices;
+    if (!positions.every(Number.isFinite) || indices.some((i) => i >= n)) {
+      const keep: number[] = [];
+      for (let t = 0; t + 2 < indices.length; t += 3) if (!bad(indices[t]) && !bad(indices[t + 1]) && !bad(indices[t + 2])) keep.push(indices[t], indices[t + 1], indices[t + 2]);
+      positions = positions.map((v) => (Number.isFinite(v) ? v : 0));
+      indices = new Uint32Array(keep);
+    }
     const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new BufferAttribute(b.positions, 3));
-    geometry.setIndex(new BufferAttribute(b.indices, 1));
+    geometry.setAttribute("position", new BufferAttribute(positions, 3));
+    geometry.setIndex(new BufferAttribute(indices, 1));
     geometry.computeVertexNormals();
     const material = new MeshStandardMaterial({ color: new Color(b.color ?? "#9aa3b2"), roughness: 0.6, metalness: 0.05, transparent: (b.opacity ?? 1) < 1, opacity: b.opacity ?? 1 });
     const mesh = new Mesh(geometry, material);

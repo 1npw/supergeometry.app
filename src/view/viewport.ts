@@ -143,7 +143,8 @@ const COLORS = {
   linked: 0xc79bff,
   profile: 0x4d8dff,
   plane: 0x8fb4ff,
-  cap: 0xff8fb8,
+  // (A dusty rose: still the pink that says "cut", without the glare the bright one had with a detail filling the screen.)
+  cap: 0xbd8496,
 };
 
 interface BodyView {

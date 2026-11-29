@@ -103,6 +103,18 @@ export class MeasureTool implements Tool {
     this.app.setHover(null);
   }
 
+  /**
+   * The pinned measurements as they were before each change made to them here, and those taken back: the list's own
+   * undo and redo, which leave the model's steps alone.
+   */
+  private pinUndo: PinDef[][] = [];
+  private pinRedo: PinDef[][] = [];
+  /** About to change them (one pinned, one unpinned, all cleared). */
+  private pinsChange(): void {
+    this.pinUndo.push(this.app.pins);
+    this.pinRedo.length = 0;
+  }
+
   /** The rows of the pinned list, in the pins' order. */
   private pinRows: HTMLElement[] = [];
   /** The pin whose label on the model is pointed at (null: none). */
@@ -228,19 +240,41 @@ export class MeasureTool implements Tool {
       const kind = baseName(r.name);
       const nth = rows.filter((x) => baseName(x.name) === kind).indexOf(r);
       const of = this.items.every((s) => s.kind === "body" || s.kind === "face" || s.kind === "edge" || s.kind === "vertex") ? (structuredClone(this.items) as PinOf[]).map((o) => marked(this.app.view, o)) : undefined;
-      pin.addEventListener("click", () => (this.app.addPin({ name: kind, ...(of ? { of, nth } : {}), text: r.value, at: r.at, a: r.a, b: r.b, ...(r.path ? { path: r.path } : {}) }), this.render()));
+      pin.addEventListener("click", () => (this.pinsChange(), this.app.addPin({ name: kind, ...(of ? { of, nth } : {}), text: r.value, at: r.at, a: r.a, b: r.b, ...(r.path ? { path: r.path } : {}) }), this.render()));
       row.append(pin);
       this.card.append(row);
     }
     // The pinned ones: a list of their own, a few lines tall, that scrolls - however many there are.
     const pins = this.app.pins;
     if (!pins.length) this.pinRows = [];
+    // Its head: how many, and - for the pinned ones alone - back a step, forward a step, and all of them off.
+    const phead = el("div", "measure-pins-head");
+    phead.append(el("span", "", `Pinned (${pins.length})`));
+    const tools = el("div", "measure-pins-tools");
+    const step = (icon: string, title: string, from: PinDef[][], to: PinDef[][]) => {
+      const b = el("button", "icon-btn");
+      b.type = "button";
+      b.title = title;
+      b.innerHTML = icon;
+      b.disabled = !from.length;
+      b.addEventListener("click", () => {
+        const back = from.pop();
+        if (!back) return;
+        to.push(this.app.pins);
+        this.app.lightPin(null);
+        this.app.setPins(back);
+        this.render();
+      });
+      return b;
+    };
+    const clear = el("button", "text-btn", "Clear all");
+    clear.disabled = !pins.length;
+    clear.addEventListener("click", () => (this.pinsChange(), this.app.setPins([]), this.render()));
+    tools.append(step(icons.undo, "Undo the last change to the pinned measurements", this.pinUndo, this.pinRedo), step(icons.redo, "Redo it", this.pinRedo, this.pinUndo), clear);
+    phead.append(tools);
+    // (All of them taken off: the head stays, for the way back.)
+    if (!pins.length && (this.pinUndo.length || this.pinRedo.length)) this.card.append(phead);
     if (pins.length) {
-      const head = el("div", "measure-pins-head");
-      head.append(el("span", "", `Pinned (${pins.length})`));
-      const clear = el("button", "text-btn", "Clear all");
-      clear.addEventListener("click", () => (this.app.setPins([]), this.render()));
-      head.append(clear);
       const list = el("div", "measure-pins");
       // Each by what it measures, numbered among its own kind: "Minimum distance (2)". Pointed at, it is lit on the
       // model - a list of bare numbers said nothing of which was which.
@@ -270,11 +304,11 @@ export class MeasureTool implements Tool {
         off.type = "button";
         off.title = "Unpin";
         off.innerHTML = icons.close;
-        off.addEventListener("click", () => (this.app.lightPin(null), this.app.setPins(this.app.pins.filter((_, n) => n !== i)), this.render()));
+        off.addEventListener("click", () => (this.pinsChange(), this.app.lightPin(null), this.app.setPins(this.app.pins.filter((_, n) => n !== i)), this.render()));
         row.append(off);
         list.append(row);
       });
-      this.card.append(head, list);
+      this.card.append(phead, list);
       list.scrollTop = scrolled;
     }
     // (Drawn again taller or shorter: still inside the page.)

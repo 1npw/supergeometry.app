@@ -2398,6 +2398,24 @@ body.items-open #bottom-left {
   color: var(--muted);
   font-size: 11.5px;
 }
+.measure-pins-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.measure-pins-tools .icon-btn {
+  background: none;
+  width: 26px;
+  height: 26px;
+}
+.measure-pins-tools .icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+.measure-pins-tools button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 .measure-pins-head .text-btn {
   padding: 2px 8px;
   font-size: 11.5px;

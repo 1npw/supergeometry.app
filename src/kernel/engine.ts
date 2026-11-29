@@ -1523,7 +1523,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       const byBody = new Map<string, EdgeRef[]>();
       for (const e of f.edges) byBody.set(e.body, [...(byBody.get(e.body) ?? []), e]);
       for (const [bodyId, refs] of byBody) {
-        const body = need(bodies, bodyId);
+        const given = need(bodies, bodyId);
         // (An edge next to nothing in length - the end of a sliver, picked with the
         // rest of a face's outline before such ends were cleared away - isn't one to round.)
         const real = refs.filter((r) => r.length > 1e-4);
@@ -1532,14 +1532,40 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         // smooth run it was part of. A whole edge gone still says so.
         const picked = real.length ? real : refs;
         const longest = Math.max(...picked.map((r) => r.length));
-        const found = picked.map((r) => {
-          try {
-            return resolveEdge(body, r, true);
-          } catch (err) {
-            if (err instanceof Error && err.message === EDGE_GONE && r.length < longest * 0.05) return null;
-            throw err;
+        const findOn = (on: Shape3D) =>
+          picked.map((r) => {
+            try {
+              return resolveEdge(on, r, true);
+            } catch (err) {
+              if (err instanceof Error && err.message === EDGE_GONE && r.length < longest * 0.05) return null;
+              throw err;
+            }
+          });
+        let found = findOn(given);
+        let body = given;
+        // Faces that are flat but kept as freeform patches (a freeform's creased flat bottom) made flat first, and
+        // flat pieces of one plane side by side made one face: the kernel's round along such a rim never came back
+        // at 1 and refused 0.3 (the bottom a freeform patch), and refused 0.3 on the same body hollowed (its open
+        // rim eight flat pieces); made plain, it rounds both at once. The same body, the same shape - taken only
+        // where every picked edge is still there in it, just as it was (merging can join edges, or take away one
+        // between two pieces of a face).
+        {
+          const flat = flatSplinesPlain(given);
+          const one = unify(flat);
+          const ways = [...(one.faces.length < flat.faces.length && shapeValid(one) ? [one] : []), ...(flat !== given ? [flat] : [])];
+          for (const w of ways) {
+            try {
+              const there = findOn(w);
+              if (there.every((e, i) => (e === null) === (found[i] === null) && (!e || Math.abs(e.length - found[i]!.length) <= 1e-6 * Math.max(1, e.length)))) {
+                body = w;
+                found = there;
+                break;
+              }
+            } catch (err) {
+              if (isFault(err)) throw err;
+            }
           }
-        });
+        }
         const edges = found.filter((e): e is Edge => !!e);
         if (!edges.length) throw new Error(EDGE_GONE);
         if (edges.length < found.length) editNotes.push(`${found.length - edges.length} tiny piece${found.length - edges.length > 1 ? "s" : ""} of the edges it was built on ${found.length - edges.length > 1 ? "are" : "is"} gone - the rest are ${f.type === "fillet" ? "rounded" : "chamfered"}.`);
@@ -1617,6 +1643,12 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         };
         let wrong = false;
         let asGiven: Shape3D | null = null;
+        // (Two rounds side by side on a face too narrow for both: refused before the kernel is asked - it went
+        // round for ever on one.)
+        if (plainKind && roundsCollide(body, edges, f.radius, f.type === "chamfer")) {
+          const what = f.type === "fillet" ? "radius" : "distance";
+          throw new Error(`That ${f.type} doesn't fit here: two of the edges are on either side of a face too narrow for both (a thin wall's two rims?) - try a smaller ${what}, or ${f.type === "fillet" ? "round" : "bevel"} one side only.`);
+        }
         try {
           // Edges that run on from each other along one line but lie between different walls: one after another
           // (see edgesApart). Else all at once.
@@ -2196,7 +2228,12 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       // Keep the face pointing the way it pointed (outward).
       const n0 = planeOf(face).normal;
       const n = dot(plane.normal, n0) < 0 ? scale(plane.normal, -1) : plane.normal;
-      bodies.set(f.face.body, staysClosed(body, replaceFacePlane(body, face, { origin: plane.origin, normal: n, xDir: xDirFor(n) })));
+      const put = staysClosed(body, replaceFacePlane(body, face, { origin: plane.origin, normal: n, xDir: xDirFor(n) }));
+      // (A part running through the face - a big round nose poking out below a plate's bottom - can come out
+      // touching the rest only along lines, with nothing said: a body every later step stumbles on.)
+      if (pinchedEdges(put) > pinchedEdges(body))
+        throw new Error("Put on that plane, the face would leave the body joined to itself only along a line (a part that runs through the face meets it there) - pick a plane that clears that part, or one that cuts well into it");
+      bodies.set(f.face.body, put);
       return;
     }
 
@@ -2476,7 +2513,16 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       for (const id of f.bodies) {
         const body = need(bodies, id);
         const r = repairShape(body);
-        if (!r) throw new Error(`This body can't be made a clean solid: ${whatsWrong(healthOf(body))}`);
+        if (!r) {
+          // Closed, sound and whole, only some faces very small (a mesh brought in: the tiny triangles where it
+          // turns tightly): a solid to build on as it is - kept, not refused.
+          const h = healthOf(body);
+          if (h.valid && h.solids >= 1 && h.openEdges === 0 && !h.pinched && h.volume > 0 && h.thin > 0) {
+            editNotes.push(`Nothing to repair - it's a closed solid already (${h.thin} of its faces are very small, as a mesh's tiny triangles are; they do no harm and are kept).`);
+            continue;
+          }
+          throw new Error(`This body can't be made a clean solid: ${whatsWrong(h)}`);
+        }
         editNotes.push(r.fixes.length ? `Repaired: ${r.fixes.join(", ")}.` : "Nothing to repair - it's a clean solid already.");
         bodies.set(id, r.shape);
       }
@@ -2489,15 +2535,26 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       // Picked together, taken out together: a slot's two walls and floor close
       // up as one gap (one wall alone has nothing to close it).
       let together: Shape3D | null = null;
+      let why: unknown = null;
       if (f.faces.length > 1) {
         try {
           together = deleteBodyFaces(body, f.faces.map((r) => resolveFace(body, r)));
-        } catch {
+        } catch (err) {
+          if (isFault(err)) throw err;
           together = null;
+          why = err;
         }
       }
       if (together) body = together;
-      else for (const r of f.faces) body = deleteFace(body, resolveFace(body, r));
+      else
+        try {
+          for (const r of f.faces) body = deleteFace(body, resolveFace(body, r));
+        } catch (err) {
+          // (One by one failing too: why they can't go together is the reason to give - one piece of a fillet
+          // between flat faces said "its neighbours don't close the gap", where the fillet's other side is freeform.)
+          if (why instanceof Error && /freeform/.test(why.message) && !isFault(err)) throw why;
+          throw err;
+        }
       for (const r of f.edges) body = deleteEdge(body, r);
       for (const v of f.vertices) body = deleteVertex(body, v);
       bodies.set(f.body, staysClosed(start, body));
@@ -7058,8 +7115,12 @@ export function errorText(err: unknown): string {
 /** What's wrong with a body, in words (for a repair that couldn't fix it). */
 function whatsWrong(h: ReturnType<typeof healthOf>): string {
   const out: string[] = [];
-  if (!h.solids) out.push(h.shells ? "it's a surface that doesn't close" : "it has no surface that encloses anything");
-  if (h.openEdges) out.push(`${h.openEdges} open edge${h.openEdges > 1 ? "s" : ""} (a gap or a missing curved face)`);
+  // (A mesh with three triangles missing was "a surface that encloses nothing, 7 open edges": the hole is the point.)
+  if (!h.solids && h.openEdges && h.openEdges <= Math.max(12, h.faces * 0.01)) out.push(`it isn't closed: it has a small hole, ${h.openEdges} open edge${h.openEdges > 1 ? "s" : ""} round it (a few faces or triangles missing) - close it where it was made, then bring it in again`);
+  else {
+    if (!h.solids) out.push(h.shells ? "it's a surface that doesn't close" : "it has no surface that encloses anything");
+    if (h.openEdges) out.push(`${h.openEdges} open edge${h.openEdges > 1 ? "s" : ""} (a gap or a missing curved face)`);
+  }
   if (!h.valid) out.push("faces that don't meet up");
   if (h.thin) out.push(`${h.thin} hair-thin face${h.thin > 1 ? "s" : ""}`);
   return out.join(", ") || "it doesn't enclose a volume";
@@ -7679,6 +7740,51 @@ function edgeTurn(body: Shape3D, e: Edge): number {
   } catch {
     return 0;
   }
+}
+
+/**
+ * Two of the picked edges on either side of one flat face too narrow for both rounds (or bevels): each takes
+ * r·tan(turn/2) of the face beside its edge - r at a square corner - and between them they would take more than
+ * the face is wide, along most of its length. The kernel, asked for such a round (a hollow body's open rim: its
+ * outer and inner edges both rounded 1 on a wall 1.5 thick), never came back. Edges that meet at a corner are
+ * not counted (rounds there run into each other as they should).
+ */
+function roundsCollide(body: Shape3D, edges: Edge[], r: number, bevel: boolean): boolean {
+  if (edges.length < 2 || edges.length > 64) return false;
+  try {
+    const P = (v: { toTuple(): number[] }) => v.toTuple() as Vec3;
+    const takes = (e: Edge): number => {
+      const two = body.faces.filter((fc) => fc.edges.some((x) => x.isSame(e)));
+      if (two.length !== 2) return 0;
+      if (bevel) return r;
+      const at = P(e.pointAt(0.5));
+      const [n1, n2] = two.map((fc) => norm(P(fc.normalAt(at))));
+      const turn = Math.acos(Math.max(-1, Math.min(1, dot(n1, n2))));
+      return r * Math.tan(Math.min(turn, Math.PI * 0.9) / 2);
+    };
+    const ends = (e: Edge) => [P(e.startPoint), P(e.endPoint)];
+    const meet = (a: Edge, b: Edge) => ends(a).some((p) => ends(b).some((q) => dist(p, q) < 1e-6 * Math.max(1, a.length)));
+    const take = new Map<Edge, number>();
+    const of = (e: Edge) => take.get(e) ?? (take.set(e, takes(e)), take.get(e)!);
+    for (const fc of body.faces) {
+      if (fc.geomType !== "PLANE") continue;
+      const on = edges.filter((e) => fc.edges.some((x) => x.isSame(e)));
+      for (let i = 0; i < on.length; i++)
+        for (let j = i + 1; j < on.length; j++) {
+          const [a, b] = [on[i], on[j]];
+          if (meet(a, b)) continue;
+          const need = of(a) + of(b);
+          if (!(need > 0)) continue;
+          let close = 0;
+          const N = 9;
+          for (let k = 0; k < N; k++) if (pointToEdge(P(a.pointAt((k + 0.5) / N)), b) < need * (1 - 1e-4)) close++;
+          if (close > N / 2) return true;
+        }
+    }
+  } catch (err) {
+    if (isFault(err)) throw err;
+  }
+  return false;
 }
 
 /** The flat faces next to a face, across its edges (not `but`) where the body hardly turns: the other half of a side whose corner was dragged. */

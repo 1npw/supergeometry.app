@@ -172,6 +172,12 @@ export function entitiesWire(entities: SketchEntity[], ids: string[], plane: Pla
         continue;
       }
     }
+    // A curve whose points are all in one place has no length: a spline like that sent the kernel round for ever.
+    {
+      let run = 0;
+      for (const pl of entityPolylines(e)) for (let i = 1; i < pl.length; i++) run += Math.hypot(pl[i][0] - pl[i - 1][0], pl[i][1] - pl[i - 1][1]);
+      if (!(run > 1e-7)) throw new Error("A path curve has no length (its points are all in one place) - move one of its points");
+    }
     for (const p of entityPrims(e)) {
       if (p.t === "line") edges.push(makeLine(toWorld(plane, p.a), toWorld(plane, p.b)));
       else if (p.t === "circle" && isClosedPrim(p)) edges.push(makeCircle(p.r, toWorld(plane, p.c), plane.normal));

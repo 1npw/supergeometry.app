@@ -1264,7 +1264,13 @@ export function deleteFace(body: Shape3D, F: Face): Shape3D {
     // A fillet put on several edges at once meets itself at mitred corners
     // (no smooth run): all its pieces of the same radius go together.
     const group = filletGroup(body, F);
-    if (group.length > chain.length) return deleteFaces(body, group);
+    // (Where that fails too, what was said of the face itself: why it can't go - not what the group's attempt hit.)
+    if (group.length > chain.length)
+      try {
+        return deleteFaces(body, group);
+      } catch {
+        // said below
+      }
     throw err;
   }
 }
@@ -1634,7 +1640,13 @@ export function deleteFaces(body: Shape3D, S: Face[]): Shape3D {
     if (!(change > v0 * 1e-9)) continue;
     if (!best || change < best.change) best = { out, change };
   }
-  if (!best) throw new Error(S.length > 1 ? "This fillet can't be removed - the faces around it don't meet up when carried on" : "This face can't be removed - its neighbours don't close the gap");
+  if (!best) {
+    // (A face beside it that is freeform - a rim round where a freeform body meets a plate - can't be carried on
+    // past its edge: said as that, with the way that works.)
+    if (N.some((g) => !["PLANE", "CYLINDRE", "SPHERE"].includes(g.geomType)))
+      throw new Error(`${S.length > 1 ? "These faces can't" : "This face can't"} be removed: a face beside ${S.length > 1 ? "them" : "it"} is freeform (or another curved kind), and only flat, cylinder and ball faces can be carried on to close the gap - if it is a fillet or chamfer made here, delete or change that step instead`);
+    throw new Error(S.length > 1 ? "This fillet can't be removed - the faces around it don't meet up when carried on" : "This face can't be removed - its neighbours don't close the gap");
+  }
   return sanity(body, best.out);
 }
 

@@ -166,7 +166,7 @@ export class MeasureTool implements Tool {
     sbox.addEventListener("change", () => settings.set("showPinned", sbox.checked));
     show.append(sbox, " Show pinned measurements");
     this.card.append(head, show);
-    if (!rows.length) this.card.append(el("div", "measure-empty", "Nothing selected"));
+    if (!rows.length) this.card.append(el("div", "measure-empty", this.items.length ? "Pick a second thing to measure to" : "Nothing selected"));
     for (const r of rows) {
       const row = el("div", "measure-row");
       row.append(el("div", "measure-value", r.value), el("div", "measure-name", r.name));
@@ -318,8 +318,8 @@ function describe(view: Viewport, s: Sel): Described | null {
     if (s.kind === "vertex") {
       const v = view.vertexOf(s.body, s.vertex);
       if (!v) return null;
-      const u = UNIT_MM[units()];
-      return { rows: [{ name: "Point (X, Y, Z)", value: v.map((c) => trim(c / u, 3)).join(", "), at: v }], anchor: v, points: [v] };
+      // (A point has no size of its own: it is picked to measure from. Its X, Y, Z are not listed.)
+      return { rows: [], anchor: v, points: [v] };
     }
     if (s.kind === "face") {
       const f = b.faces[s.face];

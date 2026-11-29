@@ -1,4 +1,5 @@
-import type { PinDef, Vec3 } from "../doc/types";
+import type { PinDef, PinOf, Vec3 } from "../doc/types";
+import type { Viewport } from "../view/viewport";
 import { settings } from "../settings";
 import { cross, dist, dot, len, sub } from "../geom";
 import type { BodyMesh } from "../kernel/protocol";
@@ -166,7 +167,11 @@ export class MeasureTool implements Tool {
       row.append(el("div", "measure-value", r.value), el("div", "measure-name", r.name));
       const pin = el("button", "icon-btn", "📌");
       pin.title = "Pin to always show";
-      pin.addEventListener("click", () => (this.app.addPin({ name: r.name.split(" · ")[0], text: r.value, at: r.at, a: r.a, b: r.b }), this.render()));
+      // (With what it is of: it is measured again when the model changes.)
+      const kind = baseName(r.name);
+      const nth = rows.filter((x) => baseName(x.name) === kind).indexOf(r);
+      const of = this.items.every((s) => s.kind === "body" || s.kind === "face" || s.kind === "edge" || s.kind === "vertex") ? (structuredClone(this.items) as PinOf[]) : undefined;
+      pin.addEventListener("click", () => (this.app.addPin({ name: kind, ...(of ? { of, nth } : {}), text: r.value, at: r.at, a: r.a, b: r.b }), this.render()));
       row.append(pin);
       this.card.append(row);
     }
@@ -215,9 +220,37 @@ export class MeasureTool implements Tool {
     if (placed) this.moveTo(placed.x, placed.y);
   }
 
+  /** The model was made again (a step undone, a size changed): the values shown are the new ones. */
+  refresh(): void {
+    this.render();
+  }
+
   private measurements(): Row[] {
+    return measureRows(this.app.view, this.items, this.deltas);
+  }
+}
+
+const baseName = (name: string) => name.split(" · ")[0];
+
+/**
+ * A pinned measurement as it is on the model now: measured again from what it was pinned on. Null where it carries
+ * nothing to measure from (an older pin, an angle pinned in a sketch) or what it measured is not there any more.
+ */
+export function remeasured(view: Viewport, pin: PinDef): PinDef | null {
+  if (!pin.of?.length || !pin.name) return null;
+  const rows = measureRows(view, pin.of as Sel[], /^Δ/.test(pin.name), true).filter((r) => baseName(r.name) === pin.name);
+  const r = rows[pin.nth ?? 0];
+  if (!r) return null;
+  const { a: _a, b: _b, ...rest } = pin;
+  return { ...rest, text: r.value, at: r.at, ...(r.a && r.b ? { a: r.a, b: r.b } : {}) };
+}
+
+/** What can be measured about the things picked (and between two of them). `strict`: nothing unless every one is there. */
+export function measureRows(view: Viewport, items: Sel[], deltas: boolean, strict = false): Row[] {
+  {
     const out: Row[] = [];
-    const info = this.items.map((s) => this.describe(s)).filter((x): x is Described => !!x);
+    const info = items.map((s) => describe(view, s)).filter((x): x is Described => !!x);
+    if (strict && info.length !== items.length) return [];
     const mid = (p: Vec3, q: Vec3): Vec3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
     const middle = (ps: Vec3[]): Vec3 => [0, 1, 2].map((k) => ps.reduce((s, p) => s + p[k], 0) / ps.length) as Vec3;
     // The order: how far apart two things are at their nearest, then between their middles; then area; then the rest.
@@ -228,10 +261,10 @@ export class MeasureTool implements Tool {
       out.push({ name: "Distance (centers)", value: fmtLen(dist(a.anchor, b.anchor)), at: mid(a.anchor, b.anchor), a: a.anchor, b: b.anchor });
     }
     // Faces add up: one total, not a line for each. (One face alone: its own area, with what kind of face it is.)
-    const faces = this.items.flatMap((s) => (s.kind === "face" ? [this.app.view.body(s.body)?.faces[s.face]] : [])).filter((f): f is NonNullable<typeof f> => !!f);
+    const faces = items.flatMap((s) => (s.kind === "face" ? [view.body(s.body)?.faces[s.face]] : [])).filter((f): f is NonNullable<typeof f> => !!f);
     if (faces.length > 1) out.push({ name: `Total surface area · ${faces.length} faces`, value: fmtArea(faces.reduce((s, f) => s + f.area, 0)), at: middle(faces.map((f) => f.center)) });
     // ...and so do edges.
-    const edges = this.items.flatMap((s) => (s.kind === "edge" ? [this.app.view.body(s.body)?.edges[s.edge]] : [])).filter((e): e is NonNullable<typeof e> => !!e);
+    const edges = items.flatMap((s) => (s.kind === "edge" ? [view.body(s.body)?.edges[s.edge]] : [])).filter((e): e is NonNullable<typeof e> => !!e);
     if (edges.length > 1) out.push({ name: `Total length · ${edges.length} edges`, value: fmtLen(edges.reduce((s, e) => s + e.length, 0)), at: middle(edges.map((e) => e.mid)) });
     // Each thing's own sizes - with many picked, not its area or its length again (those are in the totals).
     const first = (d: Described) => d.rows.filter((r) => /^Surface area/.test(r.name));
@@ -239,7 +272,7 @@ export class MeasureTool implements Tool {
     for (const d of info) out.push(...d.rows.filter((r) => !/^Surface area/.test(r.name) && !(edges.length > 1 && /^Length/.test(r.name)) && !(info.length > 2 && /^(Diameter|Radius)/.test(r.name))));
     if (info.length === 2) {
       const [a, b] = info;
-      if (this.deltas) {
+      if (deltas) {
         const d = sub(b.anchor, a.anchor);
         ["X", "Y", "Z"].forEach((n, i) => {
           const end = [...a.anchor] as Vec3;
@@ -254,19 +287,22 @@ export class MeasureTool implements Tool {
     }
     return out;
   }
+}
 
-  private describe(s: Sel): Described | null {
+function describe(view: Viewport, s: Sel): Described | null {
+  {
     if (s.kind !== "face" && s.kind !== "edge" && s.kind !== "body" && s.kind !== "vertex") return null;
-    const b = this.app.view.body(s.body);
+    const b = view.body(s.body);
     if (!b) return null;
     if (s.kind === "vertex") {
-      const v = this.app.view.vertexOf(s.body, s.vertex);
+      const v = view.vertexOf(s.body, s.vertex);
       if (!v) return null;
       const u = UNIT_MM[units()];
       return { rows: [{ name: "Point (X, Y, Z)", value: v.map((c) => trim(c / u, 3)).join(", "), at: v }], anchor: v, points: [v] };
     }
     if (s.kind === "face") {
       const f = b.faces[s.face];
+      if (!f) return null;
       const pts = facePoints(b, s.face);
       const rows: Row[] = [{ name: `Surface area · ${niceType(f.type)}`, value: fmtArea(f.area), at: f.center }];
       // A round face (a shaft, a hole): its diameter, pinned as a line straight across it.
@@ -280,6 +316,7 @@ export class MeasureTool implements Tool {
     }
     if (s.kind === "edge") {
       const e = b.edges[s.edge];
+      if (!e) return null;
       const pts = edgePoints(b, s.edge);
       const rows: Row[] = [{ name: `Length · ${niceType(e.type)}`, value: fmtLen(e.length), at: e.mid, ...(e.type === "LINE" ? { a: e.start, b: e.end } : {}) }];
       if (e.type === "CIRCLE" && pts.length >= 3) {

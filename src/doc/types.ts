@@ -938,9 +938,25 @@ export interface SavedView {
 export type Units = "mm" | "cm" | "m" | "in" | "ft";
 
 /** A measurement pinned in 3D: a label, optionally with a dimension line a→b. */
+/** A thing a pinned measurement is of: a body, or a face, an edge or a corner of one (by its number on the body). */
+export interface PinOf {
+  kind: "body" | "face" | "edge" | "vertex";
+  body: string;
+  face?: number;
+  edge?: number;
+  vertex?: number;
+}
+
 export interface PinDef {
   /** What it measures ("Minimum distance"): said with it in the list of pinned measurements. */
   name?: string;
+  /**
+   * What was picked when it was pinned, and which of the measurements of that name it is (0: the first). With these
+   * it is measured again whenever the model changes: `text`, `at`, `a` and `b` are then what it was when pinned,
+   * shown only while what it measured cannot be found.
+   */
+  of?: PinOf[];
+  nth?: number;
   text: string;
   at: Vec3;
   a?: Vec3;

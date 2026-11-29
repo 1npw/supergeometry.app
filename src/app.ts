@@ -27,7 +27,7 @@ import { KernelClient } from "./kernel/client";
 import type { ExportFormat, RegenResult } from "./kernel/protocol";
 import { settings } from "./settings";
 import { PinLayer } from "./tools/annotate";
-import { MeasureTool } from "./tools/measure";
+import { MeasureTool, remeasured } from "./tools/measure";
 import { BimTool } from "./bim/bimTool";
 import { openSheet } from "./bim/sheet";
 import { openDrawing } from "./bim/drawing";
@@ -681,9 +681,20 @@ export class App implements AppContext {
     this.view.setSectionStyle(s?.flat ? "flat" : s?.only ? "only" : "normal");
   }
 
+  /**
+   * The pinned measurements, as they are on the model now: each measured again from what it was pinned on (the
+   * project keeps what it was when pinned). They stayed at the size they were pinned at when the model was changed.
+   */
   get pins(): PinDef[] {
-    return this.store.doc.pins;
+    const src = this.store.doc.pins;
+    const c = this.pinsNow;
+    if (c && c.src === src && c.result === this.result && c.units === this.store.doc.units) return c.out;
+    const out = src.map((p) => remeasured(this.view, p) ?? p);
+    this.pinsNow = { src, result: this.result, units: this.store.doc.units, out };
+    return out;
   }
+  private pinsNow: { src: PinDef[]; result: RegenResult | null; units: Units; out: PinDef[] } | null = null;
+  private pinsShown = "";
 
   setPins(p: PinDef[]): void {
     this.store.commit((d) => (d.pins = p));
@@ -700,6 +711,10 @@ export class App implements AppContext {
   }
 
   private showPins(): void {
+    // (Only when they changed: this runs with every model made, a drag's previews too.)
+    const key = JSON.stringify([this.pins, settings.value.showPinned]);
+    if (key === this.pinsShown) return;
+    this.pinsShown = key;
     this.pinLayer.set(this.pins, settings.value.showPinned);
   }
 
@@ -1096,6 +1111,7 @@ export class App implements AppContext {
     }
     this.known = now;
     this.view.setBodies(r.bodies);
+    this.showPins();
     this.applyVisibility();
     this.refreshConstruction(features);
     this.refreshSketches(features);

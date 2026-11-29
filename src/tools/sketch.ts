@@ -654,6 +654,7 @@ export class SketchTool implements Tool {
     this.sizeDim = null;
     this.angleDim?.dispose();
     this.angleDim = null;
+    this.cList?.close();
     this.closeLineBox();
     this.copyToggle?.dispose();
     this.copyToggle = null;
@@ -906,8 +907,13 @@ export class SketchTool implements Tool {
   }
 
 
+  /** The list of constraints, while its window is open. */
+  private cList: { refresh(): void; close(): void } | null = null;
+
   private openConstraintList(): void {
-    showConstraintList({
+    this.cList?.close();
+    this.cList = showConstraintList({
+      closed: () => (this.cList = null),
       title: "Constraints",
       rows: () => this.selectionConstraints().map((c) => this.constraintRow(c)),
       setValue: (id, text) => this.typeConstraintValue(id, text),
@@ -5429,6 +5435,8 @@ export class SketchTool implements Tool {
     ]);
     // (Their constraints' marks stand out, and what those tie them to shows faintly.)
     this.glyphs?.setFocus(this.kind === "select" ? this.selected : []);
+    // (The list of constraints, if its window is open: those of what is picked now.)
+    this.cList?.refresh();
     this.refreshGimbal();
   }
 
@@ -6762,7 +6770,13 @@ export class SketchTool implements Tool {
       noLine: true,
       // A variable or a sum typed ("tilt", "90-a") stays: the angle follows it.
       onInput: (v, text) => this.setLinesAngle(l1.id, l2.id, v, text && isExpression(text) ? text : undefined),
-      onCommit: () => this.clearSelection(),
+      // Enter on the angle as it stands keeps it too: the box tapped and Enter pressed with nothing typed over it
+      // left no angle on the sketch at all.
+      onCommit: () => {
+        const held = this.constraints.some((c) => c.type === "dim" && c.prop === "angle" && c.curves?.length === 2 && c.curves.includes(l1.id) && c.curves.includes(l2.id));
+        if (!held) this.setLinesAngle(l1.id, l2.id, this.angleBetween(l1.id, l2.id));
+        this.clearSelection();
+      },
       onPin: () => this.app.addPin({ text: `${trimNum(this.angleBetween(l1.id, l2.id), 2)}°`, at: w }),
     });
     this.angleDim.set(w, w);

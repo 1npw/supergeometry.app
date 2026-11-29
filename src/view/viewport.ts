@@ -1260,6 +1260,7 @@ export class Viewport {
     this.lastSelKey = selKey;
     this.lineMaterials = this.lineMaterials.filter((m) => m.userData.keep);
     let width = 4;
+    let cased = false;
     const fatLines = (pts: number[], color: number) => {
       const geo = new LineSegmentsGeometry().setPositions(pts);
       const mat = new LineMaterial({ color, linewidth: width, depthTest: false });
@@ -1284,7 +1285,18 @@ export class Viewport {
         for (const c of this.curveLines.filter((c) => c.sketch === h.sketch && c.entity === h.entity)) {
           for (let i = 0; i < c.pts.length - 1; i++) pts.push(...c.pts[i].toArray(), ...c.pts[i + 1].toArray());
         }
-        if (pts.length) fatLines(pts, color);
+        if (!pts.length) return;
+        // A picked curve: dark edges to it, and wider. In the same blue as the fill of the shape it bounds, and
+        // no wider than the others, it could hardly be told from them.
+        if (cased) {
+          const w = width;
+          width = 10;
+          fatLines(pts, 0x05080e);
+          (this.highlightGroup.children[this.highlightGroup.children.length - 1] as LineSegments2).renderOrder = 3.5;
+          width = 5;
+          fatLines(pts, 0x5aa2ff);
+          width = w;
+        } else fatLines(pts, color);
         return;
       }
       if (h.kind === "point") {
@@ -1384,7 +1396,9 @@ export class Viewport {
     if (hover) add(hover, COLORS.hover, 0.3);
     width = 4;
     const firstSel = this.highlightGroup.children.length;
+    cased = true;
     for (const s of selected) add(s, COLORS.select, 0.42);
+    cased = false;
     // A newly selected thing flashes briefly, so it's obvious what was picked.
     if (fresh) {
       const mats: { m: MeshBasicMaterial | LineMaterial | PointsMaterial; base: number }[] = [];

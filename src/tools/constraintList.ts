@@ -1,6 +1,9 @@
 // The constraints of what is picked in a sketch, as a list: each named, with what it ties the pick to, a size that
 // can be typed over, and a bin of its own - and one button that takes them all off.
 //
+// It is a window of its own, not a dialog over the drawing: moved by its top bar, closed by its X, and the sketch
+// goes on being worked in beside it - it lists the constraints of whatever is picked at the time.
+//
 // Before, the card of a pick
 // had the constraints that could be added or taken off as chips, and one button that removed every constraint on
 // it at once - to take off one dimension, its small mark had to be found and tapped on the drawing.
@@ -29,12 +32,16 @@ export interface ConstraintListHost {
   removeAll(): void;
   /** One pointed at in the list (null: none): lit on the drawing. */
   point(id: string | null): void;
+  /** Its window was closed. */
+  closed?(): void;
 }
 
-/** The list, open until closed (or until nothing is left in it). */
-export function showConstraintList(host: ConstraintListHost): void {
-  const back = el("div", "dialog-back");
-  const box = el("div", "dialog constraint-list");
+/** Where the window was moved to (its top left corner, on the page): it opens there again. */
+let placed: { x: number; y: number } | null = null;
+
+/** The list, open until closed by its X. */
+export function showConstraintList(host: ConstraintListHost): { refresh(): void; close(): void } {
+  const box = el("div", "dialog constraint-list floating");
   const head = el("div", "library-head");
   const title = el("div", "panel-title", host.title);
   const closeBtn = el("button", "icon-btn library-close");
@@ -46,24 +53,52 @@ export function showConstraintList(host: ConstraintListHost): void {
   const all = el("button", "text-btn danger");
   all.type = "button";
   box.append(head, list, all);
-  back.append(box);
 
+  /** The window with its top left corner there - as near as the page lets it be (it never leaves it). */
+  const moveTo = (x: number, y: number) => {
+    const r = box.getBoundingClientRect();
+    const nx = Math.max(4, Math.min(window.innerWidth - r.width - 4, x));
+    const ny = Math.max(4, Math.min(window.innerHeight - Math.min(r.height, 80) - 4, y));
+    box.style.left = `${nx}px`;
+    box.style.top = `${ny}px`;
+    box.style.right = "auto";
+    box.style.bottom = "auto";
+    placed = { x: nx, y: ny };
+  };
+  const keepIn = () => placed && moveTo(placed.x, placed.y);
+  let open = true;
   const close = () => {
+    if (!open) return;
+    open = false;
     host.point(null);
-    back.remove();
-    window.removeEventListener("keydown", onKey, true);
+    box.remove();
+    window.removeEventListener("resize", keepIn);
+    host.closed?.();
   };
-  const onKey = (e: KeyboardEvent) => {
-    // (Keys typed into one of its sizes are that box's own: Enter takes the size, Esc puts the old one back.)
-    if (e.target instanceof HTMLInputElement && box.contains(e.target)) return;
-    if (e.key === "Escape") (e.preventDefault(), close());
-    e.stopPropagation();
+  // Moved by its top bar.
+  let grab: { id: number; dx: number; dy: number } | null = null;
+  head.addEventListener("pointerdown", (e) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const r = box.getBoundingClientRect();
+    grab = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+    head.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  head.addEventListener("pointermove", (e) => {
+    if (grab && e.pointerId === grab.id) moveTo(e.clientX - grab.dx, e.clientY - grab.dy);
+  });
+  const drop = (e: PointerEvent) => {
+    if (grab && e.pointerId === grab.id) grab = null;
   };
+  head.addEventListener("pointerup", drop);
+  head.addEventListener("pointercancel", drop);
   const draw = () => {
     const rows = host.rows();
-    if (!rows.length) return close();
-    title.textContent = `${host.title} (${rows.length})`;
+    title.textContent = rows.length ? `${host.title} (${rows.length})` : host.title;
+    all.style.display = rows.length ? "" : "none";
     all.textContent = rows.length > 1 ? `Delete all ${rows.length}` : "Delete it";
+    // (Nothing picked, or nothing on it: the window stays, and says so.)
+    if (!rows.length) return list.replaceChildren(el("div", "dialog-note", "Nothing picked has a constraint. Tap a line or a shape to list its constraints here."));
     list.replaceChildren(
       ...rows.map((r) => {
         const row = el("div", "constraint-row");
@@ -105,10 +140,19 @@ export function showConstraintList(host: ConstraintListHost): void {
       }),
     );
   };
-  all.addEventListener("click", () => (host.removeAll(), close()));
+  all.addEventListener("click", () => (host.removeAll(), draw()));
   closeBtn.addEventListener("click", close);
-  back.addEventListener("pointerdown", (ev) => ev.target === back && close());
-  window.addEventListener("keydown", onKey, true);
-  document.body.append(back);
+  window.addEventListener("resize", keepIn);
+  document.body.append(box);
   draw();
+  if (placed) moveTo(placed.x, placed.y);
+  return {
+    // (Not while one of its sizes is being typed: drawn again, the box being typed into would be gone.)
+    refresh: () => {
+      if (!open || (document.activeElement instanceof HTMLInputElement && box.contains(document.activeElement))) return;
+      draw();
+      keepIn();
+    },
+    close,
+  };
 }

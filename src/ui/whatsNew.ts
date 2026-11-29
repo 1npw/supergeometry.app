@@ -17,6 +17,16 @@ interface Update {
 
 export const UPDATES: Update[] = [
   {
+    date: "2026-11-29",
+    added: [
+      "Sketch: the list of constraints (Constraints, then List all) opens in a window of its own beside the drawing. Drag it by its top bar, close it with its X, and go on working in the sketch with it open: it shows the constraints of whatever is picked at the time.",
+      "Sketch: a picked line is easier to tell apart. It is drawn wider with dark edges, so it no longer blends into the blue fill of the closed shape it belongs to.",
+    ],
+    fixed: [
+      "Sketch: with two lines picked, tapping the angle box and pressing Enter keeps that angle as a constraint, shown on the drawing as an angle dimension. Before, the angle was only kept when a different number was typed over it.",
+    ],
+  },
+  {
     date: "2026-11-28",
     added: [
       "Measure: tap as many faces as you like and their areas add up to one Total surface area (edges add up to a Total length). With two things picked the list starts with Minimum distance, then Distance (centers), then the area. Pinned measurements are named and numbered, like Minimum distance (2), and pointing at one in the list lights it up on the model.",

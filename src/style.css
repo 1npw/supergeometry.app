@@ -452,6 +452,32 @@ button.menu-note {
   max-height: min(80vh, calc(100vh - 24px - var(--safe-t) - var(--safe-bh, var(--safe-b))));
   padding: 14px;
 }
+/* A window beside the drawing, not over it: moved by its top bar. */
+.dialog.constraint-list.floating {
+  position: fixed;
+  right: calc(60px + var(--safe-r));
+  bottom: calc(76px + var(--safe-b));
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(46vh, 420px);
+  padding: 10px;
+  gap: 6px;
+  z-index: 15;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+@media (max-width: 480px) {
+  .dialog.constraint-list.floating {
+    right: 12px;
+  }
+}
+.constraint-list.floating .library-head {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  padding-left: 4px;
+}
+.constraint-list.floating .library-head:active {
+  cursor: grabbing;
+}
 .constraint-rows {
   overflow: auto;
   min-height: 0;

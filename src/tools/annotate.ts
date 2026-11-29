@@ -44,15 +44,19 @@ class DimLine {
     this.layout();
   }
 
-  /** A line through many points (an angle's arc), with no arrowheads. */
+  /** A line through many points (an angle's arc): an arrowhead at each end, pointing the way the line runs out there. */
   setPath(pts: Vec3[]): void {
-    this.bare = true;
+    const n = pts.length;
     this.a.set(...pts[0]);
-    this.b.set(...pts[pts.length - 1]);
+    this.b.set(...pts[n - 1]);
+    this.ends = [this.a.clone().sub(new Vector3(...pts[1])).normalize(), this.b.clone().sub(new Vector3(...pts[n - 2])).normalize()];
+    this.pathLen = pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]) : 0), 0);
     this.line.geometry.setFromPoints(pts.map((p) => new Vector3(...p)));
     this.layout();
   }
-  private bare = false;
+  /** A path's two ways out, at its start and its end (null: a straight line from a to b). */
+  private ends: [Vector3, Vector3] | null = null;
+  private pathLen = 0;
 
   layout(): void {
     const wpp = this.view.cam.worldPerPixel(this.view.height);
@@ -63,15 +67,15 @@ class DimLine {
       this.line.computeLineDistances();
     }
     const dir = this.b.clone().sub(this.a);
-    const len = dir.length();
-    const show = !this.bare && len > wpp * 20;
+    const len = this.ends ? this.pathLen : dir.length();
+    const show = len > wpp * 20;
     dir.normalize();
     const s = wpp * 11;
     for (const [i, h] of this.heads.entries()) {
       h.visible = show;
       h.scale.setScalar(s);
       // Cone points +Y; tips sit on the ends, pointing outwards.
-      const out = i === 0 ? dir.clone().negate() : dir.clone();
+      const out = this.ends ? this.ends[i].clone() : i === 0 ? dir.clone().negate() : dir.clone();
       h.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), out);
       h.position.copy(i === 0 ? this.a : this.b).addScaledVector(out, -s / 2);
     }

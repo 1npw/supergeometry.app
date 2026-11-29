@@ -327,6 +327,28 @@ export function measureRows(view: Viewport, items: Sel[], deltas: boolean, stric
         for (const [p, p2] of [[ea.start, ea.end], [ea.end, ea.start]] as [Vec3, Vec3][])
           for (const [q, q2] of [[eb.start, eb.end], [eb.end, eb.start]] as [Vec3, Vec3][]) if (!corner && dist(p, q) < tol) corner = { at: p, u: sub(p2, p), v: sub(q2, q) };
       }
+      // Two edges that do not touch: where their lines cross, run on (the angle between the ways from there to each
+      // edge) - or, where they never cross or only far off, at the end of the first nearest the second, with the
+      // second's direction carried there.
+      if (!corner && ea && eb) {
+        const far = (e: typeof ea, x: Vec3): Vec3 => (dist(e.start, x) > dist(e.end, x) ? e.start : e.end);
+        const [d1, d2, w] = [sub(ea.end, ea.start), sub(eb.end, eb.start), sub(ea.start, eb.start)];
+        const [A, B, C, D, E] = [dot(d1, d1), dot(d1, d2), dot(d2, d2), dot(d1, w), dot(d2, w)];
+        const den = A * C - B * B;
+        const size = ea.length + eb.length;
+        if (den > 1e-9 * A * C) {
+          const [s, t] = [(B * E - C * D) / den, (A * E - B * D) / den];
+          const p: Vec3 = [ea.start[0] + d1[0] * s, ea.start[1] + d1[1] * s, ea.start[2] + d1[2] * s];
+          const q: Vec3 = [eb.start[0] + d2[0] * t, eb.start[1] + d2[1] * t, eb.start[2] + d2[2] * t];
+          if (dist(p, q) < 1e-6 * (1 + size) && dist(p, a.anchor) < 4 * size && dist(p, b.anchor) < 4 * size) corner = { at: p, u: sub(far(ea, p), p), v: sub(far(eb, p), p) };
+        }
+        if (!corner && den > 1e-9 * A * C) {
+          const at = dist(ea.start, b.anchor) <= dist(ea.end, b.anchor) ? ea.start : ea.end;
+          const u = sub(far(ea, at), at);
+          const k = (dot(u, d2) >= 0 ? 1 : -1) * (len(u) / (len(d2) || 1));
+          corner = { at, u, v: [d2[0] * k, d2[1] * k, d2[2] * k] };
+        }
+      }
       const cos = corner ? dot(corner.u, corner.v) / (len(corner.u) * len(corner.v) || 1) : Math.abs(dot(a.dir!, b.dir!));
       const ang = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
       angle = { name: "Angle", value: `${trim(ang, 2)}°`, at: corner?.at ?? mid(a.anchor, b.anchor) };

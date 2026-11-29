@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-29",
     added: [
+      "Measure starts with what is already picked: select the faces, edges or bodies first, then tap Measure, and their sizes are listed at once. With two straight edges picked the list has their Angle, ready to pin. Where the two edges meet at a corner it is the angle between them at that corner (120 degrees on a hexagon, not 60), and the pin sits on the corner.",
       "Pinned measurements follow the model. Change a size, drag a face or an edge, scale the body or undo a step, and every pinned value is measured again and moves with what it measures. Measurements pinned before this update stay as they were: pin them again to have them follow.",
       "Sketch: the list of constraints (Constraints, then List all) opens in a window of its own beside the drawing. Drag it by its top bar, close it with its X, and go on working in the sketch with it open: it shows the constraints of whatever is picked at the time.",
       "Sketch: a picked line is easier to tell apart. It is drawn wider with dark edges, so it no longer blends into the blue fill of the closed shape it belongs to.",

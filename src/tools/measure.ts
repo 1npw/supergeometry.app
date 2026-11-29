@@ -40,7 +40,11 @@ export class MeasureTool implements Tool {
   private card: HTMLElement | null = null;
   private deltas = false;
 
-  constructor(private app: MeasureHost) {}
+  constructor(private app: MeasureHost) {
+    // What is picked when Measure is opened is what it measures: picked first and Measure tapped after, it began
+    // with nothing and asked for it all again. (Taken here: the tool being left lets its picks go as it closes.)
+    this.items = app.selection.filter((s) => s.kind === "body" || s.kind === "face" || s.kind === "edge" || s.kind === "vertex");
+  }
 
   enter(): void {
     this.app.ui.setTools([{ id: "exit", label: "Exit Measure", icon: "exit", shortcut: "Esc", run: () => this.app.setTool(null) }]);
@@ -52,6 +56,7 @@ export class MeasureTool implements Tool {
     if (placed) this.moveTo(placed.x, placed.y);
     // (The page made smaller, the phone turned: back inside it.)
     window.addEventListener("resize", this.keepIn);
+    if (this.items.length) this.app.setSelection(this.items);
     this.render();
   }
 
@@ -254,11 +259,30 @@ export function measureRows(view: Viewport, items: Sel[], deltas: boolean, stric
     const mid = (p: Vec3, q: Vec3): Vec3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
     const middle = (ps: Vec3[]): Vec3 => [0, 1, 2].map((k) => ps.reduce((s, p) => s + p[k], 0) / ps.length) as Vec3;
     // The order: how far apart two things are at their nearest, then between their middles; then area; then the rest.
+    // The angle of two straight things. Two edges that meet at a corner: the angle between them there, as it is
+    // (a hexagon's is 120 degrees, not 60), said at that corner. Anything else: the angle their directions make.
+    let angle: Row | null = null;
+    if (info.length === 2 && info[0].dir && info[1].dir) {
+      const [a, b] = info;
+      const [ea, eb] = items.map((s) => (s.kind === "edge" ? view.body(s.body)?.edges[s.edge] : undefined));
+      let corner: { at: Vec3; u: Vec3; v: Vec3 } | null = null;
+      if (ea && eb) {
+        const tol = 1e-6 * (1 + ea.length + eb.length);
+        for (const [p, p2] of [[ea.start, ea.end], [ea.end, ea.start]] as [Vec3, Vec3][])
+          for (const [q, q2] of [[eb.start, eb.end], [eb.end, eb.start]] as [Vec3, Vec3][]) if (!corner && dist(p, q) < tol) corner = { at: p, u: sub(p2, p), v: sub(q2, q) };
+      }
+      const cos = corner ? dot(corner.u, corner.v) / (len(corner.u) * len(corner.v) || 1) : Math.abs(dot(a.dir!, b.dir!));
+      const ang = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+      angle = { name: "Angle", value: `${trim(ang, 2)}°`, at: corner?.at ?? mid(a.anchor, b.anchor) };
+    }
+    const edgePair = items.length === 2 && items.every((s) => s.kind === "edge");
     if (info.length === 2) {
       const [a, b] = info;
       const m = closestPair(a.points, b.points);
       out.push({ name: "Minimum distance", value: fmtLen(m.d), at: mid(m.p, m.q), a: m.p, b: m.q });
       out.push({ name: "Distance (centers)", value: fmtLen(dist(a.anchor, b.anchor)), at: mid(a.anchor, b.anchor), a: a.anchor, b: b.anchor });
+      // (Two edges: their angle next - it is what two edges are picked for.)
+      if (angle && edgePair) out.push(angle);
     }
     // Faces add up: one total, not a line for each. (One face alone: its own area, with what kind of face it is.)
     const faces = items.flatMap((s) => (s.kind === "face" ? [view.body(s.body)?.faces[s.face]] : [])).filter((f): f is NonNullable<typeof f> => !!f);
@@ -280,10 +304,7 @@ export function measureRows(view: Viewport, items: Sel[], deltas: boolean, stric
           out.push({ name: `Δ${n}`, value: fmtLen(Math.abs(d[i])), at: mid(a.anchor, end), a: a.anchor, b: end });
         });
       }
-      if (a.dir && b.dir) {
-        const ang = (Math.acos(Math.min(1, Math.abs(dot(a.dir, b.dir)))) * 180) / Math.PI;
-        out.push({ name: "Angle", value: `${trim(ang, 2)}°`, at: mid(a.anchor, b.anchor) });
-      }
+      if (angle && !edgePair) out.push(angle);
     }
     return out;
   }

@@ -560,6 +560,14 @@ button.menu-note {
   font-size: 13px;
   line-height: 1.45;
 }
+.update-news h3 {
+  margin: 8px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.update-news h3:first-child {
+  margin-top: 0;
+}
 .update-news ul {
   margin: 4px 0 8px;
   padding-left: 18px;

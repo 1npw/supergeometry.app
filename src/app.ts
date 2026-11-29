@@ -8,7 +8,7 @@ import { SUPPORT, openSupport, showSupport } from "./ui/support";
 import { currentProjectId, forgetProject, keepProject, libraryEntries, newProjectId, projectText, renameProject, setCurrentProject } from "./doc/library";
 import { showLibrary } from "./ui/library";
 import { showAbout } from "./ui/about";
-import { showWhatsNew } from "./ui/whatsNew";
+import { day, showWhatsNew } from "./ui/whatsNew";
 import { initAssistant } from "./ui/assistant";
 import { findAction, openCommandSearch, showShortcuts } from "./ui/commands";
 import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, ImageFeature, LoftFeature, PathRef, PinDef, PinOf, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
@@ -2386,14 +2386,18 @@ export class App implements AppContext {
     // What the update brings, asked of the site first (a moment's wait at most): this page only knows the list it
     // was built with.
     const coming = await comingUpdate();
-    const news = coming && (coming.added.length || coming.fixed.length) ? el("div", "update-news") : undefined;
+    const news = coming?.days.length ? el("div", "update-news") : undefined;
     if (news && coming) {
-      for (const [title, lines] of [["New", coming.added], ["Fixed", coming.fixed]] as const) {
-        if (!lines.length) continue;
-        news.append(el("div", "whats-new-kind", title));
-        const ul = el("ul", "");
-        for (const line of lines) ul.append(el("li", "", line));
-        news.append(ul);
+      // (Laid out as What's new is: the day, then what is new and what was put right on it.)
+      for (const u of coming.days) {
+        news.append(el("h3", "", day(u.date)));
+        for (const [title, lines] of [["New", u.added], ["Fixed", u.fixed]] as const) {
+          if (!lines?.length) continue;
+          news.append(el("div", "whats-new-kind", title));
+          const ul = el("ul", "");
+          for (const line of lines) ul.append(el("li", "", line));
+          news.append(ul);
+        }
       }
     }
     const keeps = "Your project stays on this device - you can also save a copy to a file first.";
@@ -2404,9 +2408,10 @@ export class App implements AppContext {
         : coming
           ? `You already have the newest version (${coming.version}): there is nothing new to bring in. Updating only loads the app's files afresh. ${keeps}`
           : `The app reloads with its newest version. ${keeps}`,
+      // (The plain yes last, and the one Enter takes: a copy saved first is the extra.)
       [
-        { id: "reset", label: "Yes, update" },
-        { id: "save", label: "Save a copy & update", primary: true },
+        { id: "save", label: "Save a copy & update" },
+        { id: "reset", label: "Yes, update", primary: true },
       ],
       news,
     );

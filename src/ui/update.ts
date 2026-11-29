@@ -10,14 +10,14 @@ import { UPDATES, type Update } from "./updates";
 /** What the version that is out has and this page has not: its number, and the new lines of What's new. */
 export interface Coming {
   version: string;
-  added: string[];
-  fixed: string[];
+  /** Day by day, newest first: only the days that have something this page has not. */
+  days: Update[];
 }
 
 /**
  * What an update would bring: asked of the site's /whats-new.json (the newest entries of What's new, written out
  * with every build) and set against the list this page was built with. Null where the site cannot say (no
- * connection, an older build on it); nothing in `added` and `fixed` where this page is the newest.
+ * connection, an older build on it); no days where this page is the newest.
  */
 export async function comingUpdate(): Promise<Coming | null> {
   try {
@@ -29,8 +29,9 @@ export async function comingUpdate(): Promise<Coming | null> {
     const live = (await res.json()) as { version?: unknown; updates?: Update[] };
     if (typeof live.version !== "string" || !Array.isArray(live.updates)) return null;
     const have = new Set(UPDATES.flatMap((u) => [...(u.added ?? []), ...(u.fixed ?? [])]));
-    const fresh = (pick: (u: Update) => string[] | undefined) => live.updates!.flatMap((u) => pick(u) ?? []).filter((line) => typeof line === "string" && !have.has(line));
-    return { version: live.version, added: fresh((u) => u.added), fixed: fresh((u) => u.fixed) };
+    const fresh = (lines: string[] | undefined) => (lines ?? []).filter((line) => typeof line === "string" && !have.has(line));
+    const days = live.updates.map((u) => ({ date: String(u.date), added: fresh(u.added), fixed: fresh(u.fixed) })).filter((u) => u.added.length || u.fixed.length);
+    return { version: live.version, days };
   } catch {
     return null;
   }

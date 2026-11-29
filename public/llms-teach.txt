@@ -186,7 +186,7 @@ If they ask why the pole's height was not made a variable: a sketch on a face fo
 Needs: the lamp.
 
 1. Tap empty space. **More**, **Print / Share**: it says whether the model is fit to print ("Ready to print: all 3 bodies are closed and solid") and its size, and saves it as 3MF, STL or STEP. 3MF keeps sizes and colours; STEP is for other CAD programs.
-2. A lamp prints in parts. With a body picked, only that body is exported: pick the shade (a double tap), then **File** (top bar), **Export 3MF**. The same for the bulb and for the base with its pole.
+2. A lamp prints in parts. With a body picked, only that body is exported: pick the shade (a double tap), then **File** (top bar), **Export**, **3MF**. The same for the bulb and for the base with its pole.
 3. For printing the shade lying flat, set `tilt` to `0` first; set it back after.
 4. **File**, **Save project** downloads a `.super` file: the whole model with its history, to keep as a backup or open on another device with **File**, **Open…**.
 5. The project also saves itself in this browser. Clearing the browser's data for this site deletes it, so the saved file is the safe copy.

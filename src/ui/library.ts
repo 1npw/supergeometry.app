@@ -42,7 +42,7 @@ function supportBox(): HTMLElement {
     el(
       "div",
       "library-support-text",
-      "This app is free, with no ads and no account, and one person makes it. If it's useful to you, a free MakerWorld Boost or a follow is very useful to me, and so is a coffee on Ko-fi. Thank you!",
+      "Free, no ads, no account, made by one person. If it helps you, a MakerWorld Boost, a follow or a Ko-fi helps me. Thank you!",
     ),
   );
   const row = el("div", "library-support-row");
@@ -153,7 +153,7 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
       el(
         "div",
         "library-welcome",
-        "A free parametric, history-based 3D CAD app for every device: sketch an idea, turn it into a solid part and take it wherever it's going next. Everything stays on this device only.",
+        "A free parametric, history-based 3D CAD app for every device. Everything stays on this device only.",
       ),
     );
     if (entries.length) box.append(el("div", "library-section", "Your projects"));

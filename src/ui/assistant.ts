@@ -94,18 +94,17 @@ function showAssistant(): void {
 
   const supported = extensionBrowser();
   const body = el("div", "ai-body");
-  body.append(el("p", "", "Open Claude's extension and tell it what you want made. It builds it in this tab while you watch. Then ask for changes, or change it yourself: every step is in History."));
+  body.append(el("p", "", "Open the extension and tell it what you want made. It builds it in this tab while you watch. Then ask for changes, or change it yourself: every step is in History."));
   // Where the extension's button is: a small drawing of the top right of the browser's window, the button ringed.
   // (Drawn, not a screenshot: it is the same in every browser the extension runs in, and in the app's own colours.)
   const where = el("div", "ai-where");
   where.setAttribute("role", "img");
-  where.setAttribute("aria-label", "Claude's button is at the top right of the browser, beside the puzzle piece.");
-  where.innerHTML = `<div class="ai-bar"><span class="ai-url">${LOCK}<span>supergeometry.app</span></span><span class="ai-dim">${STAR}</span><span class="ai-ring">${CLAUDE_MARK}</span>${PUZZLE}<span class="ai-dim">${DOTS}</span></div><div class="ai-arrow">${UP}</div><div class="ai-here">Claude is here, at the top right of your browser</div>`;
+  where.setAttribute("aria-label", "The extension's button is at the top right of the browser, beside the puzzle piece.");
+  where.innerHTML = `<div class="ai-bar"><span class="ai-url">${LOCK}<span>supergeometry.app</span></span><span class="ai-dim">${STAR}</span><span class="ai-ring">${CLAUDE_MARK}</span>${PUZZLE}<span class="ai-dim">${DOTS}</span></div><div class="ai-arrow">${UP}</div><div class="ai-here">It is here, at the top right of your browser</div>`;
   body.append(where);
-  body.append(el("p", "dialog-note", "Not there? Click the puzzle piece next to it and pin Claude."));
-  body.append(el("p", "", "New to the app? Ask Claude to teach you: it will guide you through it step by step while you do the tapping."));
-  body.append(el("p", "", "The app is built so Claude needs only a few steps for each change, to keep your Claude usage low."));
-  if (!supported) body.append(el("p", "ai-warn", "Claude's extension is made for Chrome and Edge. It is not made for this browser: open the app in one of those to use it."));
+  body.append(el("p", "dialog-note", "Not there? Click the puzzle piece next to it and pin it."));
+  body.append(el("p", "", "New to the app? Ask it to teach you, step by step. Each change takes it only a few steps, to keep your usage low."));
+  if (!supported) body.append(el("p", "ai-warn", "The extension is made for Chrome and Edge, not this browser: open the app in one of those to use it."));
   const get = el("a", "text-btn primary ai-get", "Get Claude for Chrome");
   get.href = STORE;
   get.target = "_blank";
@@ -115,7 +114,7 @@ function showAssistant(): void {
   // (Only where it can be installed. There the page cannot tell whether it already is, so the way to get it is
   // always offered.)
   if (supported) body.append(have);
-  body.append(el("p", "dialog-note", "Claude is made by Anthropic and needs its own account. It is not part of this app, and this app sends it nothing: Claude works in your browser, on what is in this tab."));
+  body.append(el("p", "dialog-note", "It is made by Anthropic and needs its own account. It is not part of this app, and this app sends it nothing: it works in your browser, on what is in this tab."));
 
   box.append(head, body);
   back.append(box);

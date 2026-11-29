@@ -13,6 +13,7 @@ import { editedStep } from "../doc/freeformEdits";
 import { arrangement } from "../sketch/regions";
 import { projectPolyline, uid } from "../sketch/edit";
 import type { MenuRow, ToolItem } from "../ui/ui";
+import { ALIAS, GROUP_OF } from "../ui/toolGroups";
 import type { ToolPointer } from "../view/input";
 import { add, cross, dot, len, norm, originOnPlane, planeY, scale, sub } from "../geom";
 import { evaluate, fmtLen } from "../units";
@@ -464,17 +465,43 @@ export class SelectTool implements Tool {
     }
     const rows: (MenuRow | "-")[] = [];
     if (this.app.selection.length) {
-      for (const it of this.actions()) {
-        if (it.id.startsWith("---")) {
-          if (rows.length && rows[rows.length - 1] !== "-") rows.push("-");
-          continue;
+      // Its tools by group, as the line at the bottom has them (Create, Modify, Transform...): each group folded
+      // away under its name, opened by a tap - every tool in one list ran off the screen for a face.
+      const main = this.app.mainTools();
+      const where = new Map<string, string>();
+      const walk = (its: ToolItem[], g: string) => {
+        for (const it of its) {
+          if (!where.has(it.id)) where.set(it.id, g);
+          walk(it.children ?? [], g);
         }
+      };
+      for (const g of main) walk([g], g.id);
+      const groups = new Map<string, MenuRow[]>();
+      for (const it of this.actions()) {
+        if (it.id.startsWith("---")) continue;
         // A tool with variants (Fillet with variables): its first one.
         const run = it.run ?? it.children?.find((c) => c.run && !c.disabled)?.run;
         if (!run) continue;
-        rows.push({ label: it.label, shortcut: it.shortcut, disabled: it.disabled, run: () => run() });
+        const row: MenuRow = { label: it.label, shortcut: it.shortcut, disabled: it.disabled, run: () => run() };
+        // (Deselect All stays in plain sight, first.)
+        if (it.id === "deselect") {
+          rows.push(row);
+          continue;
+        }
+        let g = GROUP_OF[it.id] ?? where.get(ALIAS[it.id] ?? it.id) ?? "more";
+        if (g === "own") g = "more";
+        groups.set(g, [...(groups.get(g) ?? []), row]);
       }
-      if (rows[rows.length - 1] === "-") rows.pop();
+      const named = new Map(main.map((g) => [g.id, g.label]));
+      for (const id of [...main.map((g) => g.id).filter((id) => id !== "more"), "more"]) {
+        const list = groups.get(id);
+        if (!list?.length) continue;
+        // (A group of one is that tool itself.)
+        if (list.length === 1) rows.push(list[0]);
+        else rows.push({ label: named.get(id) ?? "More", kids: list, run: () => {} });
+        groups.delete(id);
+      }
+      for (const list of groups.values()) rows.push(...list);
       // Where it is in the Items list.
       const ids = this.pickedIds();
       if (ids.length) rows.push("-", { label: "Reveal in Items", run: () => this.app.revealInItems(ids) });

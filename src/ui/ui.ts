@@ -77,6 +77,11 @@ export interface MenuRow {
   checked?: boolean;
   disabled?: boolean;
   run(): void;
+  /**
+   * A group: its rows are folded away under its name, and shown when it is tapped - one group open at a time (a
+   * second one tapped closes the first).
+   */
+  kids?: MenuRow[];
 }
 
 export type PanelItem =
@@ -837,11 +842,16 @@ export class UI {
     m.id = "ctx-menu";
     m.setAttribute("role", "menu");
     const list = el("div", "ctx-rows");
+    /** The group that is open (its name; none to begin with). */
+    let open: string | null = null;
+    const place = () => {
+      m.style.left = `${Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8))}px`;
+      m.style.top = `${Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8))}px`;
+    };
     const fill = (rows: (MenuRow | "-")[], lit = -1) => {
       list.replaceChildren();
-      rows.forEach((r, i) => {
-        if (r === "-") return void list.append(el("div", "ctx-sep"));
-        const b = el("button", `ctx-row${i === lit ? " on" : ""}`);
+      const row = (r: MenuRow, on: boolean, inner: boolean) => {
+        const b = el("button", `ctx-row${on ? " on" : ""}${inner ? " ctx-inner" : ""}`);
         b.setAttribute("role", r.checked === undefined ? "menuitem" : "menuitemcheckbox");
         if (r.checked !== undefined) b.setAttribute("aria-checked", String(r.checked));
         b.disabled = !!r.disabled;
@@ -851,7 +861,25 @@ export class UI {
           this.closeMenu();
           r.run();
         });
-        list.append(b);
+        return b;
+      };
+      rows.forEach((r, i) => {
+        if (r === "-") return void list.append(el("div", "ctx-sep"));
+        if (!r.kids) return void list.append(row(r, i === lit, false));
+        // A group: its name, and under it - while it is the open one - its rows.
+        const isOpen = open === r.label;
+        const g = el("button", `ctx-row ctx-group${isOpen ? " open" : ""}`);
+        g.setAttribute("aria-expanded", String(isOpen));
+        g.append(el("span", "ctx-tick", ""), el("span", "ctx-label", r.label), el("span", "ctx-key", isOpen ? "⌄" : `${r.kids.length}  ›`));
+        g.addEventListener("click", (e) => {
+          e.stopPropagation();
+          open = isOpen ? null : r.label;
+          fill(rows, lit);
+          place();
+          (list.querySelector(".ctx-group.open") as HTMLElement | null)?.focus({ preventScroll: true });
+        });
+        list.append(g);
+        if (isOpen) for (const k of r.kids) list.append(row(k, false, true));
       });
     };
     fill(rows);
@@ -919,10 +947,7 @@ export class UI {
     }
     m.append(list);
     document.body.append(m);
-    const w = m.offsetWidth;
-    const h = m.offsetHeight;
-    m.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
-    m.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
+    place();
     const away = (e: Event) => {
       if (e.type === "keydown" && (e as KeyboardEvent).key !== "Escape") return;
       if (e.type === "pointerdown" && m.contains(e.target as Node)) return;

@@ -326,14 +326,14 @@ export function viewMenu(app: AppContext, x: number, y: number, head: (MenuRow |
   const r = app.view.canvas.getBoundingClientRect();
   const s = settings.value;
   const flip = (k: "showGrid" | "showAxes" | "showEdges" | "showHiddenEdges", label: string): MenuRow => ({ label, checked: s[k], run: () => settings.set(k, !settings.value[k]) });
-  app.ui.menu(r.left + x, r.top + y, [
-    ...head,
-    ...(head.length ? (["-"] as const) : []),
+  const view: MenuRow[] = [
     { label: "Zoom to Fit", shortcut: "F", run: () => app.view.fitAll() },
     { label: "Select Through", shortcut: "Ctrl+Shift+S", checked: app.view.selectThrough, run: () => app.view.setSelectThrough(!app.view.selectThrough) },
     flip("showGrid", "Show Grid"),
     flip("showAxes", "Show World Axes"),
     flip("showEdges", "Show Edges"),
     flip("showHiddenEdges", "Show Hidden Edges"),
-  ], search);
+  ];
+  // (Under a pick's tools the view's switches are one more group, folded away: the list was long enough.)
+  app.ui.menu(r.left + x, r.top + y, [...head, ...(head.length ? (["-", { label: "View", kids: view, run: () => {} }] as const) : view)], search);
 }

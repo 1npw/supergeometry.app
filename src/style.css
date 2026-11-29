@@ -881,6 +881,17 @@ body.items-open #left-col {
   color: var(--muted);
   font-size: 12.5px;
 }
+/* A group of rows, folded away under its name; the open one's rows set in a little under it. */
+.ctx-row.ctx-group .ctx-key {
+  color: var(--muted);
+}
+.ctx-row.ctx-group.open {
+  background: rgba(255, 255, 255, 0.05);
+  font-weight: 600;
+}
+.ctx-row.ctx-inner {
+  padding-left: 14px;
+}
 .ctx-row.on {
   background: var(--accent-soft);
 }

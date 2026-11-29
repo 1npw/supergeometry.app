@@ -1385,7 +1385,23 @@ function offsetPolyline(e: Extract<SketchEntity, { kind: "polyline" }>, d: numbe
       const b = out[closed ? (i + 1) % m : i + 1];
       return (b[0] - a[0]) * side.t[0] + (b[1] - a[1]) * side.t[1] <= 0;
     });
-    if (bad < 0) return { ...base, kind: "polyline", points: out, closed };
+    if (bad < 0) {
+      // What is left must still be the shape moved by `d`: no point of it nearer the original than that. (An L with
+      // arms 4 wide moved in 2.5 has nothing left - with its turned sides left out one by one, what remained was
+      // four points that crossed over each other, one of them on the original outline.)
+      const near = (q: Vec2): number => {
+        let best = Infinity;
+        for (let i = 0; i < (closed ? n : n - 1); i++) {
+          const [a, b] = [pts[i], pts[(i + 1) % n]];
+          const [ux, uy] = [b[0] - a[0], b[1] - a[1]];
+          const k = Math.max(0, Math.min(1, ((q[0] - a[0]) * ux + (q[1] - a[1]) * uy) / (ux * ux + uy * uy || 1)));
+          best = Math.min(best, Math.hypot(q[0] - a[0] - ux * k, q[1] - a[1] - uy * k));
+        }
+        return best;
+      };
+      if (out.some((q) => near(q) < Math.abs(d) * (1 - 1e-6))) return null;
+      return { ...base, kind: "polyline", points: out, closed };
+    }
     if (!closed && (bad === 0 || bad === m - 1)) return null;
     sides = sides.filter((_, i) => i !== bad);
     at = at.filter((_, i) => i !== bad);

@@ -221,9 +221,19 @@ export class DimWidget {
       fx.type = "button";
       fx.title = "Make a variable of this value";
       fx.addEventListener("pointerdown", (e) => e.stopPropagation());
+      // (One window at a time: tapped again while it is open - a slow tablet - it opened another over it, and
+      // each answered in turn.)
+      let asking = false;
       fx.addEventListener("click", async (e) => {
         e.stopPropagation();
-        const name = await newVariable!(this.input.value.trim());
+        if (asking) return;
+        asking = true;
+        let name: string | null = null;
+        try {
+          name = await newVariable!(this.input.value.trim());
+        } finally {
+          asking = false;
+        }
         if (!name || !this.box.isConnected) return;
         this.input.value = name;
         this.input.dispatchEvent(new Event("input"));

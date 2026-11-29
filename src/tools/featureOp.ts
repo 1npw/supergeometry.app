@@ -527,7 +527,11 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
     return list;
   }
 
+  /** Done has put the step in (it does so once: called again - a variable's window answered after the tool had closed - it does nothing). */
+  private finished = false;
+
   protected done(): void {
+    if (this.finished) return;
     if (!this.ready()) {
       const missing = this.slots.find((s) => !s.filled());
       // Nothing left to pick means nothing changed: just close the tool.
@@ -535,6 +539,7 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
       this.app.ui.toast("Finish picking first: " + missing.label);
       return;
     }
+    this.finished = true;
     if (this.existing) this.app.store.update(this.feature.id, this.feature);
     else {
       // A new solid from sketches: the sketches step out of the way (the eye in Items brings them back).
@@ -544,7 +549,10 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
       // one drawn with several parts stays in view until the last is made.
       const used = sketchesUsed(f).filter((id) => f.type === "extrude" || allRegionsUsed(this.app, id, [...this.app.store.doc.features, f]));
       this.app.store.commit((d) => {
-        d.features.push(f);
+        // (There already, by its id: that step, not a second one of it.)
+        const at = d.features.findIndex((x) => x.id === f.id);
+        if (at >= 0) d.features[at] = f;
+        else d.features.push(f);
         if (used.length) d.hidden = [...new Set([...d.hidden, ...used])];
       });
     }

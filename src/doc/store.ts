@@ -261,7 +261,12 @@ export class DocStore {
   }
 
   add(feature: Feature): void {
-    this.commit((d) => d.features.push(feature));
+    // (A step that is there already - by its id - is that step changed, never a second one of it.)
+    this.commit((d) => {
+      const at = d.features.findIndex((f) => f.id === feature.id);
+      if (at >= 0) d.features[at] = feature;
+      else d.features.push(feature);
+    });
   }
 
   update(id: string, patch: Partial<Feature>): void {
@@ -446,6 +451,10 @@ function cleanLooks(doc: ProjectDoc): void {
 export function migrate(raw: unknown): ProjectDoc {
   const out = migrate0(raw);
   cleanLooks(out);
+  // One step, once: a step saved several times over (a tool's Done run again after it had closed put the same step
+  // in again) is kept where it first stands - the others built nothing and only crowded History.
+  const seen = new Set<string>();
+  out.features = out.features.filter((f) => !seen.has(f.id) && !!seen.add(f.id));
   return out;
 }
 

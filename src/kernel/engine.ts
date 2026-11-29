@@ -1574,10 +1574,18 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         // corner whose pieces do not quite reach each other - "sound" only because it marks the corner as good to
         // within a millimetre or so. Drawn, that is a dark slit beside the round and stray marks on it. One edge
         // after another has no such corner to patch: taken instead where it comes out tight.
-        if (result && edges.length > 1 && ((f.type === "fillet" && !f.g2 && !r2 && !f.chord) || (f.type === "chamfer" && !d2))) {
+        // (One edge too: a round or a bevel big for the faces beside it can come out the same way - on one model a
+        // single round was "good to within 37 mm", a lump where the corner had been, and every later step on the
+        // body failed. The app's own exact round is tried in its place; a result still that loose is refused.)
+        if (result && ((f.type === "fillet" && !f.g2 && !r2 && !f.chord) || (f.type === "chamfer" && !d2))) {
           const slack = sizeOf(body) * 1e-4;
           const was = looseness(result);
-          if (was > slack) {
+          // (Tight enough to take in its place: a tenth of how loose the kernel's was, and no looser than a
+          // twentieth of a millimetre or so - the app's own round of 18.5 came out good to 0.03.)
+          // (Nor is it held to be tighter than the body it is made on: a body loose already stays that loose.)
+          const base = looseness(body);
+          const tight = (than: number) => Math.max(base * 1.05, Math.min(than / 10, Math.max(slack * 5, 0.05)));
+          if (was > Math.max(slack, base * 1.05) && edges.length > 1) {
             try {
               // (Each made plain as a step's result is - flat faces flat - before the next edge is worked on it; and
               // a hair smaller where the exact size fails, as above.)
@@ -1596,13 +1604,51 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
                 throw last;
               };
               const each = oneAfterAnother(body, edges.map((e) => [e]), one);
-              if (each && looseness(each) < Math.min(slack, was / 10)) {
+              if (each && looseness(each) < tight(was)) {
                 result = each;
                 editNotes.push(`The edges were ${f.type === "fillet" ? "rounded" : "bevelled"} one after another: all at once, the corner where they meet came out with a gap.`);
               }
             } catch (err) {
               if (isFault(err)) throw err;
             }
+          }
+          if (f.type === "fillet" && looseness(result) > Math.max(slack, base * 1.05)) {
+            try {
+              const exact = flatSplinesPlain(blendFillet(body, edges, f.radius, false));
+              
+              if (shapeValid(exact) && subShapes(exact, "SOLID").length === 1 && looseness(exact) < tight(looseness(result))) {
+                result = exact;
+                editNotes.push("The round was built exactly by the app: the kernel's own came out with gaps here (it is big for a face beside it).");
+              }
+            } catch (err) {
+               if (isFault(err)) throw err;
+            }
+          }
+          // A bevel the same way: on straight edges between flat faces it is a plain wedge cut off, exact. Taken
+          // where it is tight and takes away what the kernel's own took (to 3%: the same bevel, not another).
+          if (f.type === "chamfer" && looseness(result) > Math.max(slack, base * 1.05)) {
+            // (Run past the edge's ends, where the body stops there; or just from end to end, where it goes on.)
+            for (const past of [1, 0]) {
+              try {
+                const exact = flatSplinesPlain(planeChamfer(body, edges, f.radius, past));
+                const [v0, v1, v2] = [volumeOf(body), volumeOf(result), volumeOf(exact)].map(Math.abs);
+                if (shapeValid(exact) && subShapes(exact, "SOLID").length === 1 && looseness(exact) < tight(looseness(result)) && Math.abs(v2 - v1) <= 0.03 * Math.max(v0 - v1, 1e-9)) {
+                  result = exact;
+                  editNotes.push("The bevel was cut exactly by the app: the kernel's own came out with gaps here.");
+                  break;
+                }
+              } catch (err) {
+                if (isFault(err)) throw err;
+              }
+            }
+          }
+          // Still far from closed (half its own size, and well past what a clean body is - a helical gear's teeth
+          // bevelled 0.5 come out good to a tenth of that, and are sound): not a shape to
+          // build on - said, with what to do, instead of a body that breaks the steps after it.
+          const left = looseness(result); 
+          if (left > Math.max(slack * 20, f.radius * 0.5, base * 3)) {
+            const what = f.type === "fillet" ? "radius" : "distance";
+            throw new Error(`That ${f.type} doesn't come out whole here: at this ${what} its faces don't close up (it is too big for a face beside ${edges.length > 1 ? "those edges" : "that edge"}). Try a smaller ${what}.`);
           }
         }
         // Too big for a face beside it (OpenCascade gives up): built as a true round that
@@ -6086,6 +6132,38 @@ function edgesApart(body: Shape3D, edges: Edge[]): Edge[][] | null {
     else runs.push([i]);
   });
   return runs.length > 1 ? runs.map((r) => r.map((i) => edges[i])) : null;
+}
+
+/**
+ * Straight edges between flat faces, bevelled by `d` along each face: the wedge at each edge cut off (a prism on a
+ * triangle - the edge, and the two lines `d` in from it on its faces - run `past` times `d` beyond the edge's ends:
+ * past them where the body ends there, 0 where it goes on). Throws
+ * where an edge is not such a one, or is a hollow corner (a bevel there adds, it does not cut).
+ */
+function planeChamfer(body: Shape3D, edges: Edge[], d: number, past = 1): Shape3D {
+  const P = (v: { toTuple(): number[] }) => v.toTuple() as Vec3;
+  let out = body;
+  for (const e of edges) {
+    const two = body.faces.filter((fc) => fc.edges.some((x) => x.isSame(e)));
+    if (e.geomType !== "LINE" || two.length !== 2 || two.some((fc) => fc.geomType !== "PLANE")) throw new Error("not a straight edge between flat faces");
+    const [a, b] = [P(e.startPoint), P(e.endPoint)];
+    const t = norm(sub(b, a));
+    const mid = scale(add(a, b), 0.5);
+    // Each face's way in from the edge, along the face.
+    const [u1, u2] = two.map((fc) => {
+      const u = norm(cross(norm(P(fc.normalAt())), t));
+      return dot(sub(P(fc.center), mid), u) < 0 ? scale(u, -1) : u;
+    });
+    const eps = Math.max(1e-4, d * 1e-3);
+    const inward = norm(add(u1, u2));
+    const [inn, outer] = insideOf(body, [add(mid, scale(inward, eps)), sub(mid, scale(inward, eps))]);
+    if (!inn || outer) throw new Error("a hollow corner");
+    const from = sub(a, scale(t, d * past));
+    const q = (v: Vec3): Vec3 => add(from, v);
+    const tool = basicFaceExtrusion(makePolygon([q(scale(u1, d)), q(scale(add(u1, u2), -d)), q(scale(u2, d))]), new Vector(scale(t, dist(a, b) + 2 * d * past))) as Shape3D;
+    out = out.cut(tool) as Shape3D;
+  }
+  return out;
 }
 
 /** How far off a body's loosest corner is allowed to be (the biggest tolerance of its vertices): next to nothing on a clean one. */

@@ -420,6 +420,17 @@ export class PinLayer {
     this.view.requestRender();
   }
 
+  /** The pin whose label is under that place on the page (null: none). The topmost, where they lie on one another. */
+  hit(clientX: number, clientY: number): number | null {
+    for (let i = this.labels.length - 1; i >= 0; i--) {
+      const tag = this.labels[i];
+      if (tag.hidden) continue;
+      const r = tag.getBoundingClientRect();
+      if (clientX >= r.left - 2 && clientX <= r.right + 2 && clientY >= r.top - 2 && clientY <= r.bottom + 2) return i;
+    }
+    return null;
+  }
+
   /** The pin pointed at in the list of pinned measurements (null: none): its label lit, and its line drawn bright. */
   private litAt: number | null = null;
   private litLine: DimLine | null = null;

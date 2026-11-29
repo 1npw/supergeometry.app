@@ -705,6 +705,11 @@ export class App implements AppContext {
     this.ui.toast(`Pinned ${pin.text}`);
   }
 
+  /** The pinned measurement whose label is at that place on the page (null: none). */
+  pinAt(clientX: number, clientY: number): number | null {
+    return this.pinLayer.hit(clientX, clientY);
+  }
+
   /** A pinned measurement pointed at in Measure's list (null: none): shown lit on the model. */
   lightPin(i: number | null): void {
     this.pinLayer.light(i);

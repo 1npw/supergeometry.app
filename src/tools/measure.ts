@@ -14,6 +14,8 @@ export interface MeasureHost extends AppContext {
   setPins(p: PinDef[]): void;
   /** A pinned measurement shown lit on the model (null: none). */
   lightPin(i: number | null): void;
+  /** The pinned measurement whose label is at that place on the page (null: none). */
+  pinAt(clientX: number, clientY: number): number | null;
 }
 
 interface Row {
@@ -88,11 +90,40 @@ export class MeasureTool implements Tool {
     this.app.setHover(null);
   }
 
+  /** The rows of the pinned list, in the pins' order. */
+  private pinRows: HTMLElement[] = [];
+  /** The pin whose label on the model is pointed at (null: none). */
+  private overPin: number | null = null;
+
+  /** The pin whose label is under the pointer. */
+  private pinUnder(p: ToolPointer): number | null {
+    const r = this.app.view.canvas.getBoundingClientRect();
+    return this.app.pinAt(p.x + r.left, p.y + r.top);
+  }
+
+  /**
+   * A pin pointed at on the model: lit there, and its row lit in the list - brought into view where the list is long
+   * and it was scrolled out of it. (The list lit the model's; the other way round there was nothing.)
+   */
+  private pointAtPin(i: number | null): void {
+    if (i === this.overPin) return;
+    this.overPin = i;
+    this.pinRows.forEach((row, k) => row.classList.toggle("lit", k === i));
+    this.app.lightPin(i);
+    if (i !== null) this.pinRows[i]?.scrollIntoView({ block: "nearest" });
+  }
+
   hover(p: ToolPointer | null): void {
+    const pin = p ? this.pinUnder(p) : null;
+    this.pointAtPin(pin);
+    if (pin !== null) return void this.app.setHover(null);
     this.app.setHover(p ? hitToSel(this.app.view.pick(p.x, p.y, { edgeTolPx: p.tol, profiles: false, planes: false })) : null);
   }
 
   tap(p: ToolPointer, count: number): void {
+    // A tap on a pin's label (a finger has no hover): it and its row lit; tapped again, let go.
+    const pin = this.pinUnder(p);
+    if (pin !== null) return this.pointAtPin(pin === this.overPin && p.type === "touch" ? null : pin);
     let s = hitToSel(this.app.view.pick(p.x, p.y, { edgeTolPx: p.tol, profiles: false, planes: false }));
     if (!s) {
       // Empty space: first clears, second leaves Measure.
@@ -182,6 +213,7 @@ export class MeasureTool implements Tool {
     }
     // The pinned ones: a list of their own, a few lines tall, that scrolls - however many there are.
     const pins = this.app.pins;
+    if (!pins.length) this.pinRows = [];
     if (pins.length) {
       const head = el("div", "measure-pins-head");
       head.append(el("span", "", `Pinned (${pins.length})`));
@@ -192,8 +224,11 @@ export class MeasureTool implements Tool {
       // Each by what it measures, numbered among its own kind: "Minimum distance (2)". Pointed at, it is lit on the
       // model - a list of bare numbers said nothing of which was which.
       const seen = new Map<string, number>();
+      this.pinRows = [];
       pins.forEach((p, i) => {
         const row = el("div", "measure-pin");
+        this.pinRows.push(row);
+        if (i === this.overPin) row.classList.add("lit");
         const kind = p.name ?? "Measurement";
         const k = (seen.get(kind) ?? 0) + 1;
         seen.set(kind, k);

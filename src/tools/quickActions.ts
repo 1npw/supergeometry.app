@@ -369,6 +369,9 @@ export class QuickActions {
     document.body.append(this.box);
     view.frameHooks.add(this.hook);
     window.addEventListener("resize", this.refit);
+    // A value box put up after them (a flat face's thickness, shown a moment after the pick), or taken away: placed
+    // again at once, off it. (Placed only when the view was drawn again, they could stay on top of it.)
+    this.boxWatch.observe(document.body, { childList: true });
     fitNames(this.box);
     this.layout();
   }
@@ -399,9 +402,11 @@ export class QuickActions {
       }
     }
     const g = this.place.gap ?? 46;
-    // (Nor under a value box on the model - an extrude's distance, beside its arrow.)
+    // (Nor on or against a value box on the model - an extrude's distance beside its arrow, a face's thickness: 18 px
+    // apart at least. 6 px apart, they read as one on the other.)
     const boxes = [...document.querySelectorAll<HTMLElement>(".dim-widget")].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
-    const clear = ([x, y]: [number, number]) => !boxes.some((r) => x + hw + 6 > r.left && x - hw - 6 < r.right && y + hh + 6 > r.top && y - hh - 6 < r.bottom);
+    const M = 18;
+    const clear = ([x, y]: [number, number]) => !boxes.some((r) => x + hw + M > r.left && x - hw - M < r.right && y + hh + M > r.top && y - hh - M < r.bottom);
     // Nor near where it was clicked: the next click there is on the model, not on a button.
     const p = this.press;
     const offPress = ([x, y]: [number, number]) => !p || Math.abs(p[0] - x) > hw + CLEAR_OF_PRESS || Math.abs(p[1] - y) > hh + CLEAR_OF_PRESS;
@@ -430,7 +435,13 @@ export class QuickActions {
     this.box.style.transform = `translate(${Math.round(x - hw)}px, ${Math.round(y - hh)}px)`;
   }
 
+  private readonly boxWatch = new MutationObserver((ms) => {
+    const box = (n: Node) => n instanceof HTMLElement && n.classList.contains("dim-widget");
+    if (ms.some((m) => [...m.addedNodes].some(box) || [...m.removedNodes].some(box))) requestAnimationFrame(() => this.box.isConnected && this.layout());
+  });
+
   dispose(): void {
+    this.boxWatch.disconnect();
     this.view.frameHooks.delete(this.hook);
     window.removeEventListener("resize", this.refit);
     this.box.remove();

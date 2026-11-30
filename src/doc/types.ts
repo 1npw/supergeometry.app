@@ -610,6 +610,8 @@ export interface FreeformFeature extends FeatureBase {
   thickRound?: boolean;
   /** Edited with symmetry across this plane (kept for the next edit, and shown). */
   symmetry?: { origin: Vec3; normal: Vec3 };
+  /** More mirror planes with it (up to two more): moves mirrored across each, and across them together. */
+  symmetryMore?: { origin: Vec3; normal: Vec3 }[];
   /** Cage points moved by a variable typed into Edit Freeform's value box: moved again when it changes. */
   follow?: FreeformFollow[];
   /** What was done to it when it was made (Move face, Add detail…): shown under it in History, as a sketch's steps. */
@@ -649,7 +651,7 @@ export interface FreeformEditFeature extends FeatureBase {
   type: "freeformEdit";
   /** The freeform / Freeform Face step it edits. */
   target: string;
-  patch: Partial<Pick<FreeformFeature, "cage" | "surface" | "thickness" | "thickSide" | "thickRound" | "symmetry" | "follow">> & { grid?: number; more?: FaceRef[] };
+  patch: Partial<Pick<FreeformFeature, "cage" | "surface" | "thickness" | "thickSide" | "thickRound" | "symmetry" | "symmetryMore" | "follow">> & { grid?: number; more?: FaceRef[] };
   /** What this edit did (Move face, Turn 2 faces, Add detail…): shown under it in History. */
   log?: FreeformLog;
 }

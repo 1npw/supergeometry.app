@@ -440,16 +440,21 @@ sketch. A sketch stays in view until every region of it is used.
   (it is on the line with nothing, only faces, or everything picked). It
   needs a shape that is the same on both sides: two faces that are not each
   other's mirror image are refused, and points with no mirror image move alone.
-  The plane is kept with the shape and shown with its mark. Points picked on an
+  The plane is kept with the shape and shown with its mark. With one there,
+  **Add mirror** adds a second (and a third) the same way: moves are mirrored
+  across each, and across them together (two square planes: four copies of
+  each point). Points picked on an
   open border → **Extend surface** adds a face beyond each border edge
   between them. Undo / Redo step through the cage changes. A shape that
   passes through itself shows red and is refused. With edges picked the line
   has Move / Turn / Scale, **Edges** - one menu of what can be done to them
   (Sharp or Smooth edge, Sharp or Smooth loop, Add or Remove edge loop, Fill
   hole, Bridge holes, Connect edges, Round edge) - **Fill to a plane…** (an
-  edge of a hole's rim) and **Select**. **Select**, at the end of the line,
-  picks every point, edge or face (**Points**, **Edges**, **Faces**) or
-  **All** of them. Delete faces to open it up; tap
+  edge of a hole's rim) and **Select**. A box dragged from empty space picks
+  points, edges and faces under it (to the right: what is wholly inside; to
+  the left: all it touches). **Select**, at the end of the line, then keeps
+  only **Points**, **Edges** or **Faces** of what is picked; with nothing
+  picked it picks every one of that kind, and **All** picks everything. Delete faces to open it up; tap
   an edge of a hole → **Edges** › **Fill hole** to close it again, or **Fill
   to a plane…** (then tap a plane or a flat face: walls go straight down from
   the hole's edge to it, with a flat bottom there - a stand under a shape).

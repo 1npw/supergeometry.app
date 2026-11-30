@@ -16,6 +16,7 @@ import { cageKey } from "../doc/freeformEdits";
 import { isExpression } from "../ui/ui";
 import { faceCage, facesNormal, liftOnto, onCorners, toFaces } from "../freeform/faceGrid";
 import { carryCreases, edgeLoopOf, removeEdgeLoop, withCreases } from "../freeform/cage";
+import { mirrorGroup, mirrorMove, mirrorPerms, twinsAcross, type Affine, type Mirror } from "../freeform/mirror";
 import { applyPlan, archBridge, planeCage, roundWallCage, borderChains, cachedPlan, planIndices, smoothNormals, type SubdivPlan, bridgeChains, bridgeFaces, shapeCage, sweepFace, type Chain, boundaryEdges, bridgeLoops, cageEdgeKey, extendBorder, cageEdges, deleteFaces, extrudeFaces, fillHole, holeLoops, insertEdgeLoop, insetFaces, isClosed, primitiveCage, refineCage, selfCrossings, subdivide, type Cage, type CagePrimitive } from "../freeform/cage";
 import { add, cross, dot, len, niceStep, norm, scale, sub, xDirFor } from "../geom";
 import type { PanelItem } from "../ui/ui";
@@ -287,16 +288,17 @@ export class FreeformTool implements Tool {
   /** The points Soft takes along with a move of the picked ones: smaller, paler dots (Soft at 0: none). */
   private softDots = new Points(new BufferGeometry(), dotMaterial({ color: 0xffd9a0, size: isCoarse ? 13 : 10, opacity: 0.9 }));
   /**
-   * Symmetry: every point moved moves its mirror image too (across this plane);
-   * points on the plane stay on it. `symPicking`: waiting for a face and then its
-   * mirror image across the shape (the plane midway between them), or X / Y / Z;
-   * `symFirst`, the face tapped first (lit meanwhile).
+   * Symmetry: every point moved moves its mirror images too - across each of these planes, and across them one after
+   * another (two square planes: four copies of every point); points on a plane stay on it. `symPicking`: waiting for
+   * a face and then its mirror image across the shape (the plane midway between them), or X / Y / Z - the first
+   * plane, or one more; `symFirst`, the face tapped first (lit meanwhile).
    */
-  private sym: { origin: Vec3; normal: Vec3 } | null = null;
+  private syms: Mirror[] = [];
   private symPicking = false;
   private symFirst: number | null = null;
-  private symPairs: Map<number, number> | null = null;
-  private symMark = new Sprite(planeMarkMaterial("symmetry"));
+  /** The moves the planes make together, and where each sends each point (from where they were before a change). */
+  private symCache: { group: Affine[]; perms: Map<number, number>[] } | null = null;
+  private symMarks = [0, 1, 2].map(() => new Sprite(planeMarkMaterial("symmetry")));
   private symPlane = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: 0xb36bff, transparent: true, opacity: 0.1, depthTest: false, side: DoubleSide, depthWrite: false }));
   private markFill = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: SEL, transparent: true, opacity: 0.35, depthTest: false, side: DoubleSide }));
   /** The face under the pointer, filled as a picked one is but paler: it is what a tap there picks. */
@@ -330,11 +332,11 @@ export class FreeformTool implements Tool {
       this.thickness = from.feature.thickness ?? 0;
       this.thickSide = from.feature.thickSide ?? "up";
       this.thickRound = from.feature.thickRound ?? !from.feature.thickness;
-      // The symmetry plane set last time: still there (and shown).
-      const sy = from.feature.symmetry;
-      if (sy) {
+      // The symmetry planes set last time: still there (and shown).
+      for (const sy of [from.feature.symmetry, ...(from.feature.symmetryMore ?? [])]) {
+        if (!sy) continue;
         const o = this.place.fwd(sy.origin);
-        this.sym = { origin: o, normal: norm(sub(this.place.fwd(add(sy.origin, sy.normal)), o)) };
+        this.syms.push({ origin: o, normal: norm(sub(this.place.fwd(add(sy.origin, sy.normal)), o)) });
       }
     } else {
       this.cage = primitiveCage(from.primitive);
@@ -418,11 +420,10 @@ export class FreeformTool implements Tool {
 
   enter(): void {
     const view = this.app.view;
-    if (this.sym) queueMicrotask(() => this.drawSymPlane());
-    this.symMark.renderOrder = 72;
-    this.symMark.visible = false;
+    if (this.syms.length) queueMicrotask(() => this.drawSymPlane());
+    for (const m of this.symMarks) ((m.renderOrder = 72), (m.visible = false));
     view.overlay.add(this.creaseLines);
-    view.overlay.add(this.symPlane, this.symMark, this.surface, this.faceEdges, this.backLines, this.backDots, this.lines, this.dots, this.hoverFill, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots, this.thick);
+    view.overlay.add(this.symPlane, ...this.symMarks, this.surface, this.faceEdges, this.backLines, this.backDots, this.lines, this.dots, this.hoverFill, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots, this.thick);
     // Editing an existing freeform: hide its finished body while the cage is out.
     if (this.existing) view.setHidden(new Set([...this.app.store.doc.hidden, this.existing.id]));
     // A face: the body itself shows the shape (previewed), not a surface of the cage's own on top of it.
@@ -510,7 +511,7 @@ export class FreeformTool implements Tool {
     const view = this.app.view;
     view.setOriginPlanesVisible(false);
     // (A sprite's geometry is shared by every sprite: only taken off, not disposed.)
-    view.overlay.remove(this.symMark);
+    view.overlay.remove(...this.symMarks);
     view.overlay.remove(this.faceEdges);
     view.overlay.remove(this.creaseLines);
     // (They share the front pass's points and lines: disposed with those.)
@@ -551,8 +552,8 @@ export class FreeformTool implements Tool {
     if (this.symPicking)
       return this.app.ui.setHint(
         this.symFirst === null
-          ? "Symmetry: tap a face, then its mirror image on the other side of the shape - the mirror goes midway between them. (Or Mirror across X, Y or Z.)"
-          : "Symmetry: now tap the face's mirror image on the other side of the shape - the mirror goes midway between them. Esc to stop.",
+          ? `${this.syms.length ? "Another mirror" : "Symmetry"}: tap a face, then its mirror image on the other side of the shape - the mirror goes midway between them. (Or Mirror across X, Y or Z.)`
+          : `${this.syms.length ? "Another mirror" : "Symmetry"}: now tap the face's mirror image on the other side of the shape - the mirror goes midway between them. Esc to stop.`,
       );
     if (this.placing) return this.app.ui.setHint("First drag the arrows to put it in place. Then tap its points, edges or faces to shape it.");
     if (this.live && this.live.kind !== "shape" && this.live.kind !== "sheet") return this.app.ui.setHint("Shape it with its values on the line at the bottom. Tap the model to keep it.");
@@ -588,7 +589,7 @@ export class FreeformTool implements Tool {
           boxByFinger = on;
           // (Its switch on the line shows how it is now: it was read once, and stayed as it was however it was set.)
           this.panel();
-          this.app.ui.setHint(on ? "Draw a box round the points to pick (those behind too) - with faces picked, round more faces. Two fingers still move the view." : "A finger turns the view again.");
+          this.app.ui.setHint(on ? "Draw a box: to the right it picks what is wholly inside it, to the left all it touches - points, edges and faces, those behind too. Select then keeps only one kind. Two fingers still move the view." : "A finger turns the view again.");
         },
       });
     if (this.face) return this.facePanel(items);
@@ -1713,31 +1714,36 @@ export class FreeformTool implements Tool {
   // ------------------------------------------------------------ dragging
 
   /**
-   * A mouse drag from empty space: the blue box - the cage points inside it
-   * are picked (with Shift / Ctrl added to what's picked). With only faces
-   * picked, faces: every one whose middle is inside it, added to them.
+   * A drag from empty space: the box - everything of the cage under it is picked, points, edges and faces (those
+   * behind too), with Shift / Ctrl added to what's picked. Dragged to the right (blue): what is wholly inside it;
+   * to the left (green): all it touches - as on bodies. Select then keeps only the points, edges or faces of it.
+   * (It picked points only.)
    */
   box(a: { x: number; y: number }, b: { x: number; y: number }, final: boolean, add: boolean): void {
     if (!final || this.choosingPlane || this.dragging) return;
     const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
     const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
     if (x1 - x0 < 3 && y1 - y0 < 3) return;
-    const within = (v: Vec3) => {
-      const q = this.app.view.toScreen(v);
-      return !!q && q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1;
-    };
-    // Faces being picked: the box picks faces too, those behind as well (as it does points), added to the ones picked
-    // - as each tap adds one. (It picked their points, and the faces were let go.)
-    if (this.picks.length && this.picks.every((p) => p.kind === "face")) {
-      const had = new Set(this.picks.flatMap((p) => (p.kind === "face" ? [p.f] : [])));
-      const got = this.cage.faces.flatMap((f, i) => (!had.has(i) && within(this.centroid([...f])) ? [i] : []));
-      this.picks = [...this.picks, ...got.map((f) => ({ kind: "face" as const, f }))];
-      this.selectionChanged();
-      return;
-    }
-    const inside = this.cage.verts.flatMap((v, i) => (within(v) ? [i] : []));
-    const keep = add ? this.picks.filter((p) => p.kind === "vert" && !inside.includes(p.i)) : [];
-    this.picks = [...keep, ...inside.map((i) => ({ kind: "vert" as const, i }))];
+    const touching = b.x < a.x;
+    const scr = this.cage.verts.map((v) => this.app.view.toScreen(v));
+    const inside = (q: [number, number] | null | undefined) => !!q && q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1;
+    const pts = scr.flatMap((q, i) => (inside(q) ? [i] : []));
+    const ptIn = new Set(pts);
+    const crosses = (i: number, j: number) => !!scr[i] && !!scr[j] && segInRect(scr[i]!, scr[j]!, x0, y0, x1, y1);
+    const edges = cageEdges(this.cage).filter(([i, j]) => (touching ? crosses(i, j) : ptIn.has(i) && ptIn.has(j)));
+    const faces = this.cage.faces.flatMap((f, k) => {
+      if (!touching) return f.every((i) => ptIn.has(i)) ? [k] : [];
+      const q = f.map((i) => scr[i]);
+      if (q.some((s) => !s)) return [];
+      // (A corner inside, a side across it, or the box all inside the face.)
+      const hit = f.some((i, m) => crosses(i, f[(m + 1) % 4])) || inPoly(x0, y0, q as [number, number][]);
+      return hit ? [k] : [];
+    });
+    const got: Pick[] = [...pts.map((i) => ({ kind: "vert" as const, i })), ...edges.map((e) => ({ kind: "edge" as const, e })), ...faces.map((f) => ({ kind: "face" as const, f }))];
+    if (add) {
+      const had = new Set(this.picks.map((p) => JSON.stringify(p)));
+      this.picks = [...this.picks, ...got.filter((p) => !had.has(JSON.stringify(p)))];
+    } else this.picks = got;
     this.selectionChanged();
   }
 
@@ -1928,10 +1934,9 @@ export class FreeformTool implements Tool {
 
   // ----------------------------------------------------------- symmetry
 
-  /** Mirror a point across the symmetry plane. */
-  private mirrored(q: Vec3): Vec3 {
-    const { origin, normal } = this.sym!;
-    return sub(q, scale(normal, 2 * dot(sub(q, origin), normal)));
+  /** The cage's size (its box's diagonal): how near two points must be to be one. */
+  private cageSize(verts: Vec3[] = this.cage.verts): number {
+    return new Box3().setFromPoints(verts.map((v) => new Vector3(...v))).getSize(new Vector3()).length();
   }
 
   /**
@@ -1942,21 +1947,30 @@ export class FreeformTool implements Tool {
   private setSymmetry(origin: Vec3, normal: Vec3): boolean {
     const n = norm(normal);
     if (len(n) < 0.5) return false;
-    const was = this.sym;
-    this.sym = { origin, normal: n };
-    this.symPairs = null;
-    // (Which point mirrors which, from where they are now: on the plane, a point is its own.)
-    const pair = this.pairs(this.cage.verts);
-    const twins = [...pair].filter(([i, j]) => i !== j).length;
-    const alone = this.cage.verts.length - pair.size;
+    const pl: Mirror = { origin, normal: n };
+    const size = this.cageSize();
+    const tol = Math.max(1e-6, size * 1e-4);
+    // (One more: not one that is there already, either way round.)
+    if (this.syms.some((s) => Math.abs(Math.abs(dot(s.normal, n)) - 1) < 1e-6 && Math.abs(dot(sub(origin, s.origin), s.normal)) < tol)) {
+      this.app.ui.toast("That mirror is there already - tap two other faces, or X, Y or Z", "error");
+      return false;
+    }
+    // (Which point mirrors which across it, from where they are now: on the plane, a point is its own.)
+    const { twins, alone } = twinsAcross(pl, this.cage.verts, tol);
     // (X / Y / Z across the middle of the shape's size, on a shape pulled out of true on one side: the mirror stood
     // off the middle, and was put on with nearly every point alone.)
     if (!twins || alone * 2 > this.cage.verts.length) {
-      this.sym = was;
-      this.symPairs = null;
       this.app.ui.toast(`The shape is not the same on both sides of that plane - ${alone} of its ${this.cage.verts.length} points have no mirror image across it`, "error");
       return false;
     }
+    // (With the ones there: at an angle that never brings a point back where it was, mirrored over and over.)
+    const all = [...this.syms, pl];
+    if (!mirrorGroup(all, size)) {
+      this.app.ui.toast("At that angle to the mirror there the images would repeat without end - pick a plane square to it (or at 45 or 60 degrees)", "error");
+      return false;
+    }
+    this.syms = all;
+    this.symCache = null;
     this.note("Symmetry", false);
     this.symPicking = false;
     this.symFirst = null;
@@ -1964,10 +1978,13 @@ export class FreeformTool implements Tool {
     this.picks = [];
     this.hovered = null;
     this.selectionChanged();
+    const what = all.length > 1 ? `${all.length} mirrors` : "Symmetry on";
     this.app.ui.toast(
       alone
-        ? `Symmetry on. ${alone} of the ${this.cage.verts.length} points have no mirror image across it and move alone`
-        : "Symmetry on: what you move on one side moves on the other",
+        ? `${what}. ${alone} of the ${this.cage.verts.length} points have no mirror image across the new one and move alone`
+        : all.length > 1
+          ? `${what}: what you move is mirrored across each of them`
+          : "Symmetry on: what you move on one side moves on the other",
     );
     return true;
   }
@@ -2013,24 +2030,11 @@ export class FreeformTool implements Tool {
     items.push({
       type: "toggle",
       label: "Symmetry",
-      value: !!this.sym || this.symPicking,
-      onChange: (on) => {
-        if (!on) return this.stopSym();
-        // A face picked first: that is the first side - its mirror image is tapped next. Two: the mirror goes
-        // midway between them (if they are each other's mirror image; else the first one waits for its own).
-        const fs = this.picks.flatMap((p) => (p.kind === "face" ? [p.f] : []));
-        if (fs.length === 2 && this.symFromFaces(fs[0], fs[1])) return;
-        this.sym = null;
-        this.symPairs = null;
-        this.drawSymPlane();
-        this.symPicking = true;
-        this.symFirst = fs.length ? fs[0] : null;
-        // (Nothing picked meanwhile: no gimbal over what is being tapped.)
-        this.picks = [];
-        this.hovered = null;
-        this.selectionChanged();
-      },
+      value: this.syms.length > 0 || this.symPicking,
+      onChange: (on) => (on ? this.startSymPick() : this.symOff()),
     });
+    // One more plane (up to three), once one is there: picked as the first was.
+    if (this.syms.length && this.syms.length < 3 && !this.symPicking) items.push({ type: "button", label: "Add mirror", icon: "mirror", onClick: () => this.startSymPick() });
     if (this.symPicking) {
       // (The middle of its size, not of its points: more detail on one side - an inset face - pulled the mirror
       // towards it, and nothing on the two sides matched.)
@@ -2041,8 +2045,9 @@ export class FreeformTool implements Tool {
   }
 
   /**
-   * Select, a menu at the end of the line: every cage point, every edge, every face, or All of them. (It was Select
-   * all, which picked every point - or every edge, with edges picked.) The kind picked whole now is lit.
+   * Select, a menu at the end of the line. Nothing picked: every cage point, every edge or every face. Something
+   * picked: only that kind of it is kept - a filter (a box picks all three). All: everything. (It was Select all,
+   * which picked every point - or every edge, with edges picked.) The one kind picked is lit.
    */
   private selectItem(): PanelItem {
     const allEdges = cageEdges(this.cage);
@@ -2053,7 +2058,8 @@ export class FreeformTool implements Tool {
     const wholeE = eds.size > 0 && eds.size === allEdges.length;
     const wholeF = fcs.size > 0 && fcs.size === this.cage.faces.length;
     const kinds = new Set(this.picks.map((p) => p.kind));
-    const value = wholeP && wholeE && wholeF ? "all" : kinds.size !== 1 ? "" : wholeP ? "points" : wholeE ? "edges" : wholeF ? "faces" : "";
+    // (Lit: the one kind picked - kept by it, or picked whole.)
+    const value = wholeP && wholeE && wholeF ? "all" : kinds.size !== 1 ? "" : kinds.has("vert") ? "points" : kinds.has("edge") ? "edges" : "faces";
     const points = () => this.cage.verts.map((_, i) => ({ kind: "vert" as const, i }));
     const edges = () => cageEdges(this.cage).map((e) => ({ kind: "edge" as const, e }));
     const faces = () => this.cage.faces.map((_, f) => ({ kind: "face" as const, f }));
@@ -2068,7 +2074,20 @@ export class FreeformTool implements Tool {
       ],
       value,
       onChange: (id) => {
-        this.picks = id === "points" ? points() : id === "edges" ? edges() : id === "faces" ? faces() : [...points(), ...edges(), ...faces()];
+        if (id === "all") this.picks = [...points(), ...edges(), ...faces()];
+        else if (!this.picks.length) this.picks = id === "points" ? points() : id === "edges" ? edges() : faces();
+        else {
+          // Something picked (a box over part of the shape): only that kind of it is kept - a filter. None of that kind
+          // among it: those its points make (faces picked, then Points: their corners).
+          const kind = id === "points" ? "vert" : id === "edges" ? "edge" : "face";
+          let kept = this.picks.filter((p) => p.kind === kind);
+          if (!kept.length) {
+            const on = new Set(this.selectedVerts());
+            kept = id === "points" ? [...on].map((i) => ({ kind: "vert" as const, i })) : id === "edges" ? edges().filter((p) => on.has(p.e[0]) && on.has(p.e[1])) : faces().filter((p) => this.cage.faces[p.f].every((i) => on.has(i)));
+          }
+          if (!kept.length) return this.app.ui.toast(`No ${id} among what is picked`);
+          this.picks = kept;
+        }
         this.selectionChanged();
       },
     };
@@ -2083,17 +2102,38 @@ export class FreeformTool implements Tool {
     return edges.length > 0 && picked.size === edges.length;
   }
 
-  /** Symmetry off, or no longer waiting for its faces. */
-  private stopSym(): void {
-    this.sym = null;
-    this.symPairs = null;
+  /**
+   * Waiting for a mirror's faces (the first plane, or one more). A face picked first: that is the first side - its
+   * mirror image is tapped next. Two: the mirror goes midway between them (if they are each other's mirror image;
+   * else the first one waits for its own).
+   */
+  private startSymPick(): void {
+    const fs = this.picks.flatMap((p) => (p.kind === "face" ? [p.f] : []));
+    if (fs.length === 2 && this.symFromFaces(fs[0], fs[1])) return;
+    this.symPicking = true;
+    this.symFirst = fs.length ? fs[0] : null;
+    // (Nothing picked meanwhile: no gimbal over what is being tapped.)
+    this.picks = [];
+    this.hovered = null;
+    this.selectionChanged();
+  }
+
+  /** No longer waiting for a mirror's faces (Esc, a right-click): the planes there stay. */
+  private stopSymPick(): void {
     this.symPicking = false;
     this.symFirst = null;
     this.hovered = null;
-    this.drawSymPlane();
     this.drawMarks();
     this.panel();
     this.hint();
+  }
+
+  /** Symmetry off: every plane gone. */
+  private symOff(): void {
+    this.syms = [];
+    this.symCache = null;
+    this.drawSymPlane();
+    this.stopSymPick();
   }
 
   /** The cage face under the pointer: the one the smooth surface there is made from, else the one picking finds. */
@@ -2104,66 +2144,50 @@ export class FreeformTool implements Tool {
     return h?.kind === "face" ? h.f : null;
   }
 
-  /** Which point mirrors which (worked out from where the points are before a change). */
-  private pairs(base: Vec3[]): Map<number, number> {
-    if (this.symPairs && this.symPairs.size === base.length) return this.symPairs;
-    const box = new Box3().setFromPoints(base.map((v) => new Vector3(...v)));
-    const tol = Math.max(1e-6, box.getSize(new Vector3()).length() * 1e-4);
-    const m = new Map<number, number>();
-    base.forEach((v, i) => {
-      const w = this.mirrored(v);
-      let best = -1;
-      let bd = tol;
-      base.forEach((u, j) => {
-        const dd = Math.hypot(u[0] - w[0], u[1] - w[1], u[2] - w[2]);
-        if (dd <= bd) ((bd = dd), (best = j));
-      });
-      if (best >= 0) m.set(i, best);
-    });
-    this.symPairs = m;
-    return m;
-  }
-
-  /** After points moved: their mirror images follow; points on the plane stay on it. */
+  /**
+   * After points moved: their mirror images follow - across each plane, and across them together; a point on a plane
+   * stays on it (on two, on their line). Which point is which one's image: from where they were before the change
+   * (worked out once a change, then kept for its drag).
+   */
   private mirrorMoved(ids: number[]): void {
-    if (!this.sym || !ids.length) return;
+    if (!this.syms.length || !ids.length) return;
     const base = this.dragging?.base ?? this.past[this.past.length - 1]?.cage.verts ?? this.cage.verts;
     if (base.length !== this.cage.verts.length) return;
-    const pair = this.pairs(base);
-    const moved = new Set(ids);
-    const { origin, normal } = this.sym;
-    for (const i of ids) {
-      const j = pair.get(i);
-      if (j === undefined) continue;
-      if (j === i) {
-        const v = this.cage.verts[i];
-        this.cage.verts[i] = sub(v, scale(normal, dot(sub(v, origin), normal)));
-      } else if (!moved.has(j) || i < j) this.cage.verts[j] = this.mirrored(this.cage.verts[i]);
+    if (!this.symCache || this.symCache.perms[0]?.size !== base.length) {
+      const size = this.cageSize(base);
+      const group = mirrorGroup(this.syms, size);
+      if (!group) return;
+      this.symCache = { group, perms: mirrorPerms(group, base, Math.max(1e-6, size * 1e-4)) };
     }
+    mirrorMove(this.symCache.group, this.symCache.perms, this.cage.verts, ids);
   }
 
-  /** The symmetry plane, a see-through square round the shape. */
+  /** The symmetry planes, each a see-through square round the shape with its mark. */
   private drawSymPlane(): void {
     const g = this.symPlane.geometry;
-    this.symMark.visible = !!this.sym;
-    if (!this.sym) {
+    this.symMarks.forEach((m, k) => (m.visible = k < this.syms.length));
+    if (!this.syms.length) {
       g.setAttribute("position", new BufferAttribute(new Float32Array(0), 3));
+      this.app.view.requestRender();
       return;
     }
-    const box = new Box3().setFromPoints(this.cage.verts.map((v) => new Vector3(...v)));
-    const r = box.getSize(new Vector3()).length() * 0.6 + 1;
-    const n = this.sym.normal;
-    const u = xDirFor(n);
-    const w = cross(n, u);
-    const c = sub(this.sym.origin, scale(n, 0));
-    const P = (a: number, b: number) => add(c, add(scale(u, a * r), scale(w, b * r)));
-    const q = [P(-1, -1), P(1, -1), P(1, 1), P(-1, -1), P(1, 1), P(-1, 1)].flat();
+    const r = this.cageSize() * 0.6 + 1;
+    const q: number[] = [];
+    this.syms.forEach((s, k) => {
+      const n = s.normal;
+      const u = xDirFor(n);
+      const w = cross(n, u);
+      const P = (a: number, b: number) => add(s.origin, add(scale(u, a * r), scale(w, b * r)));
+      q.push(...[P(-1, -1), P(1, -1), P(1, 1), P(-1, -1), P(1, 1), P(-1, 1)].flat());
+      // Its mark at a corner (the symmetry symbol), so it reads as a mirror, not a plane of the model.
+      const m = this.symMarks[k];
+      if (!m) return;
+      m.position.set(...P(-0.97, 0.97));
+      m.scale.set(2 * r * PLANE_MARK_SIZE, 2 * r * PLANE_MARK_SIZE, 1);
+    });
     g.setAttribute("position", new BufferAttribute(new Float32Array(q), 3));
     g.computeBoundingSphere();
     this.symPlane.renderOrder = 66;
-    // Its mark at a corner (the symmetry symbol), so it reads as the mirror, not a plane of the model.
-    this.symMark.position.set(...P(-0.97, 0.97));
-    this.symMark.scale.set(2 * r * PLANE_MARK_SIZE, 2 * r * PLANE_MARK_SIZE, 1);
     this.app.view.requestRender();
   }
 
@@ -2347,6 +2371,7 @@ export class FreeformTool implements Tool {
   /** Keep the cage as it is now, before a change (Undo goes back to it). */
   private remember(): void {
     this.live = null;
+    this.symCache = null;
     this.past.push({ cage: structuredClone(this.cage), picks: structuredClone(this.picks), follows: this.follows.slice(), log: structuredClone(this.log) });
     if (this.past.length > 100) this.past.shift();
     this.future = [];
@@ -2597,7 +2622,7 @@ export class FreeformTool implements Tool {
   /** Right-click: let go of the picked points/edges/faces; then finish (keeping the shape). */
   context(): void {
     if (this.dragging) return;
-    if (this.symPicking) return this.stopSym();
+    if (this.symPicking) return this.stopSymPick();
     if (this.picks.length) return ((this.picks = []), this.selectionChanged());
     if (this.choosingPlane) return this.cancel();
     this.done();
@@ -2606,7 +2631,7 @@ export class FreeformTool implements Tool {
   key(e: KeyboardEvent): boolean {
     if (e.key === "Escape") {
       if (this.fillLoop || this.fillFaces) return (this.endFillPick(), true);
-      if (this.symPicking) return (this.stopSym(), true);
+      if (this.symPicking) return (this.stopSymPick(), true);
       if (this.picks.length) ((this.picks = []), this.selectionChanged());
       else this.cancel();
       return true;
@@ -2645,17 +2670,19 @@ export class FreeformTool implements Tool {
     // Stored where it was made: later move steps in History still apply on top.
     const cage = { faces: structuredClone(this.cage.faces), verts: this.cage.verts.map(this.place.inv), ...(this.cage.creases?.length ? { creases: structuredClone(this.cage.creases) } : {}) };
     const open = !isClosed(cage);
-    const symmetry = this.sym ? (() => {
-      const o = this.place.inv(this.sym!.origin);
-      return { origin: o, normal: norm(sub(this.place.inv(add(this.sym!.origin, this.sym!.normal)), o)) };
-    })() : undefined;
+    const local = (s: Mirror) => {
+      const o = this.place.inv(s.origin);
+      return { origin: o, normal: norm(sub(this.place.inv(add(s.origin, s.normal)), o)) };
+    };
+    const symmetry = this.syms[0] ? local(this.syms[0]) : undefined;
+    const symmetryMore = this.syms.length > 1 ? this.syms.slice(1).map(local) : undefined;
     // Its moves that follow a variable (made for this cage: an edge loop added since, they are dropped) - kept also
     // when there are none left, so those of an edit before are not put back.
     const key = cageKey(cage);
     const kept = this.follows.filter((x) => x.fo.key === key);
     const follow = kept.length || this.existing?.follow?.length ? kept.map((x) => x.fo) : undefined;
     const followExprs = follow ? Object.fromEntries(kept.map((x, k) => [`follow.${k}.distance`, x.expr])) : undefined;
-    const extra = { surface: this.surfaceSheet || undefined, thickness: open && this.thickness > 0 ? this.thickness : undefined, thickSide: open && this.thickness > 0 ? this.thickSide : undefined, thickRound: open && this.thickness > 0 ? this.thickRound : undefined, symmetry, follow };
+    const extra = { surface: this.surfaceSheet || undefined, thickness: open && this.thickness > 0 ? this.thickness : undefined, thickSide: open && this.thickness > 0 ? this.thickSide : undefined, thickRound: open && this.thickness > 0 ? this.thickRound : undefined, symmetry, symmetryMore, follow };
     let id: string;
     if (this.existing) {
       id = this.existing.id;
@@ -2836,6 +2863,26 @@ function segDist(x: number, y: number, a: [number, number], b: [number, number])
   return { d: Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t)), t };
 }
 
+/** Does the segment p-q lie in or cross the rectangle x0..x1, y0..y1 (on the screen)? */
+function segInRect(p: [number, number], q: [number, number], x0: number, y0: number, x1: number, y1: number): boolean {
+  // (Clipped against each side in turn: what is left of it, if anything, is inside.)
+  let t0 = 0;
+  let t1 = 1;
+  const dx = q[0] - p[0];
+  const dy = q[1] - p[1];
+  for (const [a, b] of [[-dx, p[0] - x0], [dx, x1 - p[0]], [-dy, p[1] - y0], [dy, y1 - p[1]]] as [number, number][]) {
+    if (a === 0) {
+      if (b < 0) return false;
+      continue;
+    }
+    const t = b / a;
+    if (a < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
 function inPoly(x: number, y: number, q: [number, number][]): boolean {
   let inside = false;
   for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
@@ -2909,7 +2956,7 @@ function faceBorders(plan: SubdivPlan): Uint32Array {
 }
 
 /** The freeform as it was, and as it is about to be kept: the same cage (to a hair), surface, thickness and symmetry. */
-function sameFreeform(was: FreeformFeature, now: { cage: FreeformFeature["cage"]; surface?: FreeformFeature["surface"]; thickness?: number; thickSide?: FreeformFeature["thickSide"]; thickRound?: boolean; symmetry?: FreeformFeature["symmetry"]; follow?: FreeformFollow[] }): boolean {
+function sameFreeform(was: FreeformFeature, now: { cage: FreeformFeature["cage"]; surface?: FreeformFeature["surface"]; thickness?: number; thickSide?: FreeformFeature["thickSide"]; thickRound?: boolean; symmetry?: FreeformFeature["symmetry"]; symmetryMore?: FreeformFeature["symmetryMore"]; follow?: FreeformFollow[] }): boolean {
   if ((now.thickness ?? 0) > 0 && !!was.thickRound !== !!now.thickRound) return false;
   if (JSON.stringify(was.follow ?? []) !== JSON.stringify(now.follow ?? [])) return false;
   const near = (a: Vec3, b: Vec3) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-7;
@@ -2919,6 +2966,8 @@ function sameFreeform(was: FreeformFeature, now: { cage: FreeformFeature["cage"]
   if (!c0.verts.every((v, i) => near(v, c1.verts[i]))) return false;
   if (!!was.surface !== !!now.surface || (was.thickness ?? 0) !== (now.thickness ?? 0)) return false;
   if ((was.thickness ?? 0) > 0 && (was.thickSide ?? "up") !== (now.thickSide ?? "up")) return false;
+  const m0 = was.symmetryMore ?? [], m1 = now.symmetryMore ?? [];
+  if (m0.length !== m1.length || m0.some((s, i) => !near(s.origin, m1[i].origin) || !near(s.normal, m1[i].normal))) return false;
   const s0 = was.symmetry, s1 = now.symmetry;
   if (!s0 !== !s1) return false;
   return !s0 || !s1 || (near(s0.origin, s1.origin) && near(s0.normal, s1.normal));

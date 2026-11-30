@@ -98,6 +98,7 @@ export function editSummary(features: readonly Feature[], id: string): FreeformL
     }
   }
   if (e.patch.symmetry && !before.symmetry) one("Symmetry");
+  if ((e.patch.symmetryMore?.length ?? 0) > (before.symmetryMore?.length ?? 0)) one("Add mirror");
   if ("thickness" in e.patch && (e.patch.thickness ?? 0) !== (before.thickness ?? 0)) one("Thickness");
   return out;
 }

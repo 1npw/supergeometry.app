@@ -19,7 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-30",
     added: [
-      "Edit Freeform: let go of the gimbal and its value box stays where it was. Type the exact value there after all, or a variable or formula (or pick one with ƒx): the points moved along an arrow, or the faces pushed, follow it and move again when it changes.",
+      "Edit Freeform: let go of the gimbal and its value box stays where it was. Type the exact value there after all, or a variable or formula (or pick one with ƒx): the points moved along an arrow, or the faces pushed, follow it and move again when it changes. Move has no ΔX, ΔY, ΔZ on the line any more: the gimbal and its value box do it.",
       "Offset Face on the side of an ellipse or a closed spline pulled straight (a boss, a pocket, a prism): picking it shows the arrow, and dragging it grows or shrinks the shape all round by that much, exactly. Moved in further than its tightest bend, it says so.",
       "An edge or face of a freeform picked has Edit Freeform, then More, then Delete; a point only Edit Freeform. Finishing Edit Freeform with a double tap on empty space leaves nothing picked, so its points, edges and faces can be hovered and picked straight away.",
       "Edit Freeform: each tap adds to what is picked, as on a body (with a mouse too, no Shift needed): a point, then an edge, then a face, all moved together by the gimbal. Tap a picked one to let it go, or empty space for all.",

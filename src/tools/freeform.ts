@@ -455,10 +455,11 @@ export class FreeformTool implements Tool {
       } else if (this.xform === "scale") {
         items.push({ type: "number", label: "All", value: 1, kind: "number", min: 0.01, onInput: (v) => this.setField(3, v) });
         for (const [k, a] of ["X", "Y", "Z"].entries()) items.push({ type: "number", label: a, value: 1, kind: "number", min: 0.01, onInput: (v) => this.setField(k, v) });
-      } else {
-        const turn = this.xform === "turn";
-        for (const [k, a] of ["X", "Y", "Z"].entries()) items.push({ type: "number", label: turn ? `${a}°` : `Δ${a}`, value: 0, kind: turn ? "angle" : "length", onInput: (v) => this.setField(k, v) });
+      } else if (this.xform === "turn") {
+        for (const [k, a] of ["X", "Y", "Z"].entries()) items.push({ type: "number", label: `${a}°`, value: 0, kind: "angle", onInput: (v) => this.setField(k, v) });
       }
+      // (Move: no ΔX, ΔY, ΔZ - the gimbal moves them, and its value box, which stays after letting go, takes the exact
+      // value, a phone's too.)
     }
     // Soft: the points round the picked ones go along with a move, less the further off they are - a bump raised
     // by one point, not a spike. (0: only what is picked moves.)

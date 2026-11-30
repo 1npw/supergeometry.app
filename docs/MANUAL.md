@@ -421,7 +421,8 @@ sketch. A sketch stays in view until every region of it is used.
   just did for the one behind it), empty space for all; press on empty space and drag a box to pick the points inside
   (on a touch screen: switch on **Pick in a box** on the line, and a finger
   draws the box - the points behind are picked too, a whole slice from a side view).
-  Move / Turn / Scale take exact X, Y, Z values on the line. Let go of the
+  Turn / Scale take exact X, Y, Z values on the line (a move's exact value
+  goes in the gimbal's value box, there is no ΔX, ΔY, ΔZ). Let go of the
   gimbal and its value box stays where it was: type the exact value there
   after all (the same drag again, to that value), or a variable or formula
   (or pick one with **ƒx**): points moved along an arrow, or faces pushed,

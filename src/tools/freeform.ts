@@ -2086,6 +2086,71 @@ export class FreeformTool implements Tool {
     this.picks = [hit];
     this.selectionChanged();
   }
+
+  /**
+   * Faces, edges and points of the finished shape picked before Edit Freeform opened: the cage's own, every one (only
+   * the one tapped last was). A face by the patch of the smooth surface nearest its middle (each cage face is one
+   * patch); a point by the cage point whose place on the surface it is (a corner of its faces' patches); an edge by the
+   * cage edge between the points at its two ends. False when none could be told.
+   */
+  selectFrom(q: { faces: Vec3[]; edges: [Vec3, Vec3][]; verts: Vec3[] }): boolean {
+    const plan = this.shownPlan;
+    if (this.face || !plan || plan.grids.length !== this.cage.faces.length) return false;
+    const pos = this.surface.geometry.getAttribute("position").array as ArrayLike<number>;
+    const P = (k: number): Vec3 => [pos[3 * k], pos[3 * k + 1], pos[3 * k + 2]];
+    const n = plan.n;
+    const r = this.surface.geometry.boundingSphere?.radius ?? 10;
+    // Where each cage point lies on the surface: the patch corner that it weighs most in. (The corner nearest to it
+    // was taken first: where the cage stands well off the surface that was often a neighbour's.)
+    const { ptr, idx, w } = plan.rows;
+    const limit = new Map<number, Vec3>();
+    for (const g of plan.grids)
+      for (const k of [g[0][0], g[0][n], g[n][0], g[n][n]]) {
+        let top = -1;
+        let tw = -Infinity;
+        for (let j = ptr[k]; j < ptr[k + 1]; j++) if (w[j] > tw) ((tw = w[j]), (top = idx[j]));
+        if (top >= 0 && !limit.has(top)) limit.set(top, P(k));
+      }
+    const pointAt = (x: Vec3): number => {
+      let best = -1;
+      let bd = r * 0.2;
+      for (const [i, p] of limit) {
+        const d = len(sub(p, x));
+        if (d < bd) ((bd = d), (best = i));
+      }
+      return best;
+    };
+    const picks: Pick[] = [];
+    const add = (p: Pick) => {
+      if (!picks.some((x) => JSON.stringify(x) === JSON.stringify(p))) picks.push(p);
+    };
+    for (const c of q.faces) {
+      let best = -1;
+      let bd = r * 0.5;
+      plan.grids.forEach((g, fi) => {
+        const d = len(sub(P(g[n >> 1][n >> 1]), c));
+        if (d < bd) ((bd = d), (best = fi));
+      });
+      if (best >= 0) add({ kind: "face", f: best });
+    }
+    for (const v of q.verts) {
+      const i = pointAt(v);
+      if (i >= 0) add({ kind: "vert", i });
+    }
+    if (q.edges.length) {
+      const byKey = new Map(cageEdges(this.cage).map((e) => [[...e].sort((a, b) => a - b).join(","), e] as const));
+      for (const [a, b] of q.edges) {
+        const i = pointAt(a);
+        const j = pointAt(b);
+        const e = i >= 0 && j >= 0 && i !== j ? byKey.get([i, j].sort((x, y) => x - y).join(",")) : undefined;
+        if (e) add({ kind: "edge", e });
+      }
+    }
+    if (!picks.length) return false;
+    this.picks = picks;
+    this.selectionChanged();
+    return true;
+  }
 }
 
 /** Thick lines (segment pairs). */

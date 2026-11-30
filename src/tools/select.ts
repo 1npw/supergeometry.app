@@ -729,7 +729,7 @@ export class SelectTool implements Tool {
     const ff = ffBody ? this.freeformOf(ffBody) : undefined;
     // Editing a copy: it becomes its own freeform first (unless it is linked).
     const own = () => this.ownFreeform(ffBody) ?? ff!;
-    if (ff?.type === "freeform") head.push({ id: "editFreeform", label: "Edit Freeform", icon: "editFreeform", shortcut: "F2", run: () => this.editFreeform(own()) });
+    if (ff?.type === "freeform") head.push({ id: "editFreeform", label: "Edit Freeform", icon: "editFreeform", shortcut: "F2", run: () => this.editFreeform(own(), ffBody, this.app.selection) });
     // Border edges of open freeforms (one surface or two): connect them with new faces.
     const edgeSel = sel.filter((x): x is Extract<Sel, { kind: "edge" }> => x.kind === "edge");
     if (edgeSel.length >= 2 && edgeSel.length === sel.length) {
@@ -1584,10 +1584,21 @@ export class SelectTool implements Tool {
     return this.app.store.find<FreeformFeature>(id);
   }
 
-  private editFreeform(ff: FreeformFeature): void {
+  private editFreeform(ff: FreeformFeature, body?: string, sel: Sel[] = []): void {
     const at = this.lastTap;
+    const view = this.app.view;
     const tool = new FreeformTool(this.app, { feature: ff });
     this.app.setTool(tool);
+    // Faces, edges and points of it picked: their cage faces, edges and points are picked in it, every one (only the
+    // one tapped last was). (Where they are: a copy made its own freeform first has another id.)
+    const mine = body ? sel.filter((s) => (s.kind === "face" || s.kind === "edge" || s.kind === "vertex") && s.body === body) : [];
+    const faces = mine.flatMap((s) => (s.kind === "face" ? [view.body(s.body)?.faces[s.face]?.center].filter((c): c is Vec3 => !!c) : []));
+    const edges = mine.flatMap((s): [Vec3, Vec3][] => {
+      const e = s.kind === "edge" ? view.body(s.body)?.edges[s.edge] : undefined;
+      return e ? [[e.start, e.end]] : [];
+    });
+    const verts = mine.flatMap((s) => (s.kind === "vertex" ? [view.vertexOf(s.body, s.vertex)].filter((v): v is Vec3 => !!v) : []));
+    if (mine.length && tool.selectFrom({ faces, edges, verts })) return;
     if (at) tool.selectAt(at);
   }
 

@@ -2348,9 +2348,17 @@ export class App implements AppContext {
     moreItem("m-about", () => showAbout());
     // GitHub: the project's page (code, issues, README), in a new tab.
     moreItem("m-github", () => openSupport("https://github.com/superGeometry/supergeometry.app"));
-    // Feedback: a bug report, suggestion or discussion, posted on r/supergeometry (Reddit's page, in a new tab).
-    // (Loaded on the first tap: most visits never open it.)
-    moreItem("m-feedback", () => void import("./ui/feedback").then(({ showFeedback }) => showFeedback()));
+    // Feedback: a bug report, suggestion or discussion, posted on GitHub's issues or r/supergeometry (the site's page,
+    // in a new tab) - with the project, zipped, to drag into GitHub's page if they tick it. (Loaded on the first tap:
+    // most visits never open it.)
+    moreItem("m-feedback", () =>
+      void import("./ui/feedback").then(({ showFeedback }) =>
+        showFeedback({
+          project: () => (this.store.doc.features.length ? { name: this.store.doc.name, text: JSON.stringify(this.store.doc) } : null),
+          say: (t) => this.ui.toast(t),
+        }),
+      ),
+    );
     // Support: a short list of ways (each opens in a new tab). One without a link yet says so.
     const donateList = document.getElementById("m-donate-list")!;
     on("m-donate", () => {

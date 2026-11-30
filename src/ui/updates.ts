@@ -18,6 +18,9 @@ export interface Update {
 export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
+    added: [
+      "More > Feedback can post on GitHub's issues as well as on Reddit (a bug report or a suggestion goes to GitHub, a discussion to Reddit; either can be changed). On GitHub, Attach this project downloads it as a zip to drag into the issue, so the problem can be seen and fixed on your own model. Like the post, the file is public: it says so, and what it holds.",
+    ],
     fixed: [
       "Delete Faces on a body with many faces (a name written in text on it) no longer runs the geometry engine out of memory. Taking off a fillet's face there could use 3.5 GB and break the engine down; it now takes a small part of that, and about half the time.",
     ],

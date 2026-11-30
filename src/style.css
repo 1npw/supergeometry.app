@@ -2859,6 +2859,22 @@ form.dialog {
 .feedback-out {
   opacity: 0.85;
 }
+/* Where it goes: GitHub or Reddit, after its label. */
+.feedback-where {
+  align-items: center;
+}
+.feedback-where-label {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-right: 2px;
+}
+/* What attaching the project means, said plainly under its box. */
+.feedback-attach-note {
+  margin: -4px 0 0 24px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
 /* A phone on its side: a shorter description box, so the buttons stay in sight. */
 @media (orientation: landscape) and (max-height: 500px) {
   .dialog.feedback {

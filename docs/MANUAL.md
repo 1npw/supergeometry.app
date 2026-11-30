@@ -564,12 +564,17 @@ step that something done later rests on opens that second way too. An Edit
 Freeform step (and a freeform when it is made) has its own list behind its ▸
 too: what it did, in order - Move face, Turn 2 faces, Push faces, Scale 3
 points, Extrude face, Add detail, Sharp edge, Delete face - the same done
-again running counted (Move face ×3); tap one to open the edit again. A move
-shows how far it went (Move face 5 mm): tapped, its value box opens by it -
-type another distance and its points move by the difference, in that edit and
-the ones after it, or a variable or formula (or pick one with **ƒx**) for it
-to follow. Not once a later edit has changed the cage's points (Add detail,
-an edge loop): it says so. Select several steps (Ctrl/Shift+click)
+again running counted (Move face ×3); tap one to open the edit again. A Move,
+Push, Turn or Scale has a line of its own with how far, its angle or its factor
+(Move face 5 mm, Scale 4 faces ×1.5): tapped, Edit Freeform opens at that
+moment - the shape as it was just after it, the same things picked, its value
+in the box (a Scale's **Uniform** or **X Y Z** on the line). Type another and
+tick: the changes after it are done again on top, and the edits after it get
+the same change. Not once something after it changed the cage's points (Add
+detail, Extrude, an edge loop, faces deleted), nor for one that follows a
+variable (change the variable): it says so. A move made before this, still
+tapped, opens its value box by the line - another distance, or a variable or
+formula with **ƒx** for it to follow. Select several steps (Ctrl/Shift+click)
 to **group** them: fold, rename, switch all off or on, ungroup. Tick steps in
 a group and **Ungroup** (beside Group) takes just them out, in their own place
 in the timeline - a group they were in the middle of splits around them. If a step

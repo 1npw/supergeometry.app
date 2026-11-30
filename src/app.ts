@@ -17,7 +17,7 @@ import { customKeys, KeyRunner, strokeOf, type KeyCommand } from "./ui/keymap";
 import { setKeySource, showKeys } from "./ui/keysWindow";
 import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, FreeformEditFeature, FreeformFeature, ImageFeature, LoftFeature, PathRef, PinDef, PinOf, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
 import { emptyDoc } from "./doc/types";
-import { editedStep, retypeMove } from "./doc/freeformEdits";
+import { editedStep, reopenWhyNot, retypeMove } from "./doc/freeformEdits";
 import { DragTyping } from "./tools/dragTyping";
 import { createVariable, insertFile, insertImage, acceptFor, MESH_MAX } from "./io/insert";
 import { saveFile } from "./io/save";
@@ -1327,8 +1327,25 @@ export class App implements AppContext {
       askName: async (title, current) => (await this.ui.dialog(title, [{ key: "name", label: "Name", value: current }]))?.name.trim() || null,
       breakAfter: (id) => this.breakAfter(id),
       retype: (id, index, at) => this.retypeMove(id, index, at),
+      reopen: (id, index) => this.reopenAction(id, index),
       merge: () => void this.mergeHistory(),
     }, warnings);
+  }
+
+  /**
+   * A gimbal action in a freeform's list, or an Edit Freeform's, opened again: Edit Freeform with the shape as it was
+   * just after it, what it picked picked and its values to change - kept, the changes after it are done again on top
+   * and later edits get the same change. Refused in words where something after it changed the cage's points.
+   */
+  private reopenAction(id: string, index: number): void {
+    const why = reopenWhyNot(this.store.features, id, index);
+    if (why) return void this.ui.toast(why, "error");
+    const f = this.store.find(id);
+    if (f?.type === "freeformEdit") {
+      const t = editedStep(this.store.features, f.target, f.id);
+      if (t?.type === "freeform") return this.setTool(new FreeformTool(this, { feature: t, keep: { edit: f.id, at: index } }));
+    } else if (f?.type === "freeform") return this.setTool(new FreeformTool(this, { feature: f, keep: { inPlace: true, at: index } }));
+    this.ui.toast("The freeform this edits is gone", "error");
   }
 
   /** The value box a move in a freeform edit's list is typed again in (one at a time). */

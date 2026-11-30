@@ -183,6 +183,8 @@ export interface HistoryHandlers {
   breakAfter?(id: string | null): void;
   /** A move in a freeform edit's list typed again: its value box, by that line of History. */
   retype?(id: string, index: number, at: DOMRect): void;
+  /** A gimbal action in a freeform edit's list opened again: Edit Freeform at that moment, its values to change. */
+  reopen?(id: string, index: number): void;
   /** Flatten the history into the bodies as they are. */
   merge?(): void;
 }
@@ -2074,9 +2076,16 @@ export class UI {
         for (const s of shownSteps) {
           // (A move: how far, or the variable it follows - tapped, its value box to type it again.)
           const value = s.d !== undefined && s.moves ? ` ${s.expr ? `= ${s.expr}` : `${trim(toDisplay(s.d))} ${UNIT_LABEL[units()]}`}` : "";
-          const row = el("button", "history-step", `${s.op}${value}${s.n > 1 ? ` ×${s.n}` : ""}`);
+          // (A turn: its angle; a scale: its factor - X, Y or Z when it was only that way.)
+          const g = s.g;
+          const how = value || !g ? "" : g.kind === "turn" ? ` ${+g.ang.toFixed(2)}°` : g.kind === "scale" ? ` ×${+(g.part.kind === "axis" && !g.uniform ? g.k[g.part.i] : g.k[0]).toFixed(3)}${g.part.kind === "axis" && !g.uniform ? ` ${"XYZ"[g.part.i]}` : ""}` : "";
+          const row = el("button", "history-step", `${s.op}${value}${how}${s.n > 1 ? ` ×${s.n}` : ""}`);
           const index = ffLog.indexOf(s);
-          if (value && h.retype) {
+          // A gimbal action that kept how it was done: Edit Freeform opened at it, its values to change.
+          if (g && h.reopen) {
+            row.title = "Open Edit Freeform at this change, with its values, to change them - the changes after it are done again on top";
+            row.addEventListener("click", () => h.reopen!(f.id, index));
+          } else if (value && h.retype) {
             row.title = "Type how far it moved again (or a variable, with ƒx): its points move by the difference";
             row.addEventListener("click", () => h.retype!(f.id, index, row.getBoundingClientRect()));
           } else {

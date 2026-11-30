@@ -624,7 +624,43 @@ export interface FreeformFeature extends FeatureBase {
  * was made on (`key`), and a variable or formula it follows (`expr`, with the `follow` entry `fid`): typed again from
  * History, its points move by the difference.
  */
-export type FreeformLog = { op: string; n: number; d?: number; moves?: [number, number, number, number][]; key?: string; expr?: string; fid?: string }[];
+export type FreeformLog = {
+  op: string;
+  n: number;
+  d?: number;
+  moves?: [number, number, number, number][];
+  key?: string;
+  expr?: string;
+  fid?: string;
+  /** A gimbal action: how it was done, to do it again with other values (opened again from History). */
+  g?: FreeformAction;
+  /** Where the points it moved were just before it ([point, x, y, z]): the shape is taken back past it from these. */
+  pre?: [number, number, number, number][];
+}[];
+
+/**
+ * A gimbal action as it was done in Edit Freeform (Move, Push, Turn, Scale): what to do it again with, in the
+ * coordinates the cage is kept in - the points it acted on, the gimbal's ways and middle, how far or how much, the
+ * mirrors it was mirrored across.
+ */
+export interface FreeformAction {
+  kind: "move" | "push" | "turn" | "scale";
+  /** Scale: every way alike (Uniform), or only the handle's way (X Y Z). */
+  uniform?: boolean;
+  /** The gimbal's part dragged: an arrow, a plane or a ring (its way 0, 1, 2), or the middle. */
+  part: { kind: "axis" | "plane" | "ring"; i: 0 | 1 | 2 } | { kind: "center" };
+  /** What was picked (its points are what it moved). */
+  picks: ({ kind: "vert"; i: number } | { kind: "edge"; e: [number, number] } | { kind: "face"; f: number })[];
+  axes: [Vec3, Vec3, Vec3];
+  center: Vec3;
+  /** The gimbal put somewhere (its middle dot dragged): its middle stays there when it is done again. */
+  pivot?: boolean;
+  d: Vec3;
+  ang: number;
+  k: Vec3;
+  along?: Vec3;
+  syms?: { origin: Vec3; normal: Vec3 }[];
+}
 
 /**
  * Cage points that follow a variable (`exprs` "follow.N.distance" on the freeform, "patch.follow.N.distance" on an

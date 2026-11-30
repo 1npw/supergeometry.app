@@ -12,7 +12,7 @@ import { Box3, BufferAttribute, BufferGeometry, DoubleSide, Sprite, LineBasicMat
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import type { FaceFreeformFeature, Feature, FreeformEditFeature, FreeformFeature, FreeformFollow, FreeformLog, PlaneDef, TransformFeature, Vec3 } from "../doc/types";
-import { cageKey } from "../doc/freeformEdits";
+import { cageKey, carryChange, pointsAfter } from "../doc/freeformEdits";
 import { isExpression } from "../ui/ui";
 import { faceCage, facesNormal, liftOnto, onCorners, toFaces } from "../freeform/faceGrid";
 import { carryCreases, edgeLoopOf, removeEdgeLoop, withCreases } from "../freeform/cage";
@@ -71,7 +71,8 @@ export interface FaceShaping {
  * History (`edit`: its id), or into the step itself (`inPlace`: the step
  * opened from History).
  */
-export type EditKeep = { edit?: string; inPlace?: boolean };
+/** `at`: opened at that change of its list (History) - the shape as it was just after it, that change's values to change. */
+export type EditKeep = { edit?: string; inPlace?: boolean; at?: number };
 
 /**
  * A cage `n` across over a face's triangles (relative to `center`) - or, if
@@ -170,12 +171,18 @@ export class FreeformTool implements Tool {
    */
   private noteDrag(dr: Drag): void {
     const u = this.moveWay(dr);
-    if (!u || this.face) return this.note(this.dragLabel(dr));
-    const d = dot(dr.d, u);
-    const moves = this.unitMoves(dr, u, d);
-    this.log.push({ op: this.dragLabel(dr), n: 1, d, moves, key: cageKey(this.cage) });
+    if (this.face) return this.note(this.dragLabel(dr));
+    // (Each its own line, a turn and a scale too - with how it was done, to open it again from History. Two scales one
+    // after the other were one line, ×2.)
+    const entry: FreeformLog[number] = { op: this.dragLabel(dr), n: 1, key: cageKey(this.cage) };
+    if (u) {
+      entry.d = dot(dr.d, u);
+      entry.moves = this.unitMoves(dr, u, entry.d);
+    }
+    this.log.push(entry);
     this.logOf.set(dr, this.log.length - 1);
     this.syncLog(dr);
+    this.syncG(dr);
   }
 
   /** A drag's line after its value or its variable changed (typed in its box). */
@@ -367,9 +374,206 @@ export class FreeformTool implements Tool {
     for (const o of [this.markDots, this.hoverDots]) o.renderOrder = 71;
     this.softDots.renderOrder = 70.5;
     this.log = this.logFrom();
+    if (this.keep.at !== undefined && !this.face) this.openAt(this.keep.at);
   }
 
   private keep: EditKeep;
+
+  /**
+   * Opened at one of its changes (a gimbal action, from History): the shape taken back to just after it, what it picked
+   * picked, the gimbal as it was, and its value in the box - the drag it was, let go a moment ago. `before`: the cage as
+   * kept (its points), for the later edits to get the same change; `syms`: the step's own mirrors, kept with it.
+   */
+  private reopen: { index: number; dr: Drag; before: Vec3[]; syms: Mirror[] } | null = null;
+
+  private openAt(index: number): void {
+    const e = this.log[index];
+    const g = e?.g;
+    if (!g || !e.pre) return;
+    const fwd = this.place.fwd;
+    const o = fwd([0, 0, 0]);
+    const vec = (v: Vec3) => sub(fwd(v), o);
+    const before = this.cage.verts.map(this.place.inv);
+    this.cage = { ...this.cage, verts: pointsAfter(before, this.log, index).map(fwd) };
+    const base = this.cage.verts.map((v) => [...v] as Vec3);
+    for (const [i, x, y, z] of e.pre) if (base[i]) base[i] = fwd([x, y, z]);
+    this.picks = structuredClone(g.picks) as Pick[];
+    this.axes = g.axes.map(vec) as [Vec3, Vec3, Vec3];
+    this.xform = g.kind === "turn" ? "turn" : g.kind === "scale" ? "scale" : "move";
+    if (g.uniform !== undefined) this.scaleUniform = g.uniform;
+    const syms = this.syms;
+    // (Mirrored as it was then: its own mirrors, the step's put back when it is kept.)
+    this.syms = (g.syms ?? []).map((s) => ({ origin: fwd(s.origin), normal: norm(vec(s.normal)) }));
+    this.symCache = null;
+    const dr: Drag = { part: structuredClone(g.part), from: { x: 0, y: 0, tol: 8 } as ToolPointer, base, center: fwd(g.center), d: vec(g.d), ang: g.ang, k: [...g.k] as Vec3, r0: 60, ...(g.along ? { along: vec(g.along) } : {}), pivot0: g.pivot ? fwd(g.center) : null };
+    if (g.pivot) this.pivot = fwd(g.center);
+    this.logOf.set(dr, index);
+    this.reopen = { index, dr, before, syms };
+  }
+
+  /** What a drag came to, as its value box shows it. */
+  private valueText(dr: Drag): string {
+    if (this.xform === "scale" && (dr.part.kind === "axis" || dr.part.kind === "center")) return `×${(dr.part.kind === "axis" && !this.scaleUniform ? dr.k[dr.part.i] : dr.k[0]).toFixed(2)}`;
+    if (dr.part.kind === "ring") return `${+dr.ang.toFixed(2)}°`;
+    const u = this.moveWay(dr);
+    return fmtLen(u ? dot(dr.d, u) : len(dr.d));
+  }
+
+  /** Opened at a change: the gimbal on what it picked, its value in the box beside it. */
+  private showReopen(): void {
+    const r = this.reopen;
+    if (!r) return;
+    this.drawMarks();
+    this.placeGimbal();
+    this.panel();
+    this.hint();
+    const s = this.gimbal ? this.app.view.toScreen(this.gimbal.origin) : null;
+    this.boxP = { x: (s?.[0] ?? 240) + 70, y: (s?.[1] ?? 240) - 60, tol: 8 } as ToolPointer;
+    this.boxText = this.valueText(r.dr);
+    this.after = r.dr;
+    this.typing.box(this.boxP, this.boxText, this.targetFor(r.dr, true));
+  }
+
+  /** The line opened at a change: what it is, its options (Scale: Uniform or X Y Z), the tick to keep it. */
+  private reopenPanel(): void {
+    const r = this.reopen!;
+    const e = this.log[r.index];
+    const items: PanelItem[] = [];
+    if (e.g?.kind === "scale")
+      items.push({
+        type: "choice",
+        label: "Scale",
+        options: [
+          { id: "u", label: "Uniform" },
+          { id: "xyz", label: "X Y Z" },
+        ],
+        value: this.scaleUniform ? "u" : "xyz",
+        onChange: (v) => {
+          this.scaleUniform = v === "u";
+          // (Done again with the factor it has, the new way.)
+          const dr = r.dr;
+          const f = dr.part.kind === "axis" ? dr.k[dr.part.i] : dr.k[0];
+          this.targetFor(dr, true).apply(f, undefined);
+          this.boxText = this.valueText(dr);
+          if (this.boxP) this.typing.box(this.boxP, this.boxText, this.targetFor(dr, true));
+          this.panel();
+        },
+      });
+    this.app.ui.showPanel({ title: `Freeform · ${e.op}`, items, actions: [], onDone: () => this.finishReopen(), enterApplies: true });
+  }
+
+  /**
+   * Kept: the changes after it done again on top, in order (each with its own values, on the points as they now are),
+   * the step's cage and list kept, and every later edit of the freeform given the same change. One step to undo.
+   */
+  private finishReopen(): void {
+    const r = this.reopen;
+    if (!r) return;
+    this.typing.hideBox();
+    this.after = null;
+    for (let k = r.index + 1; k < this.log.length; k++) if (this.log[k].g) this.redoAction(this.log[k]);
+    this.syms = r.syms;
+    this.symCache = null;
+    this.picks = [];
+    const inv = this.place.inv;
+    const after = this.cage.verts.map(inv);
+    const cage = { faces: structuredClone(this.cage.faces), verts: after, ...(this.cage.creases?.length ? { creases: structuredClone(this.cage.creases) } : {}) };
+    const id = this.keep.edit ?? this.existing?.id;
+    const log = structuredClone(this.log);
+    if (id)
+      this.app.store.commit((d) => {
+        const f = d.features.find((x) => x.id === id);
+        // (The points as kept now have its variables' moves in them: they start from here.)
+        if (f?.type === "freeformEdit") {
+          f.patch = { ...f.patch, cage, ...(f.patch.follow ? { follow: f.patch.follow.map((fo) => ({ ...fo, at: fo.distance })) } : {}) };
+          f.log = log;
+        } else if (f?.type === "freeform") {
+          f.cage = cage;
+          if (f.follow) f.follow = f.follow.map((fo) => ({ ...fo, at: fo.distance }));
+          f.log = log;
+        }
+        carryChange(d.features, id, r.before, after);
+      });
+    this.reopen = null;
+    this.app.setTool(null);
+  }
+
+  /** A gimbal action done again, with its own values, on the points as they are now; where they were before it, anew. */
+  private redoAction(e: FreeformLog[number]): void {
+    const g = e.g!;
+    const fwd = this.place.fwd;
+    const o = fwd([0, 0, 0]);
+    const vec = (v: Vec3) => sub(fwd(v), o);
+    this.picks = structuredClone(g.picks) as Pick[];
+    this.axes = g.axes.map(vec) as [Vec3, Vec3, Vec3];
+    this.syms = (g.syms ?? []).map((s) => ({ origin: fwd(s.origin), normal: norm(vec(s.normal)) }));
+    this.symCache = null;
+    const ids = this.selectedVerts();
+    // (Its middle: where the gimbal was put, or the middle of its points as they are now - a turn of one point, the shape's.)
+    const center = g.pivot ? fwd(g.center) : g.kind === "turn" && ids.length === 1 ? this.centroid(this.cage.verts.map((_, i) => i)) : this.centroid(ids);
+    const base = this.cage.verts.map((v) => [...v] as Vec3);
+    const dr: Drag = { part: structuredClone(g.part), from: { x: 0, y: 0, tol: 8 } as ToolPointer, base, center, d: vec(g.d), ang: g.ang, k: [...g.k] as Vec3, r0: 60, ...(g.along ? { along: vec(g.along) } : {}), pivot0: null };
+    const was = this.dragging;
+    this.dragging = dr;
+    try {
+      if (g.kind === "scale") this.scaleBy(dr.k);
+      else this.apply(dr.d, dr.ang);
+    } finally {
+      this.dragging = was;
+    }
+    const inv = this.place.inv;
+    e.pre = [];
+    base.forEach((b, i) => {
+      const q = this.cage.verts[i];
+      if (q && Math.hypot(q[0] - b[0], q[1] - b[1], q[2] - b[2]) > 1e-12) {
+        const l = inv(b);
+        e.pre!.push([i, l[0], l[1], l[2]]);
+      }
+    });
+    g.center = inv(center);
+  }
+
+  /**
+   * A gimbal action's line kept up to date: how it was done (to do it again, opened from History) and where the points
+   * it moved were before it. A scale or a turn that follows a variable says which, as a move does.
+   */
+  private syncG(dr: Drag): void {
+    const i = this.logOf.get(dr);
+    const entry = i !== undefined ? this.log[i] : undefined;
+    if (!entry || this.face) return;
+    const inv = this.place.inv;
+    const o = inv([0, 0, 0]);
+    const vec = (v: Vec3) => sub(inv(v), o);
+    const kind = dr.along ? "push" : dr.part.kind === "ring" ? "turn" : this.xform === "scale" && (dr.part.kind === "axis" || dr.part.kind === "center") ? "scale" : "move";
+    entry.g = {
+      kind,
+      ...(kind === "scale" ? { uniform: this.scaleUniform } : {}),
+      part: structuredClone(dr.part),
+      picks: structuredClone(this.picks),
+      axes: this.axes.map(vec) as [Vec3, Vec3, Vec3],
+      center: inv(dr.center),
+      ...(dr.pivot0 ? { pivot: true } : {}),
+      d: vec(dr.d),
+      ang: dr.ang,
+      k: [...dr.k] as Vec3,
+      ...(dr.along ? { along: vec(dr.along) } : {}),
+      ...(this.syms.length ? { syms: this.syms.map((s) => ({ origin: inv(s.origin), normal: vec(s.normal) })) } : {}),
+    };
+    const pre: [number, number, number, number][] = [];
+    dr.base.forEach((b, j) => {
+      const q = this.cage.verts[j];
+      if (q && Math.hypot(q[0] - b[0], q[1] - b[1], q[2] - b[2]) > 1e-12) {
+        const l = inv(b);
+        pre.push([j, l[0], l[1], l[2]]);
+      }
+    });
+    entry.pre = pre;
+    if (kind === "scale" || kind === "turn") {
+      const f = this.follows.find((x) => x.drag === dr);
+      if (f) ((entry.expr = f.expr), (entry.fid = f.fo.id));
+      else (delete entry.expr, delete entry.fid);
+    }
+  }
   /** (The list an edit step opened again already has: it goes on from there.) */
   private logFrom(): FreeformLog {
     const step = this.keep.edit ? this.app.store.find<FreeformEditFeature>(this.keep.edit) : this.keep.inPlace && this.existing ? this.existing : undefined;
@@ -481,6 +685,7 @@ export class FreeformTool implements Tool {
     }
     this.panel();
     this.hint();
+    if (this.reopen) this.showReopen();
     // A new shape: framed, clear of the card (it used to appear tiny, half under it on a phone).
     if (!this.existing && !this.face) {
       const box = new Box3().setFromPoints(this.cage.verts.map((v) => new Vector3(...v)));
@@ -537,6 +742,7 @@ export class FreeformTool implements Tool {
   }
 
   private hint(): void {
+    if (this.reopen) return this.app.ui.setHint("Opened at this change: type its new value in the box, then the tick (or Enter). The changes after it are done again on top. Esc leaves it as it was.");
     if (this.face) {
       const more = isCoarse ? "tap more to add" : "click more to add";
       return this.app.ui.setHint(
@@ -569,6 +775,7 @@ export class FreeformTool implements Tool {
   }
 
   private panel(): void {
+    if (this.reopen) return this.reopenPanel();
     const n = this.selectedVerts().length;
     const items: PanelItem[] = this.liveItems();
     if (n && (!this.live || this.live.kind === "shape" || this.live.kind === "sheet")) {
@@ -1537,6 +1744,8 @@ export class FreeformTool implements Tool {
   }
 
   tap(p: ToolPointer, count = 1): void {
+    // (Opened at a change: only its value and options - what it picked stays picked.)
+    if (this.reopen) return;
     if (this.symPicking && !this.choosingPlane) {
       // A face, then its mirror image: the mirror midway between them.
       const f = this.faceAt(p);
@@ -1736,7 +1945,7 @@ export class FreeformTool implements Tool {
    * (It picked points only.)
    */
   box(a: { x: number; y: number }, b: { x: number; y: number }, final: boolean, add: boolean): void {
-    if (!final || this.choosingPlane || this.dragging) return;
+    if (!final || this.choosingPlane || this.dragging || this.reopen) return;
     const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
     const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
     if (x1 - x0 < 3 && y1 - y0 < 3) return;
@@ -1764,7 +1973,7 @@ export class FreeformTool implements Tool {
   }
 
   down(p: ToolPointer): boolean {
-    if (this.choosingPlane) return false;
+    if (this.choosingPlane || this.reopen) return false;
     const part = this.gimbal?.hit(p);
     if (!part || !this.gimbal) return false;
     // Another cage point right under the pointer: that's a tap on it, not a drag
@@ -1807,7 +2016,7 @@ export class FreeformTool implements Tool {
    * (As everywhere else on the model: the thing picked is dragged.)
    */
   dragStart(p: ToolPointer): boolean {
-    if (this.dragging || this.choosingPlane || this.symPicking || this.placing || (this.live && this.live.kind !== "shape" && this.live.kind !== "sheet")) return false;
+    if (this.dragging || this.reopen || this.choosingPlane || this.symPicking || this.placing || (this.live && this.live.kind !== "shape" && this.live.kind !== "sheet")) return false;
     const hit = this.pickAt(p);
     const faces = this.picks.filter((x): x is Extract<Pick, { kind: "face" }> => x.kind === "face");
     if (hit?.kind !== "face" || !faces.some((x) => x.f === hit.f)) return false;
@@ -2291,33 +2500,37 @@ export class FreeformTool implements Tool {
       }
       this.placeGimbal();
     };
-    const commit = after ? () => this.closeBox() : () => this.up(undefined, false);
+    const commit = this.reopen ? () => this.finishReopen() : after ? () => this.closeBox() : () => this.up(undefined, false);
+    // (Opened at a change from History: its value only - a variable is typed where it was made.)
+    const vars = !this.face && !this.reopen;
     if (this.xform === "scale" && (part.kind === "axis" || part.kind === "center")) {
       const ks = (v: number): Vec3 => (part.kind === "axis" && !this.scaleUniform ? ([0, 1, 2].map((i) => (i === part.i ? v : 1)) as Vec3) : [v, v, v]);
       // (ƒx as a move's box has: a variable or formula typed, the points follow it. It had none.)
       return {
         kind: "number",
-        vars: !this.face,
+        vars,
         apply: (v, text) => {
           if (!(v > 0)) return;
           run(() => this.scaleBy(ks(v)));
-          this.linkScale(dr, ks, v, text);
+          if (!this.reopen) this.linkScale(dr, ks, v, text);
+          this.syncG(dr);
         },
         commit,
         cancel: () => run(() => this.scaleBy([1, 1, 1])),
       };
     }
-    if (part.kind === "ring") return { kind: "angle", apply: (v) => run(() => this.apply([0, 0, 0], v)), commit, cancel: () => run(() => this.apply([0, 0, 0], 0)) };
+    if (part.kind === "ring") return { kind: "angle", apply: (v) => (run(() => this.apply([0, 0, 0], v)), this.syncG(dr)), commit, cancel: () => run(() => this.apply([0, 0, 0], 0)) };
     // (Faces pushed by themselves go along their normal - typed, they went along the gimbal's third arrow instead.)
     const u = dr.along ?? (part.kind === "axis" ? this.axes[part.i] : len(dr.d) > 1e-9 ? norm(dr.d) : null);
     return {
       kind: "length",
-      vars: !!u && !this.face,
+      vars: !!u && vars,
       apply: (v, text) => {
         if (!u) return;
         run(() => this.apply(scale(u, v), 0));
-        this.linkMove(dr, u, v, text);
+        if (!this.reopen) this.linkMove(dr, u, v, text);
         this.syncLog(dr);
+        this.syncG(dr);
       },
       commit,
       cancel: () => run(() => this.apply([0, 0, 0], 0)),
@@ -2685,6 +2898,8 @@ export class FreeformTool implements Tool {
   }
 
   key(e: KeyboardEvent): boolean {
+    if (this.reopen && e.key === "Escape") return (this.cancel(), true);
+    if (this.reopen && e.key === "Enter") return (this.finishReopen(), true);
     if (e.key === "Escape") {
       if (this.fillLoop || this.fillFaces) return (this.endFillPick(), true);
       if (this.symPicking) return (this.stopSymPick(), true);

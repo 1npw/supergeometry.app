@@ -121,12 +121,18 @@ export function retypeMove(features: Feature[], stepId: string, index: number, v
   const cages = [step.type === "freeform" ? step.cage : step.patch.cage, ...later.map((e) => e.patch.cage)].filter((c): c is FreeformFeature["cage"] => !!c);
   if (cages.some((c) => cageKey(c) !== entry.key)) return "The cage's points changed after this move (Add detail, an edge loop, faces added or deleted) - it can't be typed again now";
   const k = value - entry.d;
-  if (Math.abs(k) > 1e-12)
+  if (Math.abs(k) > 1e-12) {
     for (const c of cages)
       for (const [i, x, y, z] of entry.moves) {
         const v = c.verts[i];
         if (v) c.verts[i] = [v[0] + x * k, v[1] + y * k, v[2] + z * k];
       }
+    // (Where the actions after it had their points before each: moved as much too.)
+    const per = new Map(entry.moves.map(([i, x, y, z]) => [i, [x * k, y * k, z * k] as Vec3]));
+    const by = (i: number): Vec3 => per.get(i) ?? [0, 0, 0];
+    shiftPre(step.log!, index + 1, by);
+    for (const l of later) if (l.log) shiftPre(l.log, 0, by);
+  }
   entry.d = value;
   // The list of moves that follow a variable is the one of the last step that has one (else the freeform's own): the
   // move's entry there is changed, made or taken out.
@@ -162,6 +168,75 @@ export function retypeMove(features: Feature[], stepId: string, index: number, v
   else holder.patch.follow = list;
   holder.exprs = Object.keys(exprs).length ? exprs : undefined;
   return null;
+}
+
+/** Changes on an edit's list that leave the cage's points where they are: passed over when one before them is opened again. */
+const STILL = /^(Symmetry|Add mirror|Sharp |Smooth |Sharp$|Smooth$|Thickness|Round edge|Square edge|Direction)/;
+
+/**
+ * Can change `index` of a freeform's list, or an Edit Freeform's, be opened again at its moment? It has to be a gimbal
+ * action that kept how it was done (Move, Push, Turn, Scale, since they keep it), and not follow a variable; what came
+ * after it - in its list, and every later edit of the same freeform - may not have changed the cage's points but by
+ * such actions (the shape is taken back past them, and they are done again on top). Null: it can; else why not.
+ */
+export function reopenWhyNot(features: readonly Feature[], stepId: string, index: number): string | null {
+  const step = features.find((f) => f.id === stepId) as (FreeformFeature | FreeformEditFeature) | undefined;
+  const log = step?.log;
+  const entry = log?.[index];
+  if (!step || !log || !entry) return "That change is gone";
+  if (!entry.g || !entry.pre || !entry.key) return "This change was made before changes kept how they were done: it can't be opened by itself (tap its edit to open that)";
+  if (entry.expr) return `It follows a variable (${entry.expr}): change the variable to change it`;
+  const cage = step.type === "freeform" ? step.cage : step.patch.cage;
+  if (!cage || cageKey(cage) !== entry.key) return "The cage's points changed after it (Add detail, an edge loop, faces added or deleted): it can't be opened again now";
+  for (const e of log.slice(index + 1)) {
+    if (e.g && e.pre) {
+      if (e.expr) return `"${e.op}" after it follows a variable: change that one's variable, or open the whole edit`;
+      continue;
+    }
+    if (!STILL.test(e.op)) return `"${e.op}" after it changed the cage's points: it can't be opened again now (tap its edit to open that)`;
+  }
+  const target = step.type === "freeform" ? step.id : step.target;
+  const at = features.indexOf(step);
+  for (const l of features.slice(at + 1)) {
+    if (l.type !== "freeformEdit" || l.target !== target || l.rolledBack || !l.patch.cage) continue;
+    if (cageKey(l.patch.cage) !== entry.key) return `${l.name} after it changed the cage's points: it can't be opened again now`;
+  }
+  return null;
+}
+
+/** The cage's points (as kept) just after change `index` of its list: the gimbal actions after it taken back, last first. */
+export function pointsAfter(verts: readonly Vec3[], log: FreeformLog, index: number): Vec3[] {
+  const out = verts.map((v) => [...v] as Vec3);
+  for (let k = log.length - 1; k > index; k--) for (const [i, x, y, z] of log[k].pre ?? []) if (out[i]) out[i] = [x, y, z];
+  return out;
+}
+
+/**
+ * A step's cage changed from `before` to `after` (a change in it opened again): every later edit of the same freeform
+ * that is on gets the same change - each point moved by as much. In place, on `features`.
+ */
+export function carryChange(features: Feature[], stepId: string, before: readonly Vec3[], after: readonly Vec3[]): void {
+  const step = features.find((f) => f.id === stepId) as (FreeformFeature | FreeformEditFeature) | undefined;
+  if (!step) return;
+  const target = step.type === "freeform" ? step.id : step.target;
+  const by = (i: number): Vec3 => (after[i] && before[i] ? [after[i][0] - before[i][0], after[i][1] - before[i][1], after[i][2] - before[i][2]] : [0, 0, 0]);
+  for (const l of features.slice(features.indexOf(step) + 1)) {
+    if (l.type !== "freeformEdit" || l.target !== target || l.rolledBack || !l.patch.cage || l.patch.cage.verts.length !== after.length) continue;
+    l.patch.cage = { ...l.patch.cage, verts: l.patch.cage.verts.map((v, i) => [v[0] + by(i)[0], v[1] + by(i)[1], v[2] + by(i)[2]] as Vec3) };
+    // (Where its actions' points were before each: moved as much too - taken back from the old places, a change
+    // opened there again was done on the shape as it was before this one.)
+    if (l.log) shiftPre(l.log, 0, by);
+  }
+}
+
+/** The places the actions from `from` on had their points at before them, each point moved by `by(point)`. */
+function shiftPre(log: FreeformLog, from: number, by: (i: number) => Vec3): void {
+  for (const e of log.slice(from))
+    if (e.pre)
+      e.pre = e.pre.map(([i, x, y, z]) => {
+        const d = by(i);
+        return [i, x + d[0], y + d[1], z + d[2]];
+      });
 }
 
 /** One step as its edits leave it (up to and with the edit `upto`, when given). */

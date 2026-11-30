@@ -181,7 +181,8 @@ export type ExportFormat = "stl" | "step" | "mesh";
 
 export type Request =
   | { type: "init" }
-  | { type: "regenerate"; features: Feature[]; saved?: boolean }
+  // (`refuse`: steps that broke an engine down before, as they are now - refused with words, not tried again.)
+  | { type: "regenerate"; features: Feature[]; saved?: boolean; refuse?: string[] }
   | { type: "export"; features: Feature[]; format: ExportFormat; bodies?: string[]; colors?: Record<string, string> }
   | { type: "properties"; features: Feature[] }
   | { type: "health"; features: Feature[] }
@@ -197,7 +198,8 @@ export type Response =
   | { type: "properties"; bodies: BodyProps[] }
   | { type: "health"; bodies: BodyHealth[] }
   | { type: "drawing"; views: ProjectedView[] }
-  | { type: "error"; message: string }
+  // (`fault`: the step the engine broke down on, when that is what ended it.)
+  | { type: "error"; message: string; fault?: string }
   // Not an answer (id 0): the step a long rebuild is at.
   | { type: "step"; featureId: string };
 

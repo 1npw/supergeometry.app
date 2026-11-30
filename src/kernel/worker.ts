@@ -4,7 +4,7 @@
 import opencascade from "replicad-opencascadejs";
 import wasmUrl from "replicad-opencascadejs/wasm?url";
 import { setOC } from "replicad";
-import { askStop, bodyHealth, bodyProperties, projectViews, errorText, exportBodies, rebuildBegins, rebuildEnds, regenerate, resetKernel, setOnStep, Stopped, withFreshKernel } from "./engine";
+import { askStop, bodyHealth, bodyProperties, projectViews, errorText, exportBodies, KernelFault, rebuildBegins, rebuildEnds, regenerate, resetKernel, setOnStep, Stopped, withFreshKernel } from "./engine";
 import type { BodyMesh, Envelope, Request, Response } from "./protocol";
 
 /**
@@ -62,7 +62,7 @@ async function handle(e: MessageEvent<Envelope<Request>>): Promise<void> {
         rebuildBegins(id);
         let built: Awaited<ReturnType<typeof regenerate>>;
         try {
-          built = await withFreshKernel(load, () => regenerate(msg.features, msg.saved));
+          built = await withFreshKernel(load, () => regenerate(msg.features, msg.saved, msg.refuse));
         } finally {
           rebuildEnds(id);
         }
@@ -92,6 +92,7 @@ async function handle(e: MessageEvent<Envelope<Request>>): Promise<void> {
   } catch (err) {
     if (err instanceof Stopped) return reply({ type: "error", message: err.message });
     console.error(err);
-    reply({ type: "error", message: errorText(err) });
+    // (Which step broke the engine down: the page builds again without it, on a new engine.)
+    reply({ type: "error", message: errorText(err), ...(err instanceof KernelFault ? { fault: err.featureId } : {}) });
   }
 }

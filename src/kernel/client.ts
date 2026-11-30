@@ -64,6 +64,20 @@ export class KernelClient {
    * away whatever engine there was four seconds later, the next project's with it.
    */
   private stops = new Set<(r: { at?: string; fresh: boolean } | null) => void>();
+  /**
+   * Steps that broke an engine down even on a fresh one (it ran out of memory on them - a round on 1500 edges), as
+   * they were then: refused from then on until they are changed, on every engine, the spare's too. (The rebuild
+   * ended in that error and every body was gone from the screen; a new engine knew nothing of it and broke down on
+   * the same step again.)
+   */
+  private refused = new Map<string, string>();
+
+  /** The steps to refuse of these: those that broke an engine down, unchanged since. */
+  private refuseFor(features: Feature[]): string[] | undefined {
+    const ids = features.filter((f) => this.refused.get(f.id) === JSON.stringify(f)).map((f) => f.id);
+    return ids.length ? ids : undefined;
+  }
+
   /** The id of the rebuild the engine was last asked for (a Stop is for that one, not for an export in its way). */
   private regenId = 0;
   /** How long Stop waits for the engine to stop between two steps before throwing it away (a step can't be broken off). */
@@ -120,7 +134,7 @@ export class KernelClient {
       if ((await ask({ type: "init" })).type !== "ready") throw new Error("init");
       const got = new Map<number, BodyMesh>();
       const regen = async (fs: Feature[], asSaved: boolean) => {
-        const r = await ask({ type: "regenerate", features: lean(fs), saved: asSaved });
+        const r = await ask({ type: "regenerate", features: lean(fs), saved: asSaved, refuse: this.refuseFor(fs) });
         if (r.type !== "regenerated") throw new Error("regenerate");
         spare.mb = r.result.memoryMB;
         const bodies = r.result.bodies.map((b) => ((b as { same?: boolean }).same ? got.get(b.key)! : b));
@@ -176,6 +190,19 @@ export class KernelClient {
     const at = this.atStep ?? undefined;
     this.hardStop();
     return { at, fresh: true };
+  }
+
+  /** A new engine in place of this one, whose memory is spent: what waits on the old one ends empty. */
+  private freshWorker(): void {
+    this.spare?.worker.terminate();
+    this.spare = null;
+    this.worker.terminate();
+    const waiting = [...this.pending.values()];
+    this.pending.clear();
+    for (const cb of waiting) cb({ type: "error", message: "Stopped" } as Response);
+    this.memoryMB = 0;
+    this.costMB = 0;
+    this.start();
   }
 
   /** Another project is being opened: what the last one took of a fresh engine says nothing of this one. */
@@ -246,7 +273,7 @@ export class KernelClient {
   }
 
   /** `saved`: the project as saved (not a tool's preview) - the engine keeps its steps for Cancel. */
-  private async runRegen(features: Feature[], saved: boolean, resolve: (r: RegenResult | null) => void) {
+  private async runRegen(features: Feature[], saved: boolean, resolve: (r: RegenResult | null) => void): Promise<void> {
     this.regenRunning = true;
     const worker = this.worker;
     try {
@@ -261,9 +288,22 @@ export class KernelClient {
     this.last = { features, saved: saved ? features : this.last.saved };
     this.atStep = null;
     this.regenId = this.nextId;
-    const r = await this.call({ type: "regenerate", features: lean(features), saved });
+    const r = await this.call({ type: "regenerate", features: lean(features), saved, refuse: this.refuseFor(features) });
     // Stopped meanwhile: the fresh worker has its own queue.
     if (worker !== this.worker) return resolve(null);
+    // A step broke the engine down for good (out of memory on it, fresh engine and all): refused from now on - until
+    // it is changed - and the project built again without it, on a new engine (this one's memory is spent on the
+    // tries). Everything else is shown, and that step says why. (Each step once at most: no going round.)
+    if (r.type === "error" && r.fault && !this.stops.size) {
+      const f = features.find((x) => x.id === r.fault);
+      const json = f && JSON.stringify(f);
+      if (json && this.refused.get(r.fault) !== json) {
+        this.refused.set(r.fault, json);
+        console.error(`Refused from now on (it broke the geometry engine down): ${f.name ?? r.fault}`);
+        this.freshWorker();
+        return this.runRegen(features, saved, resolve);
+      }
+    }
     // Stops waiting for this one: it stopped (before the step it names), or had finished anyway.
     const stoppedAt = r.type === "error" && r.message.startsWith("Stopped:") ? r.message.slice(8) : undefined;
     if (this.stops.size) {

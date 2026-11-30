@@ -331,6 +331,9 @@ sketch. A sketch stays in view until every region of it is used.
   shorter. Moved part off the body, what is off it is gone (a pocket becomes a
   notch). **Delete Faces** with the same faces picked takes it away and leaves
   the plain face, as if it was never made.
+  Opened again from History, a move shows how far it went in a box by the
+  gimbal: type a new distance to move it that far the same way, Enter keeps it
+  (a step that only turned shows its angle). ΔX, ΔY and ΔZ are in the bar.
 - **Edges and corners** - a straight edge picked shows its Move/Rotate
   gimbal; the faces around it tilt to follow (Fillet / Chamfer are in the
   list). Every edit is checked: one that would tear the body open stops with a

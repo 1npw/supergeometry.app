@@ -2486,6 +2486,47 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     return len(this.feature.translate) > 1e-9 || Math.abs(this.feature.rotate?.angle ?? 0) > 1e-9;
   }
 
+  enter(): void {
+    super.enter();
+    this.showMoved();
+  }
+
+  /** A step opened from History shows how far it moved, until the gimbal is dragged (the drag's own box then). */
+  private movedBox = true;
+
+  /**
+   * A step opened from History: how far it moved, in a box by the gimbal - typed, the move made that long the same
+   * way (turned only: the angle it turned). It follows ΔX ΔY ΔZ typed in the bar.
+   */
+  private showMoved(): void {
+    const f = this.feature;
+    if (!this.existing || !this.movedBox || this.dragging) return;
+    // (Being typed into: left where it is.)
+    if ((document.activeElement as HTMLElement | null)?.closest?.(".float-value")) return;
+    const d = len(f.translate);
+    const turned = d < 1e-9 && Math.abs(f.rotate?.angle ?? 0) > 1e-9;
+    if (d < 1e-9 && !turned) return;
+    const at = this.app.view.toScreen(add(this.center, f.translate));
+    if (!at) return;
+    const way = d > 1e-9 ? scale(f.translate, 1 / d) : ([0, 0, 0] as Vec3);
+    const refresh = () => {
+      this.app.ui.updatePanelValues([f.translate[0], f.translate[1], f.translate[2], f.rotate?.angle ?? 0]);
+      this.update();
+    };
+    const target: DragTypingTarget = turned
+      ? { kind: "angle", apply: (v) => (f.rotate && (f.rotate.angle = v), refresh()), commit: () => this.done() }
+      : {
+          kind: "length",
+          apply: (v) => {
+            const now = len(f.translate);
+            f.translate = scale(now > 1e-9 ? scale(f.translate, 1 / now) : way, v);
+            refresh();
+          },
+          commit: () => this.done(),
+        };
+    this.typing.box({ x: at[0], y: at[1] } as ToolPointer, turned ? `${Math.round(f.rotate!.angle * 100) / 100}°` : fmtLen(d), target);
+  }
+
   exit(): void {
     this.gimbal.dispose();
     this.trail?.dispose();
@@ -2495,6 +2536,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
 
   protected onDraftChanged(): void {
     this.gimbal.setCenter(add(this.center, this.feature.translate));
+    this.showMoved();
     const f = this.feature;
     if (!f.faces) return;
     this.trail?.place(f.translate, f.rotate);
@@ -2624,6 +2666,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
       return true;
     }
     this.dragging = { from: p, part, t0: [...this.feature.translate] as Vec3, a0: r?.angle ?? 0, center: add(this.center, this.feature.translate) };
+    this.movedBox = false;
     this.gimbal.setHot(part);
     this.trail?.show(true);
     return true;

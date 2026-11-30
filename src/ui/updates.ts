@@ -23,6 +23,7 @@ export const UPDATES: Update[] = [
       "Sketch on a plane: a closed shape drawn inside a bigger closed shape shows the same boxes, measured to the bigger shape's sides, and stays that far from them when the bigger shape changes size.",
       "Move a pocket, hole or boss: pick all its faces and choose Move/Rotate Faces. The gimbal moves it as one piece and turns it; the place it left becomes plain face again. Its middle dot, dragged to a corner, edge or face, puts the gimbal there pointing that part's way. Moved into or out of its face, it goes deeper or stands taller.",
       "Delete Faces with all the faces of a pocket, hole or boss picked takes it away and leaves the plain face, as if it was never made.",
+      "A Move Face, Move Faces, Move Edge or Move Vertex step opened from History shows how far it moved in a box by the gimbal. Type a new distance there to move it that far the same way; press Enter to keep it. A step that only turned shows its angle.",
     ],
     fixed: [
       "Rounds on the rims of freeform bodies: a rim whose flat side is kept as a freeform patch, or is in several flat pieces, is made plain first. Such rims refused 0.3 or never finished at 1.",

@@ -486,6 +486,8 @@ sketch. A sketch stays in view until every region of it is used.
   (Move/Rotate of faces, an edge, a corner or a body), or picked or made new
   with the box's **ƒx**, the move follows the variable along the way it was going, and a step opened again shows it in
   the box. Dragging the gimbal again makes what it changes a plain number.
+  With Variables on, its tag sits on what it moved, and the move is drawn
+  from where it was to where it went.
   Formulas take `+ - * / ^`, brackets, units (`2 in + 5 mm`) and `sqrt`,
   `abs`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil`,
   `round`, `min`, `max` - `floor(length / pitch)` is how many fit. Changing

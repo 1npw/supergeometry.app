@@ -6,7 +6,7 @@
 // then follows the moves and turns made later to the body it's on, so a tag
 // sits on the arm where the arm is now, not where it was sketched.
 
-import { add, cross, norm, scale, toWorld } from "../geom";
+import { add, cross, dot, norm, scale, sub, toWorld } from "../geom";
 import { arcFrom3 } from "../sketch/curves";
 import { applyAffine, stepAffine, type Affine } from "./freeformCopies";
 import { kindOfPath } from "./params";
@@ -128,8 +128,28 @@ function bodyOf(f: Feature): string | null {
   if (typeof x.target === "string") return x.target;
   if (typeof x.body === "string") return x.body;
   if (Array.isArray(x.bodies) && typeof x.bodies[0] === "string") return x.bodies[0];
-  const ref = (Array.isArray(x.edges) ? x.edges[0] : x.face) as { body?: string } | undefined;
+  const ref = (Array.isArray(x.edges) ? x.edges[0] : Array.isArray(x.faces) ? x.faces[0] : (x.face ?? x.edge ?? x.vertex)) as { body?: string } | undefined;
   return ref?.body ?? null;
+}
+
+/**
+ * A Move Face / Faces / Edge / Vertex step: the middle of what it moved, where it was and where the step put it
+ * (moved, and turned about its pivot) - before the steps after it.
+ */
+function movedEnds(f: Extract<Feature, { type: "moveFace" }>): [Vec3, Vec3] | null {
+  const pts = f.faces?.length ? f.faces.map((r) => r.center) : f.face ? [f.face.center] : f.edge ? [f.edge.mid] : f.vertex ? [f.vertex.at] : [];
+  if (!pts.length) return null;
+  const from = scale(pts.reduce<Vec3>((a, q) => add(a, q), [0, 0, 0]), 1 / pts.length);
+  let to = from;
+  const r = f.rotate;
+  if (r && Math.abs(r.angle) > 1e-9) {
+    // (Rodrigues: turned by the angle about the axis through the pivot.)
+    const k = norm(r.axis);
+    const th = (r.angle * Math.PI) / 180;
+    const v = sub(from, r.origin);
+    to = add(r.origin, add(add(scale(v, Math.cos(th)), scale(cross(k, v), Math.sin(th))), scale(k, dot(k, v) * (1 - Math.cos(th)))));
+  }
+  return [from, add(to, f.translate)];
 }
 
 /** The middle of a body as it is now (its box). */
@@ -249,6 +269,27 @@ export function useMarks(u: VarUse, name: string, features: readonly Feature[], 
     } else base = carried(src.face.center, f.target ?? f.id, features, i);
     return base && top ? [[base, top]] : [];
   }
+  if (f.type === "moveFace") {
+    const ends = movedEnds(f);
+    if (!ends) return [];
+    const move = carrier(bodyOf(f), features, i);
+    const r = f.rotate;
+    if (u.where === "rotate.angle" && r) {
+      const ax = norm(r.axis);
+      const out = sub(ends[0], r.origin);
+      const arm = sub(out, scale(ax, dot(out, ax)));
+      const from = Math.hypot(...arm) > 1e-6 ? arm : Math.abs(ax[2]) < 0.9 ? cross(ax, [0, 0, 1]) : cross(ax, [1, 0, 0]);
+      const pts = arcPoints(r.origin, ax, from, r.angle, Math.max(10, Math.hypot(...arm))).map((q) => move(add(q, f.translate)));
+      const o = move(add(r.origin, f.translate));
+      return [[o, pts[0]], pts, [o, pts[pts.length - 1]]];
+    }
+    return [[move(ends[0]), move(ends[1])]];
+  }
+  if (f.type === "transform" && f.op.kind === "move" && !f.op.rotate && u.where.startsWith("op.translate")) {
+    // A body moved: from where its middle was to where it is.
+    const mid = bodyMiddle(world, f.bodies[0] ?? "");
+    return mid ? [[sub(mid, f.op.translate), mid]] : [];
+  }
   if (f.type === "transform" && f.op.kind === "move" && f.op.rotate) {
     const r = f.op.rotate;
     const move = carrier(f.bodies[0] ?? null, features, i);
@@ -301,6 +342,11 @@ export function useSpot(u: VarUse, features: readonly Feature[], world: AnchorWo
     if (!base || !n) return null;
     // At the far end (where the arrow is): that's what distance and taper size.
     return carried(add(base, scale(n, f.distance)), f.target ?? f.id, features, i);
+  }
+  if (f.type === "moveFace") {
+    // On what it moved, where the step put it (and with the body from then on).
+    const ends = movedEnds(f);
+    if (ends) return carried(ends[1], bodyOf(f), features, i);
   }
   if (f.type === "transform" && f.op.kind === "move" && f.op.rotate) {
     // A turn: at its pivot (it turns about it, so the turn itself doesn't move it).

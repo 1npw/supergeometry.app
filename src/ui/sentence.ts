@@ -689,9 +689,10 @@ export class Sentence {
       else if (it.type === "choice") {
         if (!it.options.length) continue;
         const now = it.options.find((o) => o.id === it.value);
-        const kids = it.options.map((o): Word => ({ key: `${key}-${o.id}`, kind: "verb", label: o.label, on: o.id === it.value, run: () => it.onChange(o.id) }));
+        const kids = it.options.map((o): Word => ({ key: `${key}-${o.id}`, kind: "verb", label: o.label, on: !it.menu && o.id === it.value, run: () => it.onChange(o.id) }));
         // (One thing to do and no name - a slot's Clear: a tap.)
         if (it.options.length === 1 && !it.label) out.push({ key, kind: "button", label: it.options[0].label, run: kids[0].run });
+        else if (it.menu) out.push({ key, kind: "choice", label: it.menu, kids });
         else out.push({ key, kind: "choice", cap: it.label, label: now?.label ?? it.options.map((o) => o.label).slice(0, 3).join(" · "), kids, ...(it.lead ? { lead: true } : {}) });
       } else if (it.type === "toggle") out.push({ key, kind: "toggle", label: it.label, icon: it.icon, on: it.value, run: () => it.onChange(!it.value) });
       else if (it.type === "number" || it.type === "slider") {

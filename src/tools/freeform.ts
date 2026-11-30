@@ -582,6 +582,9 @@ export class FreeformTool implements Tool {
         },
       });
     if (this.face) return this.facePanel(items);
+    // Edges picked (only edges): Move / Turn / Scale, Edges (all they can have done to them, one menu), Fill to a
+    // plane and Select all (every edge) - nothing more on the line.
+    if (!this.live && !this.placing && this.picks.length && this.picks.every((x) => x.kind === "edge")) return this.edgePanel(items, n);
     if (!this.live && !this.placing) {
       items.push({
         type: "toggle",
@@ -772,6 +775,115 @@ export class FreeformTool implements Tool {
         // (Nor with a cage point picked.)
         ...(detailBeside || pointPicked ? [] : [{ id: "refine", label: "Add detail", icon: "patternLinear" as const, run: () => this.addDetail() }]),
       ],
+      onDone: () => this.done(),
+      onCancel: () => this.cancel(),
+      enterApplies: true,
+    });
+  }
+
+  /**
+   * The line with edges picked: what the gimbal does, then Edges - a menu of all that can be done to them (Sharp or
+   * Smooth edge, Sharp or Smooth loop, Add or Remove edge loop, Fill hole, Bridge holes, Connect edges, and Round edge
+   * for a thickened open shape) - Fill to a plane (a hole's rim picked: from it; else the whole surface's) and Select
+   * all, which picks every edge. No Thickness, no Symmetry, no Add detail.
+   */
+  private edgePanel(items: PanelItem[], n: number): void {
+    const edges = this.picks.flatMap((x) => (x.kind === "edge" ? [x.e] : []));
+    const key = (e: [number, number]) => cageEdgeKey(e[0], e[1]);
+    const open = new Set(boundaryEdges(this.cage).map(([a, b]) => key([a, b])));
+    const inner = edges.filter((e) => !open.has(key(e)));
+    const sharp = new Set((this.cage.creases ?? []).map(key));
+    const acts: { id: string; label: string; run: () => void }[] = [];
+    if (inner.length) {
+      const all = inner.every((e) => sharp.has(key(e)));
+      const many = inner.length > 1;
+      const label = all ? (many ? "Smooth edges" : "Smooth edge") : many ? "Sharp edges" : "Sharp edge";
+      acts.push({
+        id: "sharp",
+        label,
+        run: () => {
+          const drop = new Set(inner.map(key));
+          this.setCreases(all ? (this.cage.creases ?? []).filter((e) => !drop.has(key(e))) : [...(this.cage.creases ?? []), ...inner], label);
+          this.app.ui.toast(all ? "Smooth again" : "Sharp: the surface keeps a crease along it (shown orange)");
+        },
+      });
+      if (!many) {
+        const loop = edgeLoopOf(this.cage, inner[0][0], inner[0][1], true) ?? [];
+        if (loop.length > 1) {
+          const loopSharp = loop.every((e) => sharp.has(key(e)));
+          acts.push({
+            id: "loop",
+            label: loopSharp ? "Smooth loop" : "Sharp loop",
+            run: () => {
+              const drop = new Set(loop.map(key));
+              this.setCreases(loopSharp ? (this.cage.creases ?? []).filter((e) => !drop.has(key(e))) : [...(this.cage.creases ?? []), ...loop], loopSharp ? "Smooth loop" : "Sharp loop");
+              this.app.ui.toast(loopSharp ? "Smooth again" : `Sharp all the way along (${loop.length} edges)`);
+            },
+          });
+        }
+      }
+    }
+    if (edges.length === 1) {
+      const e = edges[0];
+      acts.push({ id: "addloop", label: "Add edge loop", run: () => this.addEdgeLoop(e) });
+      if (removeEdgeLoop(this.cage, e[0], e[1]))
+        acts.push({
+          id: "rmloop",
+          label: "Remove edge loop",
+          run: () => {
+            const r = removeEdgeLoop(this.cage, e[0], e[1]);
+            if (!r) return this.app.ui.toast("That loop cannot be taken out");
+            this.changeCage(r, [], "Remove edge loop");
+            this.app.ui.toast("Edge loop removed - the faces either side of it are one");
+          },
+        });
+    }
+    const loops = this.pickedLoops();
+    if (loops.length === 1) acts.push({ id: "fill", label: "Fill hole", run: () => this.fillHoles(loops) });
+    if (loops.length === 2) acts.push({ id: "bridge", label: "Bridge holes", run: () => this.fillHoles(loops) });
+    const runs = this.pickedRuns();
+    if (runs.length === 2 && !runs.every((r) => r.closed)) acts.push({ id: "connect", label: "Connect edges", run: () => this.connectRuns(runs) });
+    const openShape = !isClosed(this.cage);
+    if (openShape && this.thickness > 0)
+      acts.push({
+        id: "round",
+        label: this.thickRound ? "Round edge ✓" : "Round edge",
+        run: () => {
+          this.thickRound = !this.thickRound;
+          this.note(this.thickRound ? "Round edge" : "Square edge", false);
+          this.drawThick();
+          this.panel();
+        },
+      });
+    if (acts.length) items.push({ type: "choice", menu: "Edges", options: acts.map(({ id, label }) => ({ id, label })), value: "", onChange: (id) => acts.find((a) => a.id === id)?.run() });
+    // Fill to a plane: from a hole's rim picked; else (an open shape) the whole surface's, which ends the edit.
+    if (loops.length === 1)
+      items.push({
+        type: "button",
+        label: "Fill to a plane…",
+        icon: "fill",
+        onClick: () => {
+          this.fillLoop = loops[0];
+          this.app.view.setOriginPlanesVisible(true);
+          this.hint();
+        },
+      });
+    else if (openShape)
+      items.push({
+        type: "button",
+        label: "Fill to a plane…",
+        icon: "fill",
+        onClick: () => {
+          this.thickness = 0;
+          const id = this.done();
+          if (id) this.app.setTool(new FillToPlaneOp(this.app, id));
+        },
+      });
+    this.app.ui.showPanel({
+      title: `Freeform${n ? ` · ${n} point${n > 1 ? "s" : ""}` : ""}`,
+      items,
+      // (Every edge picked - edges were what was picked, not points.)
+      actions: [{ id: "all", label: "Select all", icon: "pointer", run: () => ((this.picks = cageEdges(this.cage).map((e) => ({ kind: "edge" as const, e }))), this.selectionChanged()) }],
       onDone: () => this.done(),
       onCancel: () => this.cancel(),
       enterApplies: true,

@@ -439,15 +439,19 @@ sketch. A sketch stays in view until every region of it is used.
   plane is kept with the shape and shown with its mark. Points picked on an
   open border → **Extend surface** adds a face beyond each border edge
   between them. Undo / Redo step through the cage changes. A shape that
-  passes through itself shows red and is refused. Delete faces to open it up; tap
-  an edge of a hole → **Fill hole** to close it again, **Fill to a plane…**
-  (then tap a plane or a flat face: walls go straight down from the hole's
-  edge to it, with a flat bottom there - a stand under a shape), or
-  **Thickness…** to turn the open shape into a solid wall - drawn on the
-  shape as you set it, Up, Down or Symmetric, and with **Round edge** on (as
-  it is for a new thickness) its open edge rolled over as drawn, or cut square
-  with it off. **Sharp edge** is for edges inside the shape (an open edge ends
-  sharp already). A hole with an odd number of edges
+  passes through itself shows red and is refused. With edges picked the line
+  has Move / Turn / Scale, **Edges** - one menu of what can be done to them
+  (Sharp or Smooth edge, Sharp or Smooth loop, Add or Remove edge loop, Fill
+  hole, Bridge holes, Connect edges, Round edge) - **Fill to a plane…** and
+  **Select all**, which picks every edge. Delete faces to open it up; tap
+  an edge of a hole → **Edges** › **Fill hole** to close it again, or **Fill
+  to a plane…** (then tap a plane or a flat face: walls go straight down from
+  the hole's edge to it, with a flat bottom there - a stand under a shape).
+  With nothing picked, **Thickness…** turns the open shape into a solid wall -
+  drawn on the shape as you set it, Up, Down or Symmetric, and with **Round
+  edge** on (as it is for a new thickness) its open edge rolled over as drawn,
+  or cut square with it off. **Sharp edge** is for edges inside the shape (an
+  open edge ends sharp already). A hole with an odd number of edges
   is closed by making the cage twice as fine first (the shape doesn't change).
   **Connect**: pick border edges (each tap adds) on one surface or on two - two
   edges get a face between them, two rows a strip, two hole rims a tube; two

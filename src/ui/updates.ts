@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-30",
     added: [
+      "An edge picked has just two round buttons beside it: More, then Delete. Fillet, Chamfer and Move/Rotate Edge come first under More, then the rest.",
       "Sketch on a face: tap a closed shape (rectangle, circle, polygon, ellipse) and two boxes show how far its centre is from the face's edges, along X and along Y, to the nearest edge each way (a closed outline: from its nearest side). They follow it as you drag it. Type a value and press Enter to move it that far from that edge. It stays that far from that edge when the face is made bigger or smaller later.",
       "Sketch on a plane: a closed shape drawn inside a bigger closed shape shows the same boxes, measured to the bigger shape's sides, and stays that far from them when the bigger shape changes size.",
       "Move a pocket, hole or boss: pick all its faces and choose Move/Rotate Faces. The gimbal moves it as one piece and turns it; the place it left becomes plain face again. Its middle dot, dragged to a corner, edge or face, puts the gimbal there pointing that part's way. Moved into or out of its face, it goes deeper or stands taller.",

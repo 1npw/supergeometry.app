@@ -96,6 +96,8 @@ const MORE_ORDER: string[][] = [
   ["boss"],
   ["snap"],
 ];
+/** By kind of pick: what comes first under More, before MORE_ORDER (an edge: its own tools, its row being More and Delete). */
+const FIRST_IN_MORE: Partial<Record<QuickKind, string[]>> = { edge: ["fillet", "chamfer", "move"] };
 const MORE_PLACE = new Map(MORE_ORDER.flatMap((ids, i) => ids.map((id) => [id, i] as const)));
 
 /**
@@ -167,6 +169,9 @@ export class QuickActions {
     walk(items);
     const picked = (QUICK[kind] as readonly string[]).map((id) => byId.get(id)).filter((it): it is ToolItem => !!it && !it.disabled && (!!it.run || !!it.children?.length) && (!it.beta || it.id === "editFreeform")).slice(0, MOST_OF[kind] ?? MOST);
     if (!all) return picked.length ? new QuickActions(view, picked, at, place) : null;
+    // An edge: only More, then Delete - its tools all under More, Fillet, Chamfer and Move first there.
+    const shortRow = kind === "edge";
+    if (shortRow) picked.length = 0;
     // On the model: Delete beside them, and a last button that opens every other tool the pick has. The few most likely
     // stay the row; the rest come up under it only when asked for, so nothing is crowded.
     const usable = (it: ToolItem | undefined): it is ToolItem => !!it && !it.disabled && !!it.run;
@@ -195,7 +200,8 @@ export class QuickActions {
       rest.splice(rest.indexOf(pats[1]), 1);
     }
     // Each in its place (a sort that keeps the order of those it has no place for).
-    const rankOf = (it: ToolItem) => MORE_PLACE.get(it.id === "patl" || it.id === "patc" ? "pattern" : it.id) ?? MORE_ORDER.length;
+    const first = FIRST_IN_MORE[kind] ?? [];
+    const rankOf = (it: ToolItem) => (first.includes(it.id) ? first.indexOf(it.id) - first.length : (MORE_PLACE.get(it.id === "patl" || it.id === "patc" ? "pattern" : it.id) ?? MORE_ORDER.length));
     const sorted = rest.map((it, i) => ({ it, i })).sort((a, b) => rankOf(a.it) - rankOf(b.it) || a.i - b.i).map((x) => x.it);
     rest.splice(0, rest.length, ...sorted);
     // (Just one more: it is a button of the row, before Delete - a More that opens a single button is a tap wasted.)
@@ -203,7 +209,7 @@ export class QuickActions {
       const one = rest.pop()!;
       row.splice(del && row.includes(del) ? row.indexOf(del) : row.length, 0, one);
     }
-    return row.length || rest.length ? new QuickActions(view, row, at, place, rest) : null;
+    return row.length || rest.length ? new QuickActions(view, row, at, place, rest, shortRow) : null;
   }
 
   /** These very buttons (a tool's own choices, the one in use lit), beside `at`. None with Quick buttons switched off. */
@@ -221,6 +227,7 @@ export class QuickActions {
     private readonly at: Vec3,
     private readonly place: QuickPlace,
     rest: ToolItem[] = [],
+    moreFirst = false,
   ) {
     this.facing = place.facing;
     // (The press that made this pick: a second ago or less. Kept as it was - the buttons never run from the cursor.)
@@ -322,7 +329,8 @@ export class QuickActions {
         fitNames(grid);
         this.layout();
       });
-      row.append(more);
+      if (moreFirst) row.prepend(more);
+      else row.append(more);
       this.more = more;
     }
     this.box.append(grid);

@@ -184,6 +184,11 @@ export class FreeformTool implements Tool {
   private markDots = new Points(new BufferGeometry(), dotMaterial({ color: SEL, size: isCoarse ? 20 : 15 }));
   private hoverMarks: LineSegments2;
   private hoverDots = new Points(new BufferGeometry(), dotMaterial({ color: HOVER, size: isCoarse ? 18 : 14 }));
+  /** Counts each change of the shape; what the soft dots were last worked out for. */
+  private shapeVersion = 0;
+  private softShown = "";
+  /** The points Soft takes along with a move of the picked ones: smaller, paler dots (Soft at 0: none). */
+  private softDots = new Points(new BufferGeometry(), dotMaterial({ color: 0xffd9a0, size: isCoarse ? 13 : 10, opacity: 0.9 }));
   /**
    * Symmetry: every point moved moves its mirror image too (across this plane);
    * points on the plane stay on it. `symPicking`: waiting for X / Y / Z or a
@@ -253,6 +258,7 @@ export class FreeformTool implements Tool {
     this.backDots.renderOrder = 66.5;
     for (const o of [this.marks, this.hoverMarks]) o.renderOrder = 69;
     for (const o of [this.markDots, this.hoverDots]) o.renderOrder = 71;
+    this.softDots.renderOrder = 70.5;
   }
 
   private keep: EditKeep;
@@ -305,7 +311,7 @@ export class FreeformTool implements Tool {
     this.symMark.renderOrder = 72;
     this.symMark.visible = false;
     view.overlay.add(this.creaseLines);
-    view.overlay.add(this.symPlane, this.symMark, this.surface, this.faceEdges, this.backLines, this.backDots, this.lines, this.dots, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots);
+    view.overlay.add(this.symPlane, this.symMark, this.surface, this.faceEdges, this.backLines, this.backDots, this.lines, this.dots, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots);
     // Editing an existing freeform: hide its finished body while the cage is out.
     if (this.existing) view.setHidden(new Set([...this.app.store.doc.hidden, this.existing.id]));
     // A face: the body itself shows the shape (previewed), not a surface of the cage's own on top of it.
@@ -397,7 +403,7 @@ export class FreeformTool implements Tool {
     view.overlay.remove(this.creaseLines);
     // (They share the front pass's points and lines: disposed with those.)
     view.overlay.remove(this.backLines, this.backDots);
-    for (const o of [this.symPlane, this.surface, this.lines, this.dots, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots]) {
+    for (const o of [this.symPlane, this.surface, this.lines, this.dots, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots]) {
       view.overlay.remove(o);
       o.geometry.dispose();
     }
@@ -464,7 +470,7 @@ export class FreeformTool implements Tool {
     // Soft: the points round the picked ones go along with a move, less the further off they are - a bump raised
     // by one point, not a spike. (0: only what is picked moves.)
     if (n && !this.face && (!this.live || this.live.kind === "shape" || this.live.kind === "sheet") && (this.xform === "move" || this.xform === "place"))
-      items.push({ type: "number", label: "Soft", value: softRadius, kind: "length", min: 0, onInput: (v) => (softRadius = Math.max(0, v)) });
+      items.push({ type: "number", label: "Soft", value: softRadius, kind: "length", min: 0, onInput: (v) => this.setSoft(v) });
     // A phone has no mouse to draw a box round the points: a finger draws it while this is on.
     if (isCoarse && !this.placing && (!this.live || this.live.kind === "shape" || this.live.kind === "sheet"))
       items.push({
@@ -1595,6 +1601,35 @@ export class FreeformTool implements Tool {
     };
   }
 
+  /**
+   * Soft changed: the points it takes along are shown, and the move just made (its value box still up) is made again
+   * with them - changing it after the drag did nothing to it, nor showed anything.
+   */
+  private setSoft(v: number): void {
+    softRadius = Math.max(0, v);
+    const dr = this.after;
+    if (dr && dr.part.kind !== "ring" && !(this.xform === "scale") && len(dr.d) > 1e-12) {
+      const ids = this.selectedVerts();
+      dr.soft = this.softWeights(ids, dr.base);
+      // (From where the drag began: points the old Soft took along, and the new one not, go back.)
+      this.cage.verts = dr.base.map((q) => [...q] as Vec3);
+      const was = this.dragging;
+      this.dragging = dr;
+      try {
+        this.apply(dr.d, 0);
+      } finally {
+        this.dragging = was;
+      }
+      const f = this.follows.find((x) => x.drag === dr);
+      if (f) {
+        const u = dr.along ?? (dr.part.kind === "axis" ? this.axes[dr.part.i] : norm(dr.d));
+        this.linkMove(dr, u, f.fo.distance, f.expr);
+      }
+      this.placeGimbal();
+    }
+    this.drawMarks();
+  }
+
   /** The value box left by a drag let go: away (picked again, a new drag, Enter in it). */
   private closeBox(): void {
     this.typing.hideBox();
@@ -1651,6 +1686,7 @@ export class FreeformTool implements Tool {
     if (this.xform === "scale" && !(v > 0)) return;
     const ids = this.selectedVerts();
     if (!ids.length) return;
+    if (this.after) this.closeBox();
     if (!this.fieldBase) {
       this.remember();
       this.fieldBase = new Map(ids.map((i) => [i, [...this.cage.verts[i]] as Vec3]));
@@ -1706,6 +1742,7 @@ export class FreeformTool implements Tool {
   private placeAt(k: number, v: number): void {
     const ids = this.selectedVerts();
     if (!ids.length || !Number.isFinite(v)) return;
+    if (this.after) this.closeBox();
     if (!this.fieldBase) {
       this.remember();
       this.fieldBase = new Map(ids.map((i) => [i, [...this.cage.verts[i]] as Vec3]));
@@ -1789,6 +1826,7 @@ export class FreeformTool implements Tool {
   }
 
   private rebuild(): void {
+    this.shapeVersion++;
     this.checkCrossing();
     // The same smooth surface the body will have (points on the limit surface),
     // from weights kept per layout: while points are dragged or a slider moves,
@@ -1845,6 +1883,14 @@ export class FreeformTool implements Tool {
     setLines(this.creaseLines, (this.cage.creases ?? []).flatMap(([a, b]) => (this.cage.verts[a] && this.cage.verts[b] ? [...this.cage.verts[a], ...this.cage.verts[b]] : [])));
     setLines(this.marks, seg(this.picks));
     setPositions(this.markDots, pts(this.picks));
+    // The points a move takes along by Soft, shown before it is made (changing Soft showed nothing).
+    // (Worked out again only when the shape, the picks, Soft or the way changed: this runs on every hover move.)
+    const key = `${this.shapeVersion}|${softRadius}|${this.xform}|${!!this.dragging}|${JSON.stringify(this.picks)}`;
+    if (key !== this.softShown) {
+      this.softShown = key;
+      const soft = !this.dragging && (this.xform === "move" || this.xform === "place") ? [...this.softWeights(this.selectedVerts(), this.cage.verts).keys()] : [];
+      setPositions(this.softDots, soft.flatMap((j) => [...this.cage.verts[j]]));
+    }
     const h = this.hovered ? [this.hovered] : [];
     setLines(this.hoverMarks, seg(h));
     setPositions(this.hoverDots, pts(h));

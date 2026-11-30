@@ -40,6 +40,7 @@ export const UPDATES: Update[] = [
       "Moves and turns take variables: type a variable or a formula into the value box by the gimbal, or tap the box's ƒx to pick one or make a new one from the value, while moving faces, an edge, a corner or a body. The move follows it from then on: change the variable and the faces or the body move with it. Dragging the gimbal again makes the parts it changes plain numbers. With Variables shown, such a variable has its tag on what it moved, and tapped it shows the move.",
     ],
     fixed: [
+      "Edit Freeform: with faces picked, a box dragged from empty space (Drag to select on a touch screen) picks more faces: every face whose middle is inside it, those behind too, as it does points. It picked their points, and let the faces go.",
       "Edit Freeform: the way an open shape's Thickness goes is on the line as Direction, whichever is chosen. Tap it for Up, Down or Symmetric, the chosen one lit (the line said just Up, Down or Symmetric, which didn't say what went that way).",
       "Edit Freeform: Bridge faces is on the line only for two faces apart. Two that touch (side by side, or at a corner) can't be bridged, and the button was there only to say so.",
       "Edit Freeform's line has no X (Cancel) beside the tick any more: it closed the edit keeping what was done, just as the tick does.",

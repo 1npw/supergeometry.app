@@ -588,7 +588,7 @@ export class FreeformTool implements Tool {
           boxByFinger = on;
           // (Its switch on the line shows how it is now: it was read once, and stayed as it was however it was set.)
           this.panel();
-          this.app.ui.setHint(on ? "Draw a box round the points to pick (those behind too). Two fingers still move the view." : "A finger turns the view again.");
+          this.app.ui.setHint(on ? "Draw a box round the points to pick (those behind too) - with faces picked, round more faces. Two fingers still move the view." : "A finger turns the view again.");
         },
       });
     if (this.face) return this.facePanel(items);
@@ -1714,17 +1714,28 @@ export class FreeformTool implements Tool {
 
   /**
    * A mouse drag from empty space: the blue box - the cage points inside it
-   * are picked (with Shift / Ctrl added to what's picked).
+   * are picked (with Shift / Ctrl added to what's picked). With only faces
+   * picked, faces: every one whose middle is inside it, added to them.
    */
   box(a: { x: number; y: number }, b: { x: number; y: number }, final: boolean, add: boolean): void {
     if (!final || this.choosingPlane || this.dragging) return;
     const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
     const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
     if (x1 - x0 < 3 && y1 - y0 < 3) return;
-    const inside = this.cage.verts.flatMap((v, i) => {
+    const within = (v: Vec3) => {
       const q = this.app.view.toScreen(v);
-      return q && q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1 ? [i] : [];
-    });
+      return !!q && q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1;
+    };
+    // Faces being picked: the box picks faces too, those behind as well (as it does points), added to the ones picked
+    // - as each tap adds one. (It picked their points, and the faces were let go.)
+    if (this.picks.length && this.picks.every((p) => p.kind === "face")) {
+      const had = new Set(this.picks.flatMap((p) => (p.kind === "face" ? [p.f] : [])));
+      const got = this.cage.faces.flatMap((f, i) => (!had.has(i) && within(this.centroid([...f])) ? [i] : []));
+      this.picks = [...this.picks, ...got.map((f) => ({ kind: "face" as const, f }))];
+      this.selectionChanged();
+      return;
+    }
+    const inside = this.cage.verts.flatMap((v, i) => (within(v) ? [i] : []));
     const keep = add ? this.picks.filter((p) => p.kind === "vert" && !inside.includes(p.i)) : [];
     this.picks = [...keep, ...inside.map((i) => ({ kind: "vert" as const, i }))];
     this.selectionChanged();

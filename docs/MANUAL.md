@@ -436,7 +436,8 @@ sketch. A sketch stays in view until every region of it is used.
   arch into a handle, with Arch and Segments), **Inset**, **Add edge loop**,
   **Add detail**. **Symmetry** mirrors every move across a plane: tap a face,
   then its mirror image on the other side of the shape (or pick one or both
-  first), and the mirror goes midway between them - or choose X / Y / Z. It
+  first), and the mirror goes midway between them - or choose X / Y / Z
+  (it is on the line with nothing, only faces, or everything picked). It
   needs a shape that is the same on both sides: two faces that are not each
   other's mirror image are refused, and points with no mirror image move alone.
   The plane is kept with the shape and shown with its mark. Points picked on an

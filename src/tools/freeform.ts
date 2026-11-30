@@ -593,36 +593,9 @@ export class FreeformTool implements Tool {
     // Edges picked (only edges): Move / Turn / Scale, Edges (all they can have done to them, one menu), Fill to a
     // plane and Select all (every edge) - nothing more on the line.
     if (!this.live && !this.placing && this.picks.length && this.picks.every((x) => x.kind === "edge")) return this.edgePanel(items, n);
-    if (!this.live && !this.placing) {
-      items.push({
-        type: "toggle",
-        label: "Symmetry",
-        value: !!this.sym || this.symPicking,
-        onChange: (on) => {
-          if (!on) return this.stopSym();
-          // A face picked first: that is the first side - its mirror image is tapped next. Two: the mirror goes
-          // midway between them (if they are each other's mirror image; else the first one waits for its own).
-          const fs = this.picks.flatMap((p) => (p.kind === "face" ? [p.f] : []));
-          if (fs.length === 2 && this.symFromFaces(fs[0], fs[1])) return;
-          this.sym = null;
-          this.symPairs = null;
-          this.drawSymPlane();
-          this.symPicking = true;
-          this.symFirst = fs.length ? fs[0] : null;
-          // (Nothing picked meanwhile: no gimbal over what is being tapped.)
-          this.picks = [];
-          this.hovered = null;
-          this.selectionChanged();
-        },
-      });
-      if (this.symPicking) {
-        // (The middle of its size, not of its points: more detail on one side - an inset face - pulled the mirror
-        // towards it, and nothing on the two sides matched.)
-        const vs = this.cage.verts;
-        const mid = [0, 1, 2].map((k) => (Math.min(...vs.map((v) => v[k])) + Math.max(...vs.map((v) => v[k]))) / 2) as Vec3;
-        items.push({ type: "choice", label: "Mirror across", options: [{ id: "x", label: "X" }, { id: "y", label: "Y" }, { id: "z", label: "Z" }], value: "", onChange: (k) => this.setSymmetry(mid, k === "x" ? [1, 0, 0] : k === "y" ? [0, 1, 0] : [0, 0, 1]) });
-      }
-    }
+    // Symmetry: with nothing picked, only faces (the first side, or both), or everything (Select all) - not with
+    // some of the points or edges.
+    if (!this.live && !this.placing && (this.picks.every((x) => x.kind === "face") || this.allPicked())) this.symItems(items);
     // Points on an open border picked (two or more along it): new faces beyond them.
     const pickedVerts = this.picks.filter((p): p is Extract<Pick, { kind: "vert" }> => p.kind === "vert").map((p) => p.i);
     if (pickedVerts.length >= 2 && !this.placing && !this.live && extendBorder(this.cage, pickedVerts)) {
@@ -884,6 +857,7 @@ export class FreeformTool implements Tool {
           if (id) this.app.setTool(new FillToPlaneOp(this.app, id));
         },
       });
+    if (this.allPicked()) this.symItems(items);
     this.app.ui.showPanel({
       title: `Freeform${n ? ` · ${n} point${n > 1 ? "s" : ""}` : ""}`,
       items,
@@ -1967,6 +1941,47 @@ export class FreeformTool implements Tool {
       return false;
     }
     return this.setSymmetry(o, n);
+  }
+
+  /** Symmetry's switch on the line, and while it waits for its faces, Mirror across X / Y / Z. */
+  private symItems(items: PanelItem[]): void {
+    items.push({
+      type: "toggle",
+      label: "Symmetry",
+      value: !!this.sym || this.symPicking,
+      onChange: (on) => {
+        if (!on) return this.stopSym();
+        // A face picked first: that is the first side - its mirror image is tapped next. Two: the mirror goes
+        // midway between them (if they are each other's mirror image; else the first one waits for its own).
+        const fs = this.picks.flatMap((p) => (p.kind === "face" ? [p.f] : []));
+        if (fs.length === 2 && this.symFromFaces(fs[0], fs[1])) return;
+        this.sym = null;
+        this.symPairs = null;
+        this.drawSymPlane();
+        this.symPicking = true;
+        this.symFirst = fs.length ? fs[0] : null;
+        // (Nothing picked meanwhile: no gimbal over what is being tapped.)
+        this.picks = [];
+        this.hovered = null;
+        this.selectionChanged();
+      },
+    });
+    if (this.symPicking) {
+      // (The middle of its size, not of its points: more detail on one side - an inset face - pulled the mirror
+      // towards it, and nothing on the two sides matched.)
+      const vs = this.cage.verts;
+      const mid = [0, 1, 2].map((k) => (Math.min(...vs.map((v) => v[k])) + Math.max(...vs.map((v) => v[k]))) / 2) as Vec3;
+      items.push({ type: "choice", label: "Mirror across", options: [{ id: "x", label: "X" }, { id: "y", label: "Y" }, { id: "z", label: "Z" }], value: "", onChange: (k) => this.setSymmetry(mid, k === "x" ? [1, 0, 0] : k === "y" ? [0, 1, 0] : [0, 0, 1]) });
+    }
+  }
+
+  /** Everything picked (Select all): every cage point, or every cage edge. */
+  private allPicked(): boolean {
+    const pts = new Set(this.picks.flatMap((p) => (p.kind === "vert" ? [p.i] : [])));
+    if (this.cage.verts.length && pts.size === this.cage.verts.length) return true;
+    const edges = cageEdges(this.cage);
+    const picked = new Set(this.picks.flatMap((p) => (p.kind === "edge" ? [cageEdgeKey(p.e[0], p.e[1])] : [])));
+    return edges.length > 0 && picked.size === edges.length;
   }
 
   /** Symmetry off, or no longer waiting for its faces. */

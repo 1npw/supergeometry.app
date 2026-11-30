@@ -1195,15 +1195,39 @@ export class SketchTool implements Tool {
     this.refreshConstraintUI();
   }
 
+  /**
+   * The way to look at the sketch's plane from: square to it, from the side the model is not on - the model behind
+   * the plane, not between it and the eye. (A plane's own way could have the model in front: a sketch on the floor
+   * plane under a body was looked at from above, through the body.) A sketch on a face: from outside the face, as
+   * ever - its way points out of the body. No model, or as much of it either side: the plane's own way.
+   */
+  private lookFrom(): Vec3 {
+    const p = this.plane!;
+    if (this.attachedTo) return p.normal;
+    const b = this.app.view.modelBounds();
+    if (!b) return p.normal;
+    // How far the model's box reaches past the plane, each side.
+    let ahead = 0;
+    let behind = 0;
+    for (const x of [b.min[0], b.max[0]])
+      for (const y of [b.min[1], b.max[1]])
+        for (const z of [b.min[2], b.max[2]]) {
+          const s = (x - p.origin[0]) * p.normal[0] + (y - p.origin[1]) * p.normal[1] + (z - p.origin[2]) * p.normal[2];
+          ahead = Math.max(ahead, s);
+          behind = Math.max(behind, -s);
+        }
+    return ahead > behind + 1e-9 ? [-p.normal[0], -p.normal[1], -p.normal[2]] : p.normal;
+  }
+
   private beginDrawing(): void {
     this.phase = "draw";
     this.app.view.setOriginPlanesVisible(false);
     const p = this.plane!;
     this.app.view.grid.setPlane(p);
     this.app.view.cam.setOrtho(true);
-    // Look straight at the plane, centred on where the camera already looked.
+    // Look straight at the plane - from the side the model isn't on - centred on where the camera already looked.
     const uv = toPlane(p, this.app.view.cam.target.toArray() as [number, number, number]);
-    this.app.view.cam.lookAlong(p.normal, p.xDir, sketchToWorld(p, uv).toArray() as [number, number, number]);
+    this.app.view.cam.lookAlong(this.lookFrom(), p.xDir, sketchToWorld(p, uv).toArray() as [number, number, number]);
     this.updateMenu();
     this.updatePanel();
     this.setHint();
@@ -1339,7 +1363,7 @@ export class SketchTool implements Tool {
         active: isCons,
         run: () => this.toggleConstruction(),
       } as ToolItem]),
-      { id: "look", label: "Sketch view", icon: "normal", run: () => this.plane && app.view.cam.lookAlong(this.plane.normal, this.plane.xDir) },
+      { id: "look", label: "Sketch view", icon: "normal", run: () => this.plane && app.view.cam.lookAlong(this.lookFrom(), this.plane.xDir) },
     ]);
   }
 
@@ -3188,7 +3212,7 @@ export class SketchTool implements Tool {
     if (count === 2 && this.plane && !this.pts.length && this.curveAt(p)) {
       const d = this.app.view.cam.viewDir();
       const n = this.plane.normal;
-      if (Math.abs(d.x * n[0] + d.y * n[1] + d.z * n[2]) < 0.999) this.app.view.cam.lookAlong(n, this.plane.xDir);
+      if (Math.abs(d.x * n[0] + d.y * n[1] + d.z * n[2]) < 0.999) this.app.view.cam.lookAlong(this.lookFrom(), this.plane.xDir);
     }
     if (this.edit.picking) return this.pickForEdit(p);
     // A linear pattern's arrow, tapped: the copies run that way. (No drag needed - and tapped again on another

@@ -2864,6 +2864,11 @@ form.dialog {
   padding: 0 2px;
   color: var(--text);
 }
+/* (A row's own display put it back on the screen when it was hidden: a suggestion still showed Attach this project.) */
+.feedback-toggle[hidden],
+.feedback-note[hidden] {
+  display: none;
+}
 .feedback-note {
   margin: -8px 2px 0;
   font-size: 12px;

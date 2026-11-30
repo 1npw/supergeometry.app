@@ -1648,8 +1648,13 @@ export function deleteFaces(body: Shape3D, S: Face[]): Shape3D {
   // (How small a change is no change: by the body's box, not its volume - measuring a body of hundreds of faces
   // took over a second, for every way of closing the gap tried.)
   const v0 = Math.max(1e-30, (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]));
-  const keptInfo = kept.map((f) => ({ f, t: f.geomType, box: f.boundingBox.bounds as number[][], next: N.some((x) => x.isSame(f)), area: measureArea(f) }));
+  const keptInfo = kept.map((f) => ({ f, t: f.geomType, box: f.boundingBox.bounds as number[][], next: N.some((x) => x.isSame(f)), area: measureArea(f), pts: samples(f) }));
   const boxesMeet = (a: number[][], b: number[][], e: number) => [0, 1, 2].every((k) => a[0][k] <= b[1][k] + e && b[0][k] <= a[1][k] + e);
+  // A result face that is a kept face untouched: of its kind, its sample points the kept one's to the tolerance - the
+  // same surface, the same bounds (read off, no projection: on a spline side each one took a quarter of a MB, never
+  // given back).
+  const same = (h: { t: string; pts: Vec3[]; box: number[][] }, k: (typeof keptInfo)[number]) =>
+    h.t === k.t && h.pts.length > 0 && h.pts.length === k.pts.length && boxesMeet(h.box, k.box, tol) && h.pts.every((q, i) => Math.abs(q[0] - k.pts[i][0]) + Math.abs(q[1] - k.pts[i][1]) + Math.abs(q[2] - k.pts[i][2]) < tol);
   let best: { out: Shape3D; change: number } | null = null;
   const tried = new Set<string>();
   for (const c of candidates) {
@@ -1673,21 +1678,37 @@ export function deleteFaces(body: Shape3D, S: Face[]): Shape3D {
     // and the checks below went over them for every face of the body: deleting
     // one hole in a jet engine's casing took 8 s).
     const outFaces = out.faces.map((g) => ({ g, t: g.geomType, pts: samples(g), box: g.boundingBox.bounds as number[][] }));
+    // Does a result face lie on a kept face's surface? Those of its kind whose boxes meet its own are looked at first
+    // - an untouched face is found at once - and the rest only if none of them has it. (Every result face was tried
+    // on every kept one: each try a projection onto the surface, whose memory the engine never gives back. A body
+    // with a name in text on it - 290 faces - took 3.4 GB to delete one fillet face, and broke the engine down.)
+    const onKept = (h: (typeof outFaces)[number]) => {
+      const on = (k: (typeof keptInfo)[number]) => h.pts.every((q) => offSurface(k.f, q) < tol);
+      const near = keptInfo.filter((k) => k.t === h.t && boxesMeet(h.box, k.box, tol));
+      return near.some((k) => same(h, k)) || near.some(on) || keptInfo.some((k) => k.t === h.t && !near.includes(k) && on(k));
+    };
     // Nothing new: every face lies on a surface the body already had (S's aside).
-    const honest = outFaces.every(({ t, pts }) => keptInfo.some((k) => k.t === t && pts.every((q) => offSurface(k.f, q) < tol)));
+    const honest = outFaces.every(onKept);
     if (!honest) continue;
     // And S is gone: no face left on S's surface that isn't also on a kept one's.
-    const left = outFaces.some(({ t, pts }) => S.some((f) => f.geomType === t && pts.every((q) => offSurface(f, q) < tol)) && !keptInfo.some((k) => k.t === t && pts.every((q) => offSurface(k.f, q) < tol)));
+    const sBoxes = S.map((f) => f.boundingBox.bounds as number[][]);
+    const left = outFaces.some((h) => S.some((f, i) => f.geomType === h.t && boxesMeet(h.box, sBoxes[i], tol) && h.pts.every((q) => offSurface(f, q) < tol)) && !onKept(h));
     if (left) continue;
     // The faces S ran smoothly into carry on: they're still there (deleting a
-    // fillet never takes away the walls it rounded).
-    const walls = [...tangent].every((g) => outFaces.some((h) => h.t === g.geomType && h.pts.every((q) => offSurface(g, q) < tol)) && samples(g).length > 0);
+    // fillet never takes away the walls it rounded). (Looked for where they were: the result's faces round them.)
+    const walls = [...tangent].every((g) => {
+      const gb = g.boundingBox.bounds as number[][];
+      const on = (h: (typeof outFaces)[number]) => h.t === g.geomType && h.pts.every((q) => offSurface(g, q) < tol);
+      return (outFaces.some((h) => boxesMeet(h.box, gb, tol) && on(h)) || outFaces.some((h) => !boxesMeet(h.box, gb, tol) && on(h))) && samples(g).length > 0;
+    });
     if (!walls) continue;
     // Every face that wasn't next to S is still there (on its own surface):
     // deleting a big wall must not just keep some other piece of the part.
     // (Only the result's faces overlapping it can be it.)
     const stays = keptInfo.every((k) => {
       if (k.next) return true;
+      // (Untouched: there whole.)
+      if (outFaces.some((h) => same(h, k))) return true;
       // (most of it: a scrap on the same plane doesn't count)
       const on = outFaces.filter((h) => h.t === k.t && boxesMeet(h.box, k.box, tol) && h.pts.every((q) => offSurface(k.f, q) < tol));
       return on.reduce((a, h) => a + measureArea(h.g), 0) >= k.area * 0.5;

@@ -17,6 +17,12 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-01",
+    fixed: [
+      "Delete Faces on a body with many faces (a name written in text on it) no longer runs the geometry engine out of memory. Taking off a fillet's face there could use 3.5 GB and break the engine down; it now takes a small part of that, and about half the time.",
+    ],
+  },
+  {
     date: "2026-11-30",
     added: [
       "Edit Freeform: Select all is now Select, a menu at the end of the line. With nothing picked, Points, Edges or Faces picks every one of them; with something picked (a box over part of the shape), it keeps only that kind of it, a filter. All picks everything. The one kind picked is lit.",

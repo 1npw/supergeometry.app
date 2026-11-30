@@ -444,7 +444,10 @@ sketch. A sketch stays in view until every region of it is used.
   (then tap a plane or a flat face: walls go straight down from the hole's
   edge to it, with a flat bottom there - a stand under a shape), or
   **Thickness…** to turn the open shape into a solid wall - drawn on the
-  shape as you set it, Up, Down or Symmetric. A hole with an odd number of edges
+  shape as you set it, Up, Down or Symmetric, and with **Round edge** on (as
+  it is for a new thickness) its open edge rolled over as drawn, or cut square
+  with it off. **Sharp edge** is for edges inside the shape (an open edge ends
+  sharp already). A hole with an odd number of edges
   is closed by making the cage twice as fine first (the shape doesn't change).
   **Connect**: pick border edges (each tap adds) on one surface or on two - two
   edges get a face between them, two rows a strip, two hole rims a tube; two

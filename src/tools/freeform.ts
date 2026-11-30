@@ -16,7 +16,7 @@ import { cageKey } from "../doc/freeformEdits";
 import { isExpression } from "../ui/ui";
 import { faceCage, facesNormal, liftOnto, onCorners, toFaces } from "../freeform/faceGrid";
 import { carryCreases, edgeLoopOf, removeEdgeLoop, withCreases } from "../freeform/cage";
-import { applyPlan, archBridge, planeCage, borderChains, cachedPlan, planIndices, smoothNormals, type SubdivPlan, bridgeChains, bridgeFaces, shapeCage, sweepFace, type Chain, boundaryEdges, bridgeLoops, cageEdgeKey, extendBorder, cageEdges, deleteFaces, extrudeFaces, fillHole, holeLoops, insertEdgeLoop, insetFaces, isClosed, primitiveCage, refineCage, selfCrossings, subdivide, type Cage, type CagePrimitive } from "../freeform/cage";
+import { applyPlan, archBridge, planeCage, roundWallCage, borderChains, cachedPlan, planIndices, smoothNormals, type SubdivPlan, bridgeChains, bridgeFaces, shapeCage, sweepFace, type Chain, boundaryEdges, bridgeLoops, cageEdgeKey, extendBorder, cageEdges, deleteFaces, extrudeFaces, fillHole, holeLoops, insertEdgeLoop, insetFaces, isClosed, primitiveCage, refineCage, selfCrossings, subdivide, type Cage, type CagePrimitive } from "../freeform/cage";
 import { add, cross, dot, len, niceStep, norm, scale, sub, xDirFor } from "../geom";
 import type { PanelItem } from "../ui/ui";
 import { fmtLen } from "../units";
@@ -225,6 +225,8 @@ export class FreeformTool implements Tool {
   private surfaceSheet = false;
   private thickness = 0;
   private thickSide: "up" | "down" | "both" = "up";
+  /** The thickened edge rounded over, as drawn (on for a new thickness; one made before keeps its square edge). */
+  private thickRound = true;
   /** A new shape that spawned inside another body: first moved into place as a whole. */
   private placing = false;
   /** A new surface waiting for the plane it goes on. */
@@ -325,6 +327,7 @@ export class FreeformTool implements Tool {
       this.surfaceSheet = !!from.feature.surface;
       this.thickness = from.feature.thickness ?? 0;
       this.thickSide = from.feature.thickSide ?? "up";
+      this.thickRound = from.feature.thickRound ?? !from.feature.thickness;
       // The symmetry plane set last time: still there (and shown).
       const sy = from.feature.symmetry;
       if (sy) {
@@ -638,10 +641,14 @@ export class FreeformTool implements Tool {
     // One edge picked: a new loop of points across the faces it runs through.
     const edges = this.picks.filter((p) => p.kind === "edge");
     // Edges picked: made sharp - the surface keeps a crease along them instead of rounding over - or smooth again.
-    if (edges.length && !faces && !this.placing && !this.face) {
+    // (Not an open edge - a hole's rim, a sheet's outline: the surface ends sharp there already, and Sharp edge did
+    // nothing to see.)
+    const open = new Set(boundaryEdges(this.cage).map(([a, b]) => cageEdgeKey(a, b)));
+    const inner = edges.filter((p) => !open.has(cageEdgeKey((p as Extract<Pick, { kind: "edge" }>).e[0], (p as Extract<Pick, { kind: "edge" }>).e[1])));
+    if (inner.length && !faces && !this.placing && !this.face) {
       const key = (e: [number, number]) => cageEdgeKey(e[0], e[1]);
       const sharp = new Set((this.cage.creases ?? []).map(key));
-      const picked = edges.map((p) => (p as Extract<Pick, { kind: "edge" }>).e);
+      const picked = inner.map((p) => (p as Extract<Pick, { kind: "edge" }>).e);
       const allSharp = picked.every((e) => sharp.has(key(e)));
       const many = picked.length > 1;
       items.push({
@@ -723,6 +730,17 @@ export class FreeformTool implements Tool {
             this.panel();
           },
         },
+        // Its edge rounded over (as drawn), or cut square.
+        {
+          type: "toggle",
+          label: "Round edge",
+          value: this.thickRound,
+          onChange: (on: boolean) => {
+            this.thickRound = on;
+            this.note(on ? "Round edge" : "Square edge", false);
+            this.drawThick();
+          },
+        } as PanelItem,
         // Or solid down to a plane (no thickness): finish the surface, then pick the plane. (A hole's rim picked: its
         // own Fill to a plane, above.)
         ...(loops.length === 1 ? [] : [{
@@ -2110,7 +2128,22 @@ export class FreeformTool implements Tool {
     const idx = g.getIndex();
     const on = !this.face && t > 0 && !!pa && !!na && !!idx && !isClosed(this.cage) && this.surface.visible;
     this.thick.visible = on;
+    // (The thin surface in it hidden while the wall shows - its edge stood out of a rolled one. Still there to pick by.)
+    (this.surface.material as MeshStandardMaterial).visible = !on;
     if (!on) return this.app.view.requestRender();
+    // Rolled over: the closed cage the body is built from, smoothed - what Done makes, exactly.
+    if (this.thickRound) {
+      const sc = roundWallCage(this.cage, t, this.thickSide);
+      const plan = cachedPlan(sc, 3);
+      const pos = applyPlan(plan, sc.verts);
+      const tri = planIndices(plan);
+      const tg = this.thick.geometry;
+      tg.setAttribute("position", new BufferAttribute(pos, 3));
+      tg.setAttribute("normal", new BufferAttribute(smoothNormals(pos, tri), 3));
+      tg.setIndex(new BufferAttribute(tri, 1));
+      tg.computeBoundingSphere();
+      return this.app.view.requestRender();
+    }
     const P = pa!.array as Float32Array;
     const N = na!.array as Float32Array;
     const I = idx!.array as ArrayLike<number>;
@@ -2138,10 +2171,21 @@ export class FreeformTool implements Tool {
         pos[3 * (n + i) + c] = P[3 * i + c] + N[3 * i + c] * (s0 + t);
       }
     const tri: number[] = [];
+    let all: Float32Array;
     for (let k = 0; k < I.length; k += 3) tri.push(I[k], I[k + 2], I[k + 1], n + I[k], n + I[k + 1], n + I[k + 2]);
-    for (const [a, b] of this.rim) tri.push(a, b, n + b, a, n + b, n + a);
+    // Square (rolled is drawn above): the rim with points of its own, so it turns a sharp corner at each skin.
+    {
+      all = new Float32Array(pos.length + this.rim.length * 12);
+      all.set(pos);
+      let m = 2 * n;
+      for (const [a, b] of this.rim) {
+        for (const i of [a, b, n + b, n + a]) all.set(pos.subarray(3 * i, 3 * i + 3), 3 * (m++));
+        tri.push(m - 4, m - 3, m - 2, m - 4, m - 2, m - 1);
+      }
+    }
     const tg = this.thick.geometry;
-    tg.setAttribute("position", new BufferAttribute(pos, 3));
+    tg.deleteAttribute("normal");
+    tg.setAttribute("position", new BufferAttribute(all, 3));
     tg.setIndex(tri);
     tg.computeVertexNormals();
     tg.computeBoundingSphere();
@@ -2255,7 +2299,7 @@ export class FreeformTool implements Tool {
     const kept = this.follows.filter((x) => x.fo.key === key);
     const follow = kept.length || this.existing?.follow?.length ? kept.map((x) => x.fo) : undefined;
     const followExprs = follow ? Object.fromEntries(kept.map((x, k) => [`follow.${k}.distance`, x.expr])) : undefined;
-    const extra = { surface: this.surfaceSheet || undefined, thickness: open && this.thickness > 0 ? this.thickness : undefined, thickSide: open && this.thickness > 0 ? this.thickSide : undefined, symmetry, follow };
+    const extra = { surface: this.surfaceSheet || undefined, thickness: open && this.thickness > 0 ? this.thickness : undefined, thickSide: open && this.thickness > 0 ? this.thickSide : undefined, thickRound: open && this.thickness > 0 ? this.thickRound : undefined, symmetry, follow };
     let id: string;
     if (this.existing) {
       id = this.existing.id;
@@ -2509,7 +2553,8 @@ function faceBorders(plan: SubdivPlan): Uint32Array {
 }
 
 /** The freeform as it was, and as it is about to be kept: the same cage (to a hair), surface, thickness and symmetry. */
-function sameFreeform(was: FreeformFeature, now: { cage: FreeformFeature["cage"]; surface?: FreeformFeature["surface"]; thickness?: number; thickSide?: FreeformFeature["thickSide"]; symmetry?: FreeformFeature["symmetry"]; follow?: FreeformFollow[] }): boolean {
+function sameFreeform(was: FreeformFeature, now: { cage: FreeformFeature["cage"]; surface?: FreeformFeature["surface"]; thickness?: number; thickSide?: FreeformFeature["thickSide"]; thickRound?: boolean; symmetry?: FreeformFeature["symmetry"]; follow?: FreeformFollow[] }): boolean {
+  if ((now.thickness ?? 0) > 0 && !!was.thickRound !== !!now.thickRound) return false;
   if (JSON.stringify(was.follow ?? []) !== JSON.stringify(now.follow ?? [])) return false;
   const near = (a: Vec3, b: Vec3) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-7;
   const c0 = was.cage, c1 = now.cage;

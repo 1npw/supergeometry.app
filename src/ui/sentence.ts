@@ -753,7 +753,9 @@ export class Sentence {
     // The pick, then its tool: the sentence goes on from the word it started with.
     if (b.about.startsWith("pick:")) this.lastPick = b.subject.label;
     else if (!b.about.startsWith("tool:")) this.lastPick = "";
-    const lead: Word[] = b.about.startsWith("tool:") && this.lastPick ? [{ key: "s-was", kind: "subject", label: this.lastPick, quiet: true }] : [];
+    // (Not before Edit Freeform: it picks for itself, and says how many points in its own name - "1 edge" there was
+    // the pick it was opened from, read as all it had picked.)
+    const lead: Word[] = b.about.startsWith("tool:") && this.lastPick && !b.about.startsWith("tool:Freeform") ? [{ key: "s-was", kind: "subject", label: this.lastPick, quiet: true }] : [];
     // (Another sentence: whatever was open belonged to the last one.)
     if (fresh && this.open && !(this.open.kind === "kids" && this.open.key === this.stays)) {
       this.typing?.end(false);

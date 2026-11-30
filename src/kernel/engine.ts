@@ -2968,7 +2968,7 @@ function shellFreeform(ff: { feature: Extract<Feature, { type: "freeform" }>; m:
 function freeformShape(f: Extract<Feature, { type: "freeform" }>, m: Affine): Shape3D {
   const cage = { ...f.cage, verts: f.cage.verts.map((v) => applyAffine(m, v)) };
   const det = Math.abs(m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]));
-  const thicken = f.thickness ? { thickness: f.thickness * Math.cbrt(det || 1), side: f.thickSide ?? "up" } : undefined;
+  const thicken = f.thickness ? { thickness: f.thickness * Math.cbrt(det || 1), side: f.thickSide ?? "up", round: !!f.thickRound } : undefined;
   return checkedFreeform(cage, thicken);
 }
 
@@ -2977,7 +2977,7 @@ function freeformShape(f: Extract<Feature, { type: "freeform" }>, m: Affine): Sh
  * itself (a cage point pulled through the body) or collapses (points on top
  * of each other) would make a solid every later edit trips over.
  */
-function checkedFreeform(cage: { verts: Vec3[]; faces: [number, number, number, number][] }, thicken?: { thickness: number; side: "up" | "down" | "both" }): Shape3D {
+function checkedFreeform(cage: { verts: Vec3[]; faces: [number, number, number, number][] }, thicken?: { thickness: number; side: "up" | "down" | "both"; round?: boolean }): Shape3D {
   // A damaged cage (a damaged file): said before the surfaces are worked out - a face naming a point that is not
   // there broke them with no word of what was wrong, and a face given twice made a body that was not sound.
   const nv = cage.verts?.length ?? 0;
@@ -2993,7 +2993,7 @@ function checkedFreeform(cage: { verts: Vec3[]; faces: [number, number, number, 
   if (selfCrossings(cage, 2, 1).length) throw new Error("This freeform passes through itself (a cage point pulled through the body, or faces folded over) - pull it back; it shows red while you edit it");
   let shape: Shape3D;
   try {
-    shape = cageToShape(cage, 3, thicken);
+    shape = cageToShape(cage, 3, thicken, undefined, editNotes);
   } catch (e) {
     if (thicken) throw new Error("That thickness doesn't fit this surface (it folds into itself) - try a thinner one, or the other side");
     throw e;

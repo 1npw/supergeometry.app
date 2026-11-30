@@ -606,6 +606,8 @@ export interface FreeformFeature extends FeatureBase {
   thickness?: number;
   /** Which way the thickness goes from the surface (its normal side is "up"). */
   thickSide?: "up" | "down" | "both";
+  /** The edge of a thickened open shape rounded over (as Edit Freeform draws it), not cut square. */
+  thickRound?: boolean;
   /** Edited with symmetry across this plane (kept for the next edit, and shown). */
   symmetry?: { origin: Vec3; normal: Vec3 };
   /** Cage points moved by a variable typed into Edit Freeform's value box: moved again when it changes. */
@@ -647,7 +649,7 @@ export interface FreeformEditFeature extends FeatureBase {
   type: "freeformEdit";
   /** The freeform / Freeform Face step it edits. */
   target: string;
-  patch: Partial<Pick<FreeformFeature, "cage" | "surface" | "thickness" | "thickSide" | "symmetry" | "follow">> & { grid?: number; more?: FaceRef[] };
+  patch: Partial<Pick<FreeformFeature, "cage" | "surface" | "thickness" | "thickSide" | "thickRound" | "symmetry" | "follow">> & { grid?: number; more?: FaceRef[] };
   /** What this edit did (Move face, Turn 2 faces, Add detail…): shown under it in History. */
   log?: FreeformLog;
 }

@@ -771,6 +771,83 @@ export function moveTurnScale(pts: Vec3[], mode: "move" | "turn" | "scale", [x, 
   });
 }
 
+/**
+ * An open cage made a closed one `t` thick: the cage moved along its points' normals (the faces' round them) to the
+ * thickness's two sides - `side` as a thickness goes: up along the normals, down against them, or half each way -
+ * the inner one turned round, and a band of faces joining the two along the open edge. Smoothed as any closed cage,
+ * its edge comes out rolled over, as Edit Freeform draws it. Facing outward (turned round if it came out inside out).
+ */
+export function solidifyCage(cage: Cage, t: number, side: "up" | "down" | "both", correct = true): Cage {
+  const n = cage.verts.length;
+  const sub3 = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross3 = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const vn: Vec3[] = cage.verts.map(() => [0, 0, 0]);
+  for (const f of cage.faces) {
+    const [p, q, r, w] = f.map((i) => cage.verts[i]);
+    const fn = cross3(sub3(r, p), sub3(w, q));
+    for (const i of f) vn[i] = [vn[i][0] + fn[0], vn[i][1] + fn[1], vn[i][2] + fn[2]];
+  }
+  let unit = vn.map((v): Vec3 => {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  });
+  // Smoothed, a point of the surface moves by its cage points' moves averaged: where their normals spread (round a
+  // corner) that average is shorter, and the wall came out thinner than asked. Each point's move made longer by as
+  // much as the average at its own place on the surface falls short (up to twice).
+  if (correct) {
+    const plan = cachedPlan(cage, 3);
+    const { ptr, idx, w } = plan.rows;
+    const N = plan.n;
+    const done = new Set<number>();
+    const factor = new Array<number>(n).fill(1);
+    for (const g of plan.grids)
+      for (const k of [g[0][0], g[0][N], g[N][0], g[N][N]]) {
+        let top = -1;
+        let tw = -Infinity;
+        const m: Vec3 = [0, 0, 0];
+        for (let j = ptr[k]; j < ptr[k + 1]; j++) {
+          if (w[j] > tw) ((tw = w[j]), (top = idx[j]));
+          const u = unit[idx[j]];
+          m[0] += w[j] * u[0];
+          m[1] += w[j] * u[1];
+          m[2] += w[j] * u[2];
+        }
+        if (top < 0 || done.has(top)) continue;
+        done.add(top);
+        const l = Math.hypot(m[0], m[1], m[2]);
+        factor[top] = l > 0.5 ? 1 / l : 2;
+      }
+    unit = unit.map((u, i): Vec3 => [u[0] * factor[i], u[1] * factor[i], u[2] * factor[i]]);
+  }
+  const s0 = side === "up" ? 0 : side === "down" ? -t : -t / 2;
+  const at = (k: number) => cage.verts.map((v, i): Vec3 => [v[0] + unit[i][0] * k, v[1] + unit[i][1] * k, v[2] + unit[i][2] * k]);
+  const verts = [...at(s0 + t), ...at(s0)];
+  let faces: [number, number, number, number][] = [
+    ...cage.faces.map((f) => [...f] as [number, number, number, number]),
+    ...cage.faces.map((f) => [f[3] + n, f[2] + n, f[1] + n, f[0] + n] as [number, number, number, number]),
+    // (Each open edge, a to b as its face has it: the band's face the other way round, out to the inner one.)
+    ...boundaryEdges(cage).map(([a, b]) => [b, a, a + n, b + n] as [number, number, number, number]),
+  ];
+  // Facing outward: its volume worked out from its faces (two triangles each) is more than nothing.
+  let vol = 0;
+  for (const f of faces) {
+    const [p, q, r, w] = f.map((i) => verts[i]);
+    for (const [x, y, z] of [[p, q, r], [p, r, w]] as [Vec3, Vec3, Vec3][]) vol += (x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0])) / 6;
+  }
+  if (vol < 0) faces = faces.map((f) => [f[3], f[2], f[1], f[0]]);
+  const creases = (cage.creases ?? []).flatMap(([a, b]) => [[a, b], [a + n, b + n]] as [number, number][]);
+  return creases.length ? { faces, verts, creases } : { faces, verts };
+}
+
+/**
+ * The closed cage of an open one thickened with its edge rolled over, as it is built and drawn: a coarse cage (under
+ * 100 faces) made finer first (Add detail - the shape stays), so the two sides keep the thickness apart where it
+ * curves (the wall of a cup of twelve faces came out about 70% as thick on it as it is, 93% so).
+ */
+export function roundWallCage(cage: Cage, t: number, side: "up" | "down" | "both"): Cage {
+  return solidifyCage(cage.faces.length < 100 ? refineCage(cage) : cage, t, side);
+}
+
 /** Remove faces; points no face uses any more go too (indices are renumbered). */
 export function deleteFaces(cage: Cage, faces: number[]): Cage {
   const drop = new Set(faces);

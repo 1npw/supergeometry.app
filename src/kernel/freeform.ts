@@ -6,16 +6,21 @@ import { cast, getOC, type Shape3D } from "replicad";
 import { quickVolume } from "./ocFree";
 import { subShapes } from "./health";
 import { cubicKnots, interpolateGrid } from "../freeform/bspline";
-import { isClosed, limitPoints, subdivide, type Cage, type Subdivided } from "../freeform/cage";
+import { isClosed, limitPoints, roundWallCage, subdivide, type Cage, type Subdivided } from "../freeform/cage";
 
 export interface Thicken {
   thickness: number;
   side: "up" | "down" | "both";
+  /** Its edge rounded over (nearly a half round across the thickness). */
+  round?: boolean;
 }
 
-/** `ready`: the cage already subdivided, its points on the smooth surface (else done here). */
-export function cageToShape(cage: Cage, levels = 3, thicken?: Thicken, ready?: Subdivided): Shape3D {
+/** `ready`: the cage already subdivided, its points on the smooth surface (else done here). `notes`: what to say. */
+export function cageToShape(cage: Cage, levels = 3, thicken?: Thicken, ready?: Subdivided, notes?: string[]): Shape3D {
   if (!cage.faces.length) throw new Error("The freeform has no faces");
+  // Its edge rolled over: the cage made a closed one the thickness thick, and smoothed as such (see solidifyCage).
+  // (Rounds put on the thickened sheet's edge would not build on its moved surfaces.)
+  if (thicken?.round && thicken.thickness > 0 && !isClosed(cage) && !ready) return cageToShape(roundWallCage(cage, thicken.thickness, thicken.side), levels, undefined, undefined, notes);
   const oc = getOC();
   const s = ready ?? subdivide(cage, levels);
   // Fitted through points on the smooth surface itself (see limitPoints).

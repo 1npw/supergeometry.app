@@ -7320,6 +7320,21 @@ html[data-screen="phone"] #sentence {
   html[data-screen="phone"] .sn-row.sn-wrap {
     max-height: 40vh;
   }
+  /* (Exit and the tick in the last row's corner, the rows running the whole width over them - a space as wide as they
+     are kept at the end of the last row. They stood in a column of their own, empty above them.) */
+  html[data-screen="phone"] .sn-line:has(.sn-wrap) {
+    position: relative;
+  }
+  html[data-screen="phone"] .sn-line:has(.sn-wrap) .sn-end {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+  }
+  html[data-screen="phone"] .sn-row.sn-wrap::after {
+    display: block;
+    flex: 0 0 var(--sn-end-w, 88px);
+    height: 38px;
+  }
 }
 html[data-screen="phone"] .sn-sheet {
   max-height: 44vh;

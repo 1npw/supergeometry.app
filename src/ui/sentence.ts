@@ -875,7 +875,12 @@ export class Sentence {
   }
 
   private barTall = "";
+  private endWide = "";
   private measure(): void {
+    // (How wide the end of the line is - Exit, the tick: on a phone held upright it stands in the last row's corner,
+    // and the rows keep that much of their last line clear for it. Less the row's own edge, which it covers too.)
+    const endW = `${Math.max(0, this.end.offsetWidth - 8)}px`;
+    if (endW !== this.endWide) this.line.style.setProperty("--sn-end-w", (this.endWide = endW));
     // (A phone held upright has the tag at the line's far end, beside undo: only the line's own height counts there.)
     const beside = document.documentElement.dataset.screen === "phone" && matchMedia("(max-width: 720px) and (orientation: portrait)").matches;
     const tag = this.tag.hidden || beside ? 0 : this.tag.offsetHeight;

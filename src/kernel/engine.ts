@@ -431,6 +431,58 @@ function wallsOf(body: Shape3D, face: Face): Face[] {
 }
 
 /**
+ * Every face round a flat face (its outline and any holes in it) stands square to it, all along where they meet and
+ * in its middle: sides that go straight on. Moved, such a face is exactly a straight push or cut - and that is what
+ * is made, not the face moved on its own (that remade a thin ellipse's side as a patch close to it, not on it, and
+ * pushed back then, it left strips of the old side standing).
+ */
+function straightWalls(face: Face, body: Shape3D): boolean {
+  const n = norm(face.normalAt().toTuple() as Vec3);
+  const rim = face.edges;
+  let any = false;
+  for (const g of body.faces) {
+    if (g.isSame(face)) continue;
+    const shared = g.edges.filter((e) => rim.some((x) => x.isSame(e)));
+    if (!shared.length) continue;
+    any = true;
+    const square = (v: Vec3) => Math.abs(dot(norm(v), n)) < 1e-6;
+    try {
+      if (!square(g.normalAt().toTuple() as Vec3)) return false;
+      for (const e of shared) for (const t of [0.25, 0.5, 0.75]) if (!square(g.normalAt(e.pointAt(t)).toTuple() as Vec3)) return false;
+    } catch {
+      return false;
+    }
+  }
+  return any;
+}
+
+/**
+ * A boss's top (way -1: its sides go down) or a pocket's floor (way 1: they go up) whose sides all end at one level,
+ * straight: how far that is. Null: not such a face (holes in it or its sides, sides ending at different levels).
+ */
+function evenWalls(body: Shape3D, face: Face, way: 1 | -1): number | null {
+  if (face.clone().innerWires().length) return null;
+  const n = norm(face.normalAt().toTuple() as Vec3);
+  const h0 = dot(face.center.toTuple() as Vec3, n);
+  const tol = sizeOf(body) * 1e-6;
+  const walls = wallsOf(body, face);
+  if (!walls.length) return null;
+  let level: number | null = null;
+  for (const w of walls) {
+    if (w.clone().innerWires().length) return null;
+    for (const e of w.edges)
+      for (const q of [e.startPoint, e.endPoint]) {
+        const h = (dot(q.toTuple() as Vec3, n) - h0) * way;
+        if (Math.abs(h) <= tol) continue;
+        if (h < 0) return null;
+        if (level === null) level = h;
+        else if (Math.abs(h - level) > tol) return null;
+      }
+  }
+  return level;
+}
+
+/**
  * How far a flat face's walls rise from it: a pocket's floor, up to the lowest of its walls' tops (its rim). Null:
  * not a floor (a wall goes down from it - a boss's top, a step at the body's edge).
  */
@@ -1319,6 +1371,27 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           bodies.set(f.target, staysClosed(body, trimmed));
           return;
         }
+        // A straight push (Add) or cut from `from`, `len` long the way the face looks, the face's pocket or boss taken out
+        // first when `fill`: true when that left the body as whole and sound as it was (else it is as it was) - and, when
+        // `same`, with no more faces than it had (a side or a round the face's neighbour carried on in two, a seam).
+        const pushStraight = (from: Face, len: number, fill: boolean, same = false): boolean => {
+          try {
+            const n = norm(face.normalAt().toTuple() as Vec3);
+            const solid = basicFaceExtrusion(from, new Vector(n).multiply(len)) as Shape3D;
+            if (fill) {
+              const filled = deleteBodyFaces(body, [face, ...wallsOf(body, face)]);
+              if (subShapes(filled, "SOLID").length !== subShapes(body, "SOLID").length || !shapeValid(filled)) return false;
+              bodies.set(f.target!, filled);
+            }
+            combine(f.id, d > 0 ? "join" : "cut", f.target, solid, d < 0, ctx);
+            const out = bodies.get(f.target!);
+            if (out && subShapes(out, "SOLID").length === subShapes(body, "SOLID").length && shapeValid(out) && (!same || out.faces.length <= body.faces.length)) return true;
+          } catch {
+            // (as it was)
+          }
+          bodies.set(f.target!, body);
+          return false;
+        };
         try {
           // A pocket's floor pulled out as far as its rim or further: not the face moved on its own (past the walls'
           // end there is nothing to carry them on, and what came of it could keep the old walls inside the body).
@@ -1330,6 +1403,16 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           // makes, exactly (moved on its own, bits of its old side were left standing).
           const drop = d < 0 && face.geomType === "PLANE" ? wallsDrop(body, face) : null;
           if (drop !== null && -d >= drop - sizeOf(body) * 1e-6) throw new Error(OFFSET_BROKE);
+          // Any flat face with straight sides (and no round on them: it would be left in two): a straight push or cut,
+          // exact.
+          if (face.geomType === "PLANE" && !hasBlends(body, face) && straightWalls(face, body)) {
+            // A boss made taller, a pocket deeper: the boss or pocket taken out and made again, the new length, from
+            // where its sides end - one side, as it was (the push added to it left its side in two, a seam round it).
+            const level = evenWalls(body, face, d > 0 ? -1 : 1);
+            const n = norm(face.normalAt().toTuple() as Vec3);
+            if (level !== null && pushStraight(face.clone().translate(scale(n, d > 0 ? -level : level)) as Face, d > 0 ? level + d : d - level, true, true)) return;
+            if (pushStraight(face.clone(), d, false, true)) return;
+          }
           const out = staysClosed(body, offsetFace(body, face, d));
           // Pushed back less than that, the top and its sides are all there is to change: more faces than before are
           // bits of the old side left standing (thin strips at an ellipse's tip) - the straight cut again.
@@ -1348,7 +1431,10 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         } catch (err) {
           if (err instanceof Error && err.message === PAST_SIDES) {
             const starts = startFaces();
-            const solid = fuseAll(starts.map(({ face: s, normal }) => basicFaceExtrusion(s, new Vector(normal).multiply(d)) as Shape3D));
+            let solid = fuseAll(starts.map(({ face: s, normal }) => basicFaceExtrusion(s, new Vector(normal).multiply(d)) as Shape3D));
+            // (Its sides all ending at one level: where the pocket was filled, the push starts there - started at the
+            // floor, it crossed the face and met it along a curve close to the outline, not on it.)
+            const rim = evenWalls(body, face, 1);
             // (Where it starts, found now: the face is gone from the body once the pocket is filled.)
             const apart = f.separate ? starts.map(({ face: s, normal }) => add(pointOnFace(s as unknown as Shape3D, s).p, scale(normal, Math.min(1e-3, d / 2)))) : undefined;
             // The pocket filled first (its floor and walls taken out, as Delete Faces does): its walls, made by a face
@@ -1356,7 +1442,11 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
             // inside the body. Not possible: joined to the body as it is.
             try {
               const filled = deleteBodyFaces(body, [face, ...wallsOf(body, face)]);
-              if (subShapes(filled, "SOLID").length === subShapes(body, "SOLID").length && shapeValid(filled)) bodies.set(f.target, filled);
+              if (subShapes(filled, "SOLID").length === subShapes(body, "SOLID").length && shapeValid(filled)) {
+                bodies.set(f.target, filled);
+                if (rim !== null && d - rim <= sizeOf(body) * 1e-6) return;
+                if (rim !== null) solid = fuseAll(starts.map(({ face: s, normal }) => basicFaceExtrusion(s.clone().translate(scale(normal, rim)) as Face, new Vector(normal).multiply(d - rim)) as Shape3D));
+              }
             } catch {
               // (joined to the body as it is)
             }
@@ -1367,6 +1457,8 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           // but not one with a fillet on it (the old fillet would stay standing).
           // (Nor one whose sides meet before it gets there: straight sides would be another shape.)
           if (face.geomType !== "PLANE" || hasBlends(body, face) || (err instanceof Error && err.message === SIDES_MEET)) throw err;
+          // (The way the step goes: Cut always in, Add always out - the plain push below goes by the distance's sign.)
+          if (pushStraight(face.clone(), d, false)) return;
         }
       }
       // Symmetric: from `distance` behind the shape to `distance` in front.

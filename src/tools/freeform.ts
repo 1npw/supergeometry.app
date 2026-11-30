@@ -563,7 +563,10 @@ export class FreeformTool implements Tool {
       // go, takes the exact value, a phone's too: the X, Y, Z boxes of each, Soft and Place at are gone.)
       if (this.xform === "place") this.xform = "move";
       softRadius = 0;
-      items.push({ type: "choice", options: [{ id: "move", label: "Move" }, { id: "turn", label: "Turn" }, { id: "scale", label: "Scale" }], value: this.xform, onChange: (v) => ((this.xform = v as typeof this.xform), this.panel(), this.placeGimbal()) });
+      // (A cage point picked: Move and Turn only - Scale has nothing to scale on one point. Set to Scale, it is Move.)
+      const points = this.picks.some((x) => x.kind === "vert");
+      if (points && this.xform === "scale") ((this.xform = "move"), queueMicrotask(() => this.placeGimbal()));
+      items.push({ type: "choice", options: [{ id: "move", label: "Move" }, { id: "turn", label: "Turn" }, ...(points ? [] : [{ id: "scale", label: "Scale" }])], value: this.xform, onChange: (v) => ((this.xform = v as typeof this.xform), this.panel(), this.placeGimbal()) });
     }
     // A phone has no mouse to draw a box round the points: a finger draws it while this is on.
     if (isCoarse && !this.placing && (!this.live || this.live.kind === "shape" || this.live.kind === "sheet"))
@@ -721,7 +724,8 @@ export class FreeformTool implements Tool {
       if (runs.length === 2 && !runs.every((r) => r.closed)) items.push({ type: "button", label: "Connect edges", icon: "loft", onClick: () => this.connectRuns(runs) });
     }
     // An open shape can be given a thickness to become a solid.
-    if (!isClosed(this.cage)) {
+    // (Not with a cage point picked: its Thickness, the way it goes, Round edge - shaping a point, not what is asked about.)
+    if (!isClosed(this.cage) && !pointPicked) {
       items.push(
         { type: "number", label: "Thickness", value: this.thickness, kind: "length", min: 0, onInput: (v) => ((this.thickness = Math.max(0, v)), this.note("Thickness", false), this.drawThick(), this.panelHint()) },
         { type: "choice", options: [{ id: "up", label: "Up" }, { id: "down", label: "Down" }, { id: "both", label: "Symmetric" }], value: this.thickSide, onChange: (v) => {
@@ -765,7 +769,8 @@ export class FreeformTool implements Tool {
       actions: [
         { id: "all", label: "Select all", icon: "pointer", run: () => ((this.picks = this.cage.verts.map((_, i) => ({ kind: "vert" as const, i }))), this.selectionChanged()) },
         // Twice as many cage points everywhere, same shape (for finer shaping). (Beside Extrude face when that is there.)
-        ...(detailBeside ? [] : [{ id: "refine", label: "Add detail", icon: "patternLinear" as const, run: () => this.addDetail() }]),
+        // (Nor with a cage point picked.)
+        ...(detailBeside || pointPicked ? [] : [{ id: "refine", label: "Add detail", icon: "patternLinear" as const, run: () => this.addDetail() }]),
       ],
       onDone: () => this.done(),
       onCancel: () => this.cancel(),

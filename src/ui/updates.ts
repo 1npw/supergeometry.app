@@ -32,6 +32,7 @@ export const UPDATES: Update[] = [
       "Moves and turns take variables: type a variable or a formula into the value box by the gimbal, or tap the box's ƒx to pick one or make a new one from the value, while moving faces, an edge, a corner or a body. The move follows it from then on: change the variable and the faces or the body move with it. Dragging the gimbal again makes the parts it changes plain numbers. With Variables shown, such a variable has its tag on what it moved, and tapped it shows the move.",
     ],
     fixed: [
+      "Edit Freeform: a cage edge could often not be picked or hovered, the face beside it lit instead, and a point on the far side of the shape could be. How far behind the surface they are was measured from the camera's one place, which in the flat view is right only in the middle of the screen; it is measured along each pixel's own line of sight now, and an edge takes a pointer 10 px from it.",
       "Edit Freeform: changing Soft showed nothing and changed nothing until the next drag. Now the points it takes along show as pale dots, and changed right after a move, it makes that move again with them.",
       "A point of a freeform picked outside Edit Freeform has only Edit Freeform beside it: its Move (and its gimbal) made a step that could not be built, as a freeform's points are moved in Edit Freeform, and Delete removed nothing.",
       "Edit Freeform: a value typed while pushing picked faces moves them along their normal, as the drag does (it went along the gimbal's third arrow).",

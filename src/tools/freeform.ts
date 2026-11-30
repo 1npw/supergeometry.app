@@ -574,10 +574,12 @@ export class FreeformTool implements Tool {
       // go, takes the exact value, a phone's too: the X, Y, Z boxes of each, Soft and Place at are gone.)
       if (this.xform === "place") this.xform = "move";
       softRadius = 0;
-      // (A cage point picked: Move and Turn only - Scale has nothing to scale on one point. Set to Scale, it is Move.)
-      const points = this.picks.some((x) => x.kind === "vert");
-      if (points && this.xform === "scale") ((this.xform = "move"), queueMicrotask(() => this.placeGimbal()));
-      items.push({ type: "choice", options: [{ id: "move", label: "Move" }, { id: "turn", label: "Turn" }, ...(points ? [] : [{ id: "scale", label: "Scale" }])], value: this.xform, onChange: (v) => ((this.xform = v as typeof this.xform), this.panel(), this.placeGimbal()) });
+      // (One cage point alone: Move and Turn only - Scale has nothing to scale on one point. Set to Scale, it is Move.
+      // Several, or with edges and faces - a box, Select's Points or All: Scale too. It went whenever any point was
+      // among what was picked, and the box picks points.)
+      const one = n === 1;
+      if (one && this.xform === "scale") ((this.xform = "move"), queueMicrotask(() => this.placeGimbal()));
+      items.push({ type: "choice", options: [{ id: "move", label: "Move" }, { id: "turn", label: "Turn" }, ...(one ? [] : [{ id: "scale", label: "Scale" }])], value: this.xform, onChange: (v) => ((this.xform = v as typeof this.xform), this.panel(), this.placeGimbal()) });
     }
     // A phone has no mouse to draw a box round the points: a finger draws it while this is on.
     if (isCoarse && !this.placing && (!this.live || this.live.kind === "shape" || this.live.kind === "sheet"))

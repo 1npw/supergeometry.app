@@ -446,7 +446,8 @@ sketch. A sketch stays in view until every region of it is used.
   passes through itself shows red and is refused. With edges picked the line
   has Move / Turn / Scale, **Edges** - one menu of what can be done to them
   (Sharp or Smooth edge, Sharp or Smooth loop, Add or Remove edge loop, Fill
-  hole, Bridge holes, Connect edges, Round edge) - **Fill to a plane…** and
+  hole, Bridge holes, Connect edges, Round edge) - **Fill to a plane…** (an
+  edge of a hole's rim) and
   **Select all**, which picks every edge. Delete faces to open it up; tap
   an edge of a hole → **Edges** › **Fill hole** to close it again, or **Fill
   to a plane…** (then tap a plane or a flat face: walls go straight down from

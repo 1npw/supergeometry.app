@@ -26,7 +26,7 @@ import { isCoarse, screenClass } from "../device";
 import { DragTyping, type DragTypingTarget } from "./dragTyping";
 import { Gimbal, GIMBAL_AXES, SCALE_PARTS, type GimbalPart } from "./gimbal";
 import { axisDrag } from "./handles";
-import { FillToPlaneOp, gimbalFrame } from "./ops";
+import { gimbalFrame } from "./ops";
 import type { AppContext, Sel, Tool } from "./tool";
 
 type Pick = { kind: "vert"; i: number } | { kind: "edge"; e: [number, number] } | { kind: "face"; f: number };
@@ -701,7 +701,7 @@ export class FreeformTool implements Tool {
     const loops = this.placing || faces || everything ? [] : this.pickedLoops();
     if (loops.length === 1) items.push({ type: "button", label: "Fill hole", icon: "fill", onClick: () => this.fillHoles(loops) });
     // A hole's rim picked: walls straight down from it to a plane tapped next, and a flat bottom there - only from
-    // these edges (the whole surface's Fill to a plane below takes all of it, and ends the edit).
+    // these edges.
     // (Neither Fill to a plane with a cage point picked: shaping a point, it is not what is asked about.)
     const pointPicked = this.picks.some((x) => x.kind === "vert");
     if (loops.length === 1 && !this.face && !pointPicked)
@@ -722,8 +722,9 @@ export class FreeformTool implements Tool {
       if (runs.length === 2 && !runs.every((r) => r.closed)) items.push({ type: "button", label: "Connect edges", icon: "loft", onClick: () => this.connectRuns(runs) });
     }
     // An open shape can be given a thickness to become a solid - with nothing picked. (With a point, an edge, a face or
-    // everything picked, the line is as on a shape with no hole: its Thickness, the way it goes, Round edge and the
-    // whole surface's Fill to a plane were there with a face picked, which is not what is asked about.)
+    // everything picked, the line is as on a shape with no hole: its Thickness, the way it goes and Round edge were
+    // there with a face picked, which is not what is asked about. Fill to a plane is for what is picked - faces, or a
+    // hole's rim - not on this line: the whole surface's, which ended the edit, is gone from it.)
     if (!isClosed(this.cage) && !this.picks.length) {
       items.push(
         { type: "number", label: "Thickness", value: this.thickness, kind: "length", min: 0, onInput: (v) => ((this.thickness = Math.max(0, v)), this.note("Thickness", false), this.drawThick(), this.panelHint()) },
@@ -744,17 +745,6 @@ export class FreeformTool implements Tool {
             this.thickRound = on;
             this.note(on ? "Round edge" : "Square edge", false);
             this.drawThick();
-          },
-        } as PanelItem],
-        // Or solid down to a plane (no thickness): finish the surface, then pick the plane.
-        ...[{
-          type: "button",
-          label: "Fill to a plane…",
-          icon: "fill",
-          onClick: () => {
-            this.thickness = 0;
-            const id = this.done();
-            if (id) this.app.setTool(new FillToPlaneOp(this.app, id));
           },
         } as PanelItem],
       );

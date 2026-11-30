@@ -1274,7 +1274,10 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           return;
         } catch (err) {
           if (err instanceof Error && err.message === PAST_SIDES) {
-            const solid = fuseAll(startFaces().map(({ face: s, normal }) => basicFaceExtrusion(s, new Vector(normal).multiply(d)) as Shape3D));
+            const starts = startFaces();
+            const solid = fuseAll(starts.map(({ face: s, normal }) => basicFaceExtrusion(s, new Vector(normal).multiply(d)) as Shape3D));
+            // (Where it starts, found now: the face is gone from the body once the pocket is filled.)
+            const apart = f.separate ? starts.map(({ face: s, normal }) => add(pointOnFace(s as unknown as Shape3D, s).p, scale(normal, Math.min(1e-3, d / 2)))) : undefined;
             // The pocket filled first (its floor and walls taken out, as Delete Faces does): its walls, made by a face
             // pushed in, need not lie exactly where the push's sides do - joined as they were, both stayed, a seam
             // inside the body. Not possible: joined to the body as it is.
@@ -1286,7 +1289,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
             } catch {
               // (joined to the body as it is)
             }
-            combine(f.id, "join", f.target, solid, false, ctx, apartFrom());
+            combine(f.id, "join", f.target, solid, false, ctx, apart);
             return;
           }
           // Faces whose neighbours don't enclose them still get a straight push -

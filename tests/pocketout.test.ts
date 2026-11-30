@@ -50,5 +50,21 @@ for (const [d, mode] of [[80, "auto"], [120, "join"]] as const) {
   const r: any = await regenerate([...feats, cut, offset("P", floor, 30, "auto")]);
   check("floor pulled 30 (still inside): the pocket shallower, as before", !r.errors.length && r.bodies[0].faces.some((f: any) => Math.abs(f.center[2] - 61) < 1e-6), r.errors);
 }
+// A tilted ellipse pocket cut into the block's side, beside the boss on top: its floor pulled out flush and past.
+// (Where the push starts was looked for again after the pocket was filled - the floor gone, a face of the boss found
+// instead: "Only flat faces can be used here".)
+{
+  const SIDE: PlaneDef = { origin: [-150, 0, 0], xDir: [0, -1, 0], normal: [-1, 0, 0] };
+  const tilted: SketchEntity[] = [{ id: "t", kind: "ellipse", center: [-50, 35], rx: 28.284271247461902, ry: 21.213203435596427, rotation: -Math.PI / 4 } as unknown as SketchEntity];
+  const side: Feature[] = [...feats, sk("s2", SIDE, tilted), ex("E", "s2", tilted, -33, "auto")];
+  const rs: any = await regenerate(side);
+  const fl = rs.bodies[0].faces.find((f: any) => Math.abs(f.center[0] + 117) < 1e-6);
+  for (const d of [33, 69]) {
+    const r: any = await regenerate([...side, offset("P", fl, d, "auto")]);
+    const fs = r.bodies[0]?.faces ?? [];
+    const out = fs.filter((f: any) => f.type === "PLANE" && Math.abs(f.center[0] + 117 + d) < 1e-6);
+    check(`side pocket's floor pulled ${d}: ${d === 33 ? "flush, the side plain again" : "a boss on the side"}, the top boss kept`, !r.errors.length && r.bodies.length === 1 && fs.length === (d === 33 ? 8 : 10) && out.length === 1 && shapeValid(body()), { errors: r.errors, faces: fs.length });
+  }
+}
 console.log(failed ? `${failed} FAILED` : "all ok");
 process.exit(failed ? 1 : 0);

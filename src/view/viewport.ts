@@ -1355,6 +1355,9 @@ export class Viewport {
         this.highlightGroup.add(dot);
         return;
       }
+      // (A face the body shown has not got: a pick a rebuild behind - Cancel puts back what was picked before a tool
+      // while its draft is still shown. The rebuild that follows drops or keeps it.)
+      if (h.kind === "face" && !b.data.faces[h.face]) return;
       if (h.kind === "body" || h.kind === "face") {
         const groups = h.kind === "body" ? b.data.faceGroups : b.data.faceGroups.filter((g) => g.face === h.face);
         const idx: number[] = [];

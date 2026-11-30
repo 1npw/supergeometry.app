@@ -1,5 +1,5 @@
-// More → Feedback: a bug report or a suggestion, posted on the app's GitHub
-// issues, or a discussion, on its subreddit. The app has no server and no
+// More → Feedback: a bug report, posted on the app's GitHub issues, or a
+// suggestion or a discussion, on its subreddit. The app has no server and no
 // account, so it can't post by itself: it opens the site's own "new post" page
 // in a new tab with the title and the text filled in, and the person posts it
 // there (signed in). Nothing from the project goes along - only what's typed
@@ -79,7 +79,7 @@ export function showFeedback(opts: { project?: FeedbackProject; say?: (text: str
   head.append(closeBtn);
 
   const list = el("div", "dialog-list");
-  // (What it is decides where it goes: a bug or a suggestion to GitHub's issues, a discussion to Reddit - the button
+  // (What it is decides where it goes: a bug to GitHub's issues, a suggestion or a discussion to Reddit - the button
   // says which. A row of its own to choose was one thing more to read.)
   let kind: Kind = "bug";
   const kinds = el("div", "chip-list feedback-kinds");
@@ -139,7 +139,8 @@ export function showFeedback(opts: { project?: FeedbackProject; say?: (text: str
   row.append(post);
   for (const b of row.querySelectorAll("button")) b.type = "button";
 
-  const github = () => kind !== "talk";
+  // (Only a bug report goes to GitHub - and only it can take the project along.)
+  const github = () => kind === "bug";
   const paint = () => {
     post.disabled = !title.value.trim();
     if (postName) postName.textContent = github() ? "Post on GitHub " : "Post on Reddit ";

@@ -452,8 +452,16 @@ export class QuickActions {
   }
 }
 
-/** A short name under the icon ("Move/Rotate Edge" → "Move"). */
+/**
+ * The quick buttons' own names, where the first word alone isn't the one wanted: an edge's Move/Rotate is Edge. (Only
+ * on the round buttons - its line at the bottom, the menus and the button's tip keep the tool's whole name.)
+ */
+const QUICK_NAMES: Record<string, string> = { "Move/Rotate Edge": "Edge" };
+
+/** A short name under the icon ("Move/Rotate Face" → "Move"). */
 function shortName(label: string): string {
+  const own = QUICK_NAMES[label];
+  if (own) return own;
   const s = label.replace(/…$/, "").split(/[/ –]/)[0];
   return s.length > 14 ? s.slice(0, 13) + "…" : s;
 }

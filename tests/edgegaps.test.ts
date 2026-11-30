@@ -2,9 +2,10 @@
 // along the sketch's X and Y, to the nearest edge each way (src/sketch/edgeGaps.ts): a shape with a centre (circle,
 // rectangle, polygon, ellipse) from its centre, as a hole is; a closed outline from its nearest side. Checked on a
 // plain plate, a plate with rounded corners, an L-shaped face whose inner corner sticks out between the shape's
-// corners, a face with a hole the shape is drawn round, and shapes that cross an edge (no gaps then).
+// corners, a face with a hole the shape is drawn round, and shapes that cross an edge (no gaps then). In a sketch with
+// no face: the shape of the sketch drawn round it (the smallest, a loop of lines too), and none when there is none.
 import type { SketchEntity, Vec2 } from "../src/doc/types";
-import { edgeGaps, gapThatWay } from "../src/sketch/edgeGaps";
+import { edgeGaps, enclosing, gapThatWay } from "../src/sketch/edgeGaps";
 
 let failed = 0;
 const check = (name: string, ok: boolean, info = "") => {
@@ -102,6 +103,26 @@ const plate = loop([0, 0], [100, 0], [100, 60], [0, 60]);
   const flush = edgeGaps(box(5, 30, 10, 6), plate);
   check("outline up against an edge: a gap of 0, towards that edge", near(flush?.[0]?.d, 0) && flush?.[0]?.sign === -1, JSON.stringify(flush?.[0]));
   check("outline up against an edge: the other way is the far edge", near(gapThatWay(box(5, 30, 10, 6), plate, 0, 1), 90));
+}
+
+// ---- a sketch with no face: the shape round it
+{
+  const big: SketchEntity = { id: "big", kind: "rect", center: [50, 30], w: 100, h: 60, rotation: 0 };
+  const small = circle(30, 20, 5);
+  const round = enclosing(small, [big, small]);
+  check("plain sketch: a circle in a rectangle is measured to the rectangle", round?.length === 1 && round[0].id === "big", JSON.stringify(round?.map((e) => e.id)));
+  const g = round && edgeGaps(small, round);
+  check("plain sketch: from the circle's centre to the rectangle's sides", near(g?.[0]?.d, 30) && near(g?.[1]?.d, 20) && g?.[0]?.edge === "big", JSON.stringify(g));
+  const mid: SketchEntity = { id: "mid", kind: "rect", center: [35, 30], w: 50, h: 40, rotation: 0 };
+  check("plain sketch: the smallest shape round it", enclosing(small, [big, mid, small])?.map((e) => e.id).join() === "mid");
+  const beside: SketchEntity = { id: "beside", kind: "circle", center: [70, 30], radius: 8 };
+  check("plain sketch: a shape beside it is not round it", enclosing(small, [big, beside, small])?.map((e) => e.id).join() === "big");
+  check("plain sketch: nothing round it, nothing to measure to", enclosing(circle(150, 20, 5), [big]) === null);
+  check("plain sketch: the big one has nothing round it", enclosing(big, [big, small]) === null);
+  const lines = loop([0, 0], [80, 0], [80, 40], [0, 40]);
+  const inLines = enclosing(small, [...lines, small]);
+  check("plain sketch: a loop of lines round it", inLines?.length === 4 && near(edgeGaps(small, inLines!)?.[1]?.d, 20), JSON.stringify(inLines?.map((e) => e.id)));
+  check("plain sketch: construction curves are no shape", enclosing(small, [{ ...big, construction: true } as SketchEntity, small]) === null);
 }
 
 console.log(failed ? `${failed} FAILED` : "all ok");

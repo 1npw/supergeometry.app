@@ -240,12 +240,17 @@ ellipse or closed outline) and two boxes show how far it is from the face's
 edges: along the sketch's X and along its Y, to the nearest edge each way, as
 a hole shows its sizes from the edges. A rectangle, circle, polygon or ellipse
 is measured from its centre; a closed outline of lines or curves, from its
-nearest side. They follow
-the shape as you drag it. Type a value in one and press Enter: the shape moves
-to that distance from that edge and stays there. The face made bigger or
-smaller later, it keeps that distance from that edge (a straight edge square
-to the axis; from a round edge it is only moved). The box then gives way to a
-dimension on the sketch, which you tap to change like any other.
+nearest side. They follow the shape as you drag it. Type a value in one and
+press Enter: the shape moves to that distance from that edge and stays there.
+The face made bigger or smaller later, it keeps that distance from that edge
+(a straight edge square to the axis; from a round edge it is only moved). The
+box then gives way to a dimension on the sketch, which you tap to change like
+any other.
+
+In a sketch on a plane (XY, XZ, YZ or one of your own), a closed shape drawn
+inside a bigger one shows the same boxes, measured to the bigger shape's sides:
+the smallest closed shape round it, or a loop of lines. Typed, it stays that far
+from that side when the bigger shape changes size.
 
 A line begun on the end of another line shows, dashed in yellow, where that
 line would carry on: aim along it and the pointer snaps onto it (**In line**),

@@ -60,7 +60,7 @@ import { FONTS, importFont, textEntities } from "../sketch/text";
 import type { TextAlign } from "../sketch/textLayout";
 import { DragTyping } from "./dragTyping";
 import { DimWidget } from "./annotate";
-import { closedShape, edgeGaps, gapCentre, gapThatWay } from "../sketch/edgeGaps";
+import { closedShape, edgeGaps, enclosing, gapCentre, gapThatWay } from "../sketch/edgeGaps";
 import { PatternBox } from "./patternBox";
 import { axisDrag, Handle } from "./handles";
 import { ExtrudeOp, LoftOp, RevolveOp, SweepOp } from "./ops";
@@ -1144,7 +1144,7 @@ export class SketchTool implements Tool {
     if (c.type === "dim" || c.type === "distance") {
       const kind = c.prop === "angle" ? "angle" : "length";
       this.app.ui.showPanel({
-        title: titled(`${c.prop ?? "distance"} dimension`),
+        title: titled(c.type === "distance" && (c.prop === "x" || c.prop === "y") ? `${c.prop.toUpperCase()} distance` : `${c.prop ?? "distance"} dimension`),
         items: [
           {
             type: "number",
@@ -1508,6 +1508,9 @@ export class SketchTool implements Tool {
    * permitting) and is held there: a distance from the edge, which is followed (a curve of the sketch on it) - the
    * face made bigger, the shape stays that far from that edge. Held, that box goes: the distance is on the sketch,
    * typed into there like any other. They follow it as it is dragged.
+   *
+   * In a sketch with no face under it, the same from the smallest closed shape of the sketch drawn round it (see
+   * gapOutline): held from that shape's side, it stays that far from that side when the shape round it changes.
    */
   private gapDims: { id: string; boxes: (DimWidget | null)[]; ways: (Way | null)[]; typed: ({ v: number; text: string } | null)[] } | null = null;
   private closeGapDims(): void {
@@ -1531,10 +1534,20 @@ export class SketchTool implements Tool {
     return id && !id.startsWith(LINKED) ? id : null;
   }
 
+  /**
+   * What a shape's gaps are measured to: the face's edges, on a face; else the closed shape (or loop of curves) of the
+   * sketch drawn round it. Empty: nothing.
+   */
+  private gapOutline(e: SketchEntity, entities = this.entities): SketchEntity[] {
+    if (!closedShape(e)) return [];
+    if (this.outline.length) return this.outline;
+    return enclosing(e, entities) ?? [];
+  }
+
   private refreshGapDims(): void {
     const id = this.gapShape();
     const e = id ? this.entities.find((x) => x.id === id) : undefined;
-    const outline = e && closedShape(e) ? this.outline : [];
+    const outline = e ? this.gapOutline(e) : [];
     const gaps = e && outline.length ? edgeGaps(e, outline) : null;
     if (!id || !gaps || (!gaps[0] && !gaps[1])) return this.closeGapDims();
     if (this.gapDims?.id !== id) {
@@ -1580,12 +1593,15 @@ export class SketchTool implements Tool {
   }
 
   /**
-   * The shape's distances from edges it is held from (a followed edge's line: from its centre, or from the shape for
-   * one without a centre), and the axis each is along.
+   * The shape's distances from edges it is held from, and the axis each is along: from a line square to an axis (a
+   * followed edge of the face, or a side of the shape round it) to its centre, or to the shape for one without a
+   * centre; or its centre along X or Y from a corner of the shape round it.
    */
   private heldGaps(id: string): { c: SketchConstraint; axis: 0 | 1 }[] {
     return this.constraints.flatMap((c) => {
-      if (c.type !== "distance" || !c.curves?.[0]?.startsWith(LINKED)) return [];
+      if (c.type !== "distance") return [];
+      if (c.pts?.length === 3 && (c.prop === "x" || c.prop === "y") && c.pts[2].e === id && c.pts[2].p === "c") return [{ c, axis: c.prop === "x" ? 0 : 1 }];
+      if (!c.curves?.length) return [];
       const fromCentre = c.pts?.length === 1 && c.pts[0].e === id && c.pts[0].p === "c" && c.curves.length === 1;
       const fromShape = !c.pts?.length && c.curves.length === 2 && c.curves[1] === id;
       if (!fromCentre && !fromShape) return [];
@@ -1619,7 +1635,8 @@ export class SketchTool implements Tool {
   private moveToGap(id: string, way: Way, v: number, expr?: string): void {
     const { axis, sign } = way;
     const e = this.entities.find((x) => x.id === id);
-    const now = e && gapThatWay(e, this.outline, axis, sign);
+    const outline = e ? this.gapOutline(e) : [];
+    const now = e && outline.length ? gapThatWay(e, outline, axis, sign) : null;
     if (!e || now === null || now === undefined) return;
     const shift = (now - v) * sign;
     if (Math.abs(shift) < 1e-12) return;
@@ -1631,25 +1648,25 @@ export class SketchTool implements Tool {
     const d: Vec2 = axis === 0 ? [shift, 0] : [0, shift];
     const exact = moved && shifted(e, d);
     if (moved && exact && sameShape(moved, exact, 1e-6 * Math.max(1, Math.abs(shift)))) moved = exact;
-    const got = moved && gapThatWay(moved, this.outline, axis, sign);
+    // (What it is measured to, as the solve left it: the shape round it may have moved with it.)
+    const ids = new Set(outline.map((x) => x.id));
+    const after = this.outline.length ? this.outline : (r.ok ? r.entities : []).filter((x) => ids.has(x.id));
+    const got = moved && gapThatWay(moved, after, axis, sign);
     // (Not moved: the boxes made again, with what it is from the edges still - not the number typed.)
     const no = (why: string) => {
       this.closeGapDims();
       this.refreshGapDims();
       this.app.ui.toast(why, "error");
     };
-    if (moved && !edgeGaps(moved, this.outline)) return no("That would take it over the edge of the face");
+    if (moved && !edgeGaps(moved, after)) return no(this.outline.length ? "That would take it over the edge of the face" : "That would take it over the edge of the shape round it");
     if (!moved || got === null || got === undefined || Math.abs(got - v) > 1e-6 * Math.max(1, v)) return no("Its constraints hold it where it is: it can't move that way");
     const at = r.entities.map((x) => (x.id === id ? moved! : x));
     this.opLabel = "Distance from edge";
     // Held from the edge: the distance replaces one it had from an edge along the same axis (two would squeeze it).
-    const tie = way.line && way.edge && squareTo(way.line[0], way.line[1]) === axis ? this.followEdge(way.edge) : null;
+    const tie = this.gapTie(e, way, v, expr);
     if (tie) {
       const was = new Set(this.heldGaps(id).filter((h) => h.axis === axis).map((h) => h.c.id));
-      const c: SketchConstraint = gapCentre(e)
-        ? { id: uid(), type: "distance", pts: [{ e: id, p: "c" }], curves: [tie.id], value: v, ...(expr ? { expr } : {}) }
-        : { id: uid(), type: "distance", curves: [tie.id, id], value: v, ...(expr ? { expr } : {}) };
-      const res = addStrict(tie.add ? [...at, tie.add] : at, this.constraints.filter((x) => !was.has(x.id)), [c]);
+      const res = addStrict(tie.add ? [...at, tie.add] : at, this.constraints.filter((x) => !was.has(x.id)), [tie.c]);
       if (res.ok) {
         this.commit(res.result.entities, res.constraints, tie.link ? [tie.link] : []);
         return this.keepPicked(id);
@@ -1657,6 +1674,34 @@ export class SketchTool implements Tool {
     }
     this.commit(at);
     this.keepPicked(id);
+  }
+
+  /**
+   * What holds a shape `v` from the edge a gap box measured to: a distance from that edge's line (a followed edge of
+   * the face, or a line of the shape round it) to the shape's centre - or to the shape, for one without a centre; from a
+   * side of a rectangle, polygon or closed outline round it, its centre's distance along the axis from that side (its
+   * two ends, kept square to the axis). Null: nothing holds it there (a round edge, one not square to the axis): it is only moved.
+   */
+  private gapTie(e: SketchEntity, way: Way, v: number, expr?: string): { c: SketchConstraint; add?: SketchEntity; link?: EdgeLink } | null {
+    const { axis } = way;
+    if (!way.line || !way.edge || squareTo(way.line[0], way.line[1]) !== axis) return null;
+    const more = expr ? { expr } : {};
+    const fromLine = (line: string): SketchConstraint =>
+      gapCentre(e) ? { id: uid(), type: "distance", pts: [{ e: e.id, p: "c" }], curves: [line], value: v, ...more } : { id: uid(), type: "distance", curves: [line, e.id], value: v, ...more };
+    if (this.outline.length) {
+      const f = this.followEdge(way.edge);
+      return f ? { c: fromLine(f.id), add: f.add, link: f.link } : null;
+    }
+    const side = this.entities.find((x) => x.id === way.edge);
+    if (!side) return null;
+    if (side.kind === "line") return { c: fromLine(side.id) };
+    if (!gapCentre(e)) return null;
+    const [a, b] = way.line;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const corner = (at: Vec2) => pointsOf(side).find((q) => q.p !== "c" && Math.hypot(q.at[0] - at[0], q.at[1] - at[1]) < 1e-6 * Math.max(1, L));
+    const [ca, cb] = [corner(a), corner(b)];
+    // (The side's two ends: it is held square to the axis too.)
+    return ca && cb ? { c: { id: uid(), type: "distance", pts: [{ e: side.id, p: ca.p }, { e: side.id, p: cb.p }, { e: e.id, p: "c" }], prop: axis === 0 ? "x" : "y", value: v, ...more } } : null;
   }
 
   /** After a typed move: the shape still picked (picked by its inside, the commit put its arrow away) - its boxes stay. */

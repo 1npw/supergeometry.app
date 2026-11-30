@@ -352,6 +352,13 @@ function residuals(c: SketchConstraint, get: Lookup): number[] {
         // (The turn as a length - the second line's end off the first's way - so it weighs as the distance does.)
         return [distPointLine(mid, l.a, l.b) - c.value, (d1[0] * d2[1] - d1[1] * d2[0]) * len];
       }
+      // Along X or along Y only: a shape's centre (the last point) from a side of the shape round it (its two ends),
+      // the side kept square to that axis (else the shape round it would turn a little to meet it).
+      if ((c.prop === "x" || c.prop === "y") && c.pts?.length === 3) {
+        const [s0, s1, m] = c.pts.map(P);
+        const k = c.prop === "x" ? 0 : 1;
+        return s0 && s1 && m ? [Math.abs(m[k] - s0[k]) - c.value, s1[k] - s0[k]] : [];
+      }
       const [a, b] = (c.pts ?? []).map(P);
       return a && b ? [Math.hypot(a[0] - b[0], a[1] - b[1]) - c.value] : [];
     }
@@ -1513,6 +1520,7 @@ export function swapLineEnds(constraints: SketchConstraint[], swapped: string[],
 /** Short name of a constraint for messages ("angle dimension", "parallel"). */
 export function constraintName(c: SketchConstraint): string {
   if (c.type === "dim") return `${c.prop === "angle" ? "angle" : (c.prop ?? "size")} dimension`;
+  if (c.type === "distance" && (c.prop === "x" || c.prop === "y")) return `${c.prop.toUpperCase()} distance`;
   if (c.type === "fix") return "lock";
   if (c.type === "pattern") return "pattern link";
   if (c.type === "follow") return c.how?.mirror ? "mirror link" : "offset link";
@@ -1558,6 +1566,10 @@ export function copiedConstraints(constraints: SketchConstraint[], ids: Map<stri
     }
     if (!c.pts?.length && l?.kind === "line" && k?.kind === "line") return distPointLine([(k.a[0] + k.b[0]) / 2, (k.a[1] + k.b[1]) / 2], l.a, l.b);
     if (!c.pts?.length && l?.kind === "line" && k) return gapToLine(k, l.a, l.b)?.d ?? null;
+    if ((c.prop === "x" || c.prop === "y") && c.pts?.length === 3) {
+      const [s0, m] = [P(c.pts[0]), P(c.pts[2])];
+      return s0 && m ? Math.abs(m[c.prop === "x" ? 0 : 1] - s0[c.prop === "x" ? 0 : 1]) : null;
+    }
     const [a, b] = (c.pts ?? []).map(P);
     return a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : null;
   };

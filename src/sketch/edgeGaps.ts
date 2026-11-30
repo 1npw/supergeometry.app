@@ -7,9 +7,13 @@
 // between two corners of the shape). A curved edge is met where it really is, not on a few straight pieces of it.
 // A shape with a centre (a circle, a rectangle, a polygon, an ellipse) is measured from its centre instead, as a hole
 // is: straight out from it to the first edge each way.
+//
+// In a sketch with no face under it, the edges are those of the smallest closed shape (or loop of curves) of the
+// sketch drawn round it (see enclosing).
 
 import type { SketchEntity, Vec2 } from "../doc/types";
-import { closestOnPrim, entityPrims, evalPrim, type Prim } from "./curves";
+import { closestOnPrim, entityPrims, evalPrim, pointInPoly, polyArea, type Prim } from "./curves";
+import { arrangement } from "./regions";
 
 export interface EdgeGap {
   /** The point of the shape the gap starts at, and the point of the edge it ends at. */
@@ -273,6 +277,28 @@ export function edgeGaps(shape: SketchEntity, outline: SketchEntity[]): [EdgeGap
     return minus.d < plus.d - 1e-9 ? minus : plus;
   };
   return [nearer(0), nearer(1)];
+}
+
+/**
+ * In a sketch with no face under it: the curves of the smallest closed shape (or loop of curves) of the sketch the
+ * shape lies wholly inside, what its gaps are measured to. Null: none round it. Construction curves are not shapes.
+ */
+export function enclosing(shape: SketchEntity, entities: SketchEntity[]): SketchEntity[] | null {
+  if (!closedShape(shape)) return null;
+  const others = entities.filter((e) => e.id !== shape.id && !e.construction);
+  const at = entityPrims(shape).flatMap(keyPoints)[0];
+  if (!others.length || !at) return null;
+  const arr = arrangement(others);
+  const round = arr.regions
+    .filter((r) => pointInPoly(at, r.outer.poly))
+    .map((r) => ({ r, area: Math.abs(polyArea(r.outer.poly)) }))
+    .sort((a, b) => a.area - b.area);
+  for (const { r } of round) {
+    const ids = new Set(r.outer.pieces.map((p) => arr.prims[arr.pieces[p.piece].prim].src));
+    const outline = others.filter((e) => ids.has(e.id));
+    if (edgeGaps(shape, outline)) return outline;
+  }
+  return null;
 }
 
 /** That one gap again, measured the same way (after the shape moved). */

@@ -7,7 +7,7 @@ import opencascade from "replicad-opencascadejs";
 import { setOC } from "replicad";
 import { regenerate } from "../src/kernel/engine";
 import { arrangement, regionRef } from "../src/sketch/regions";
-import { gapToLine, solve } from "../src/sketch/constraints";
+import { gapToLine, pointsOf, solve } from "../src/sketch/constraints";
 import type { EdgeRef, Feature, PlaneDef, SketchConstraint, SketchEntity, Vec2 } from "../src/doc/types";
 
 setOC(await (opencascade as unknown as () => Promise<any>)());
@@ -42,6 +42,24 @@ const near = (a: number | undefined, b: number, tol = 1e-6) => a !== undefined &
   const r = solve([wall, c], cs);
   const C = r.entities.find((e) => e.id === "c") as Extract<SketchEntity, { kind: "circle" }>;
   check("circle held 6 from a line, made 10 across: its side is 6 from the line", r.ok && near(C.radius, 5, 1e-6) && near(C.center[0] - 5, 6, 1e-6), C);
+}
+
+// ---- a sketch with no face: a circle's centre held 10 along X from the left side of the rectangle round it
+{
+  const big: SketchEntity = { id: "big", kind: "rect", center: [50, 30], w: 100, h: 60, rotation: 0 };
+  const c: SketchEntity = { id: "c", kind: "circle", center: [30, 20], radius: 5 };
+  const left = pointsOf(big).filter((q) => q.p !== "c" && Math.abs(q.at[0]) < 1e-9);
+  const x: SketchConstraint = { id: "x", type: "distance", pts: [{ e: "big", p: left[0].p }, { e: "big", p: left[1].p }, { e: "c", p: "c" }], prop: "x", value: 10 };
+  const r = solve([big, c], [x], { drag: [{ ref: { e: "c", p: "c" }, to: [10, 20] }] });
+  const C = r.entities.find((e) => e.id === "c") as Extract<SketchEntity, { kind: "circle" }>;
+  check("X distance from a side: the centre goes 10 from that side, Y as it was", r.ok && near(C.center[0], 10, 1e-6) && near(C.center[1], 20, 1e-6), C);
+  // The rectangle made 40 wider (its size typed): the circle stays 10 from its left side, and it does not turn.
+  const dims: SketchConstraint[] = [x, { id: "w", type: "dim", curves: ["big"], prop: "w", value: 140 }, { id: "h", type: "dim", curves: ["big"], prop: "h", value: 60 }];
+  const wide = solve(r.entities, dims);
+  const C2 = wide.entities.find((e) => e.id === "c") as Extract<SketchEntity, { kind: "circle" }>;
+  const B2 = wide.entities.find((e) => e.id === "big") as Extract<SketchEntity, { kind: "rect" }>;
+  check("the rectangle made wider: the circle 10 from its left side", wide.ok && near(B2.w, 140, 1e-6) && near(C2.center[0] - (B2.center[0] - B2.w / 2), 10, 1e-5), [B2.center, B2.w, C2.center]);
+  check("the rectangle made wider: it does not turn", near(Math.sin(2 * B2.rotation), 0, 1e-6), B2.rotation);
 }
 
 // ---- a plate, a rectangle on its top held 5 from its left side: the plate made 20 wider to the left

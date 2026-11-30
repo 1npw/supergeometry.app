@@ -525,9 +525,12 @@ export class FreeformTool implements Tool {
       });
     }
     const faces = this.picks.filter((p) => p.kind === "face").length;
+    // (Add detail right after Extrude face, wherever that is on the line - Move, Turn or Scale - not at its far end.)
+    const detailBeside = !!faces && !this.placing;
     if (faces && !this.placing) {
       items.push(
         { type: "button", label: `Extrude face${faces > 1 ? "s" : ""}`, icon: "extrude", onClick: () => this.extrudeSelected() },
+        { type: "button", label: "Add detail", icon: "patternLinear", onClick: () => this.addDetail() },
         { type: "button", label: "Inset", icon: "offset", onClick: () => this.insetSelected() },
       );
     }
@@ -627,8 +630,8 @@ export class FreeformTool implements Tool {
       items,
       actions: [
         { id: "all", label: "Select all", icon: "pointer", run: () => ((this.picks = this.cage.verts.map((_, i) => ({ kind: "vert" as const, i }))), this.selectionChanged()) },
-        // Twice as many cage points everywhere, same shape (for finer shaping).
-        { id: "refine", label: "Add detail", icon: "patternLinear", run: () => this.addDetail() },
+        // Twice as many cage points everywhere, same shape (for finer shaping). (Beside Extrude face when that is there.)
+        ...(detailBeside ? [] : [{ id: "refine", label: "Add detail", icon: "patternLinear" as const, run: () => this.addDetail() }]),
       ],
       onDone: () => this.done(),
       onCancel: () => this.cancel(),

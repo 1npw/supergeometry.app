@@ -42,7 +42,7 @@ export const UPDATES: Update[] = [
     ],
     fixed: [
       "Edit Freeform: with faces picked, a box dragged from empty space (Drag to select on a touch screen) picks more faces: every face whose middle is inside it, those behind too, as it does points. It picked their points, and let the faces go.",
-      "Edit Freeform: the way an open shape's Thickness goes is on the line as Direction, whichever is chosen. Tap it for Up, Down or Symmetric, the chosen one lit (the line said just Up, Down or Symmetric, which didn't say what went that way).",
+      "Edit Freeform: the way an open shape's Thickness goes is named on the line: Direction, small over the way chosen (Up, Down or Symmetric). Tap it to choose another. The line said just Up, Down or Symmetric, which didn't say what went that way.",
       "Edit Freeform: Bridge faces is on the line only for two faces apart. Two that touch (side by side, or at a corner) can't be bridged, and the button was there only to say so.",
       "Edit Freeform's line has no X (Cancel) beside the tick any more: it closed the edit keeping what was done, just as the tick does.",
       "Edit Freeform: the line no longer says \"1 edge\" in front of it - that was what was picked before it opened, not what is picked in it. And Sharp edge is offered only for edges inside the shape: on an open edge (a hole's rim) it did nothing.",

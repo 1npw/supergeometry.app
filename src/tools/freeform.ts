@@ -731,8 +731,9 @@ export class FreeformTool implements Tool {
     if (!isClosed(this.cage) && !this.picks.length) {
       items.push(
         { type: "number", label: "Thickness", value: this.thickness, kind: "length", min: 0, onInput: (v) => ((this.thickness = Math.max(0, v)), this.note("Thickness", false), this.drawThick(), this.panelHint()) },
-        // (Named for what it sets, whichever way is chosen: "Up" alone on the line didn't say what went up.)
-        { type: "choice", menu: "Direction", options: [{ id: "up", label: "Up" }, { id: "down", label: "Down" }, { id: "both", label: "Symmetric" }], value: this.thickSide, onChange: (v) => {
+        // (Named for what it sets - Direction, small over the way chosen: "Up" alone on the line didn't say what went
+        // up, and the name alone didn't say which way.)
+        { type: "choice", label: "Direction", options: [{ id: "up", label: "Up" }, { id: "down", label: "Down" }, { id: "both", label: "Symmetric" }], value: this.thickSide, onChange: (v) => {
             this.thickSide = v as typeof this.thickSide;
             // A side picked with no thickness yet makes it solid (2 thick), not nothing.
             if (!(this.thickness > 0)) this.thickness = 2;

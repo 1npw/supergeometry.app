@@ -1514,9 +1514,26 @@ export class SketchTool implements Tool {
     this.gapDims?.boxes.forEach((b) => b?.dispose());
     this.gapDims = null;
   }
+  /**
+   * The one shape picked, however it was picked: its outline, a point of it (a tap near the middle of a small shape
+   * lands on its centre), or the shape's inside (its extrude arrow up). Null: nothing, or more than one thing.
+   */
+  private gapShape(): string | null {
+    if (this.kind !== "select" || this.phase !== "draw" || !this.plane) return null;
+    const own = new Set([...this.selected, ...this.selPts.map((r) => r.e)]);
+    let id: string | undefined;
+    if (own.size === 1) id = [...own][0];
+    else if (!own.size && this.sketchId && this.regionArrow?.sel.length === 1 && this.regionArrow.sel[0].kind === "profile") {
+      // The inside of one shape (not the face around it, which the face's edges bound too).
+      const curves = arrangement(this.app.sketchCurves(this.sketchId)).regions[this.regionArrow.sel[0].region]?.curves ?? [];
+      if (new Set(curves).size === 1) id = curves[0];
+    }
+    return id && !id.startsWith(LINKED) ? id : null;
+  }
+
   private refreshGapDims(): void {
-    const id = this.kind === "select" && this.phase === "draw" && this.plane && this.selected.size === 1 && !this.selPts.length ? [...this.selected][0] : null;
-    const e = id && !id.startsWith(LINKED) ? this.entities.find((x) => x.id === id) : undefined;
+    const id = this.gapShape();
+    const e = id ? this.entities.find((x) => x.id === id) : undefined;
     const outline = e && closedShape(e) ? this.outline : [];
     const gaps = e && outline.length ? edgeGaps(e, outline) : null;
     if (!id || !gaps || (!gaps[0] && !gaps[1])) return this.closeGapDims();
@@ -1627,11 +1644,20 @@ export class SketchTool implements Tool {
       const res = addStrict(tie.add ? [...at, tie.add] : at, this.constraints.filter((x) => !was.has(x.id)), [c]);
       if (res.ok) {
         this.commit(res.result.entities, res.constraints, tie.link ? [tie.link] : []);
-        this.refreshGapDims();
-        return;
+        return this.keepPicked(id);
       }
     }
     this.commit(at);
+    this.keepPicked(id);
+  }
+
+  /** After a typed move: the shape still picked (picked by its inside, the commit put its arrow away) - its boxes stay. */
+  private keepPicked(id: string): void {
+    if (this.gapShape() !== id) {
+      this.selected = new Set([id]);
+      this.selPts = [];
+      this.selectionChanged();
+    }
     this.refreshGapDims();
   }
 
@@ -5491,6 +5517,7 @@ export class SketchTool implements Tool {
     this.regionArrow = { sel, handle };
     this.app.setSelection(sel);
     this.showRegionQuick(sel, src, fr);
+    this.refreshGapDims();
   }
 
   /**
@@ -5531,6 +5558,7 @@ export class SketchTool implements Tool {
     this.regionArrow = null;
     this.app.setSelection([]);
     this.setHint();
+    this.refreshGapDims();
   }
 
   /** The arrow dragged: Extrude takes over (at 0, following this drag). */

@@ -1996,12 +1996,14 @@ export class UI {
       // button, and one stray tap deleted a whole extrude.
       const del = iconButton("trash", "Delete", () => undefined);
       twoTap(del, `history:${f.id}`, () => h.remove(f.id));
-      // A sketch's own steps fold out under it (closed by default).
-      const steps = f.type === "sketch" ? (f.log ?? []) : [];
+      // A sketch's own steps fold out under it (closed by default) - and what a freeform, or an Edit Freeform, did.
+      const ffLog = f.type === "freeform" || f.type === "freeformEdit" ? (f.log ?? []) : [];
+      const steps = f.type === "sketch" ? (f.log ?? []) : ffLog;
       if (steps.length) {
         const open = this.openSteps.has(f.id);
         const caret = el("button", "history-caret", open ? "▾" : "▸");
-        caret.title = open ? "Hide the steps in this sketch" : `Show the ${steps.length} step${steps.length > 1 ? "s" : ""} in this sketch`;
+        const what = f.type === "sketch" ? "in this sketch" : "this edit made";
+        caret.title = open ? `Hide the steps ${what}` : `Show the ${steps.length} step${steps.length > 1 ? "s" : ""} ${what}`;
         caret.addEventListener("click", (e) => {
           e.stopPropagation();
           if (this.openSteps.has(f.id)) this.openSteps.delete(f.id);
@@ -2053,6 +2055,19 @@ export class UI {
           // (Which of the sketch's steps it is: one that can be opened again is, with its tool and its values.)
           const index = steps.indexOf(s);
           row.addEventListener("click", () => h.edit(f.id, still, index));
+          sub.append(row);
+        }
+        this.historyList.append(sub);
+      }
+      // What a freeform's edit did, change by change (Move face, Turn 2 faces, Add detail…): a tap opens the edit.
+      if (ffLog.length && this.openSteps.has(f.id)) {
+        const shownSteps = ffLog.length > 12 ? ffLog.slice(-12) : ffLog;
+        const sub = el("li", "history-steps");
+        if (ffLog.length > shownSteps.length) sub.append(el("div", "history-step more", `… ${ffLog.length - shownSteps.length} earlier`));
+        for (const s of shownSteps) {
+          const row = el("button", "history-step", `${s.op}${s.n > 1 ? ` ×${s.n}` : ""}`);
+          row.title = "Open this edit again";
+          row.addEventListener("click", () => h.edit(f.id));
           sub.append(row);
         }
         this.historyList.append(sub);

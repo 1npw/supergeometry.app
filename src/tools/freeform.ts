@@ -11,7 +11,7 @@
 import { Box3, BufferAttribute, BufferGeometry, DoubleSide, Sprite, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Points, Raycaster, Vector2, Vector3 } from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import type { FaceFreeformFeature, Feature, FreeformEditFeature, FreeformFeature, FreeformFollow, PlaneDef, TransformFeature, Vec3 } from "../doc/types";
+import type { FaceFreeformFeature, Feature, FreeformEditFeature, FreeformFeature, FreeformFollow, FreeformLog, PlaneDef, TransformFeature, Vec3 } from "../doc/types";
 import { cageKey } from "../doc/freeformEdits";
 import { isExpression } from "../ui/ui";
 import { faceCage, facesNormal, liftOnto, onCorners, toFaces } from "../freeform/faceGrid";
@@ -138,8 +138,28 @@ export class FreeformTool implements Tool {
   /** The last tap that picked a face (tap there again: the face behind it). */
   private lastFaceTap: { x: number; y: number; t: number; f: number } | null = null;
   /** Cage changes made in this edit, for Undo/Redo. */
-  private past: { cage: Cage; picks: Pick[]; follows?: Follow[] }[] = [];
-  private future: { cage: Cage; picks: Pick[]; follows?: Follow[] }[] = [];
+  private past: { cage: Cage; picks: Pick[]; follows?: Follow[]; log?: FreeformLog }[] = [];
+  private future: { cage: Cage; picks: Pick[]; follows?: Follow[]; log?: FreeformLog }[] = [];
+  /** What this edit has done so far, for History (as a sketch's steps): Move face, Turn 2 faces, Add detail… */
+  private log: FreeformLog = [];
+
+  /** A change made: on the list (the same as the last one, running: counted with it). `again`: not counted again - a value changed further. */
+  private note(op: string, again = true): void {
+    const last = this.log[this.log.length - 1];
+    if (last?.op === op) {
+      if (again) last.n++;
+    } else this.log.push({ op, n: 1 });
+  }
+
+  /** What a drag did, in words: Move, Push (faces by themselves), Turn or Scale, and what was picked. */
+  private dragLabel(dr: Drag): string {
+    const verb = dr.along ? "Push" : dr.part.kind === "ring" ? "Turn" : this.xform === "scale" && (dr.part.kind === "axis" || dr.part.kind === "center") ? "Scale" : "Move";
+    const count = (k: Pick["kind"]) => this.picks.filter((p) => p.kind === k).length;
+    const kinds = ([[count("face"), "face"], [count("edge"), "edge"], [count("vert"), "point"]] as [number, string][]).filter(([c]) => c > 0);
+    const name = ([c, w]: [number, string]) => (c === 1 ? w : `${c} ${w}s`);
+    const what = kinds.length === 1 ? name(kinds[0]) : kinds.map(([c, w]) => `${c} ${w}${c > 1 ? "s" : ""}`).join(", ");
+    return what ? `${verb} ${what}` : verb;
+  }
   /** Moves applied to the body later in History: the cage is shown (and edited) where the body is. */
   private place: Placement = { fwd: (v) => v, inv: (v) => v };
   private surfaceSheet = false;
@@ -268,9 +288,15 @@ export class FreeformTool implements Tool {
     for (const o of [this.marks, this.hoverMarks]) o.renderOrder = 69;
     for (const o of [this.markDots, this.hoverDots]) o.renderOrder = 71;
     this.softDots.renderOrder = 70.5;
+    this.log = this.logFrom();
   }
 
   private keep: EditKeep;
+  /** (The list an edit step opened again already has: it goes on from there.) */
+  private logFrom(): FreeformLog {
+    const step = this.keep.edit ? this.app.store.find<FreeformEditFeature>(this.keep.edit) : this.keep.inPlace && this.existing ? this.existing : undefined;
+    return structuredClone(step?.log ?? []);
+  }
 
   get editingId(): string | undefined {
     return this.keep.edit ?? this.existing?.id ?? (this.face?.existing ? this.face.feature.id : undefined);
@@ -286,9 +312,11 @@ export class FreeformTool implements Tool {
       for (const [k, v] of Object.entries(exprs)) out[pre + k] = v;
       return Object.keys(out).length ? out : undefined;
     };
-    if (this.keep.edit) store.update(this.keep.edit, { patch, ...(exprs ? { exprs: own(store.find(this.keep.edit)?.exprs, "patch.") } : {}) } as Partial<FreeformEditFeature>);
-    else if (this.keep.inPlace) store.update(target, { ...patch, ...(exprs ? { exprs: own(store.find(target)?.exprs, "") } : {}) } as Partial<FreeformFeature>);
-    else store.add({ ...store.newIdentity("freeformEdit"), type: "freeformEdit", target, patch, ...(exprs && Object.keys(exprs).length ? { exprs: own(undefined, "patch.") } : {}) });
+    // (What it did, for History: with the step.)
+    const log = this.log.length ? { log: structuredClone(this.log) } : {};
+    if (this.keep.edit) store.update(this.keep.edit, { patch, ...log, ...(exprs ? { exprs: own(store.find(this.keep.edit)?.exprs, "patch.") } : {}) } as Partial<FreeformEditFeature>);
+    else if (this.keep.inPlace) store.update(target, { ...patch, ...log, ...(exprs ? { exprs: own(store.find(target)?.exprs, "") } : {}) } as Partial<FreeformFeature>);
+    else store.add({ ...store.newIdentity("freeformEdit"), type: "freeformEdit", target, patch, ...log, ...(exprs && Object.keys(exprs).length ? { exprs: own(undefined, "patch.") } : {}) });
   }
 
   /** The steps as they would be with this edit kept (for a preview). */
@@ -520,7 +548,7 @@ export class FreeformTool implements Tool {
         icon: "extrude",
         onClick: () => {
           const r = extendBorder(this.cage, pickedVerts);
-          if (r) this.changeCage(r.cage, r.verts.map((i) => ({ kind: "vert" as const, i })));
+          if (r) this.changeCage(r.cage, r.verts.map((i) => ({ kind: "vert" as const, i })), "Extend surface");
         },
       });
     }
@@ -552,7 +580,7 @@ export class FreeformTool implements Tool {
         icon: "chamfer",
         onClick: () => {
           const drop = new Set(picked.map(key));
-          this.setCreases(allSharp ? (this.cage.creases ?? []).filter((e) => !drop.has(key(e))) : [...(this.cage.creases ?? []), ...picked]);
+          this.setCreases(allSharp ? (this.cage.creases ?? []).filter((e) => !drop.has(key(e))) : [...(this.cage.creases ?? []), ...picked], allSharp ? (many ? "Smooth edges" : "Smooth edge") : many ? "Sharp edges" : "Sharp edge");
           this.app.ui.toast(allSharp ? "Smooth again" : "Sharp: the surface keeps a crease along it (shown orange)");
         },
       });
@@ -567,7 +595,7 @@ export class FreeformTool implements Tool {
             icon: "chamfer",
             onClick: () => {
               const drop = new Set(loop.map(key));
-              this.setCreases(loopSharp ? (this.cage.creases ?? []).filter((e) => !drop.has(key(e))) : [...(this.cage.creases ?? []), ...loop]);
+              this.setCreases(loopSharp ? (this.cage.creases ?? []).filter((e) => !drop.has(key(e))) : [...(this.cage.creases ?? []), ...loop], loopSharp ? "Smooth loop" : "Sharp loop");
               this.app.ui.toast(loopSharp ? "Smooth again" : `Sharp all the way along (${loop.length} edges)`);
             },
           });
@@ -585,7 +613,7 @@ export class FreeformTool implements Tool {
           onClick: () => {
             const r = removeEdgeLoop(this.cage, edges[0].e[0], edges[0].e[1]);
             if (!r) return this.app.ui.toast("That loop cannot be taken out");
-            this.changeCage(r, []);
+            this.changeCage(r, [], "Remove edge loop");
             this.app.ui.toast("Edge loop removed - the faces either side of it are one");
           },
         });
@@ -603,7 +631,7 @@ export class FreeformTool implements Tool {
     // An open shape can be given a thickness to become a solid.
     if (!isClosed(this.cage)) {
       items.push(
-        { type: "number", label: "Thickness", value: this.thickness, kind: "length", min: 0, onInput: (v) => ((this.thickness = Math.max(0, v)), this.panelHint()) },
+        { type: "number", label: "Thickness", value: this.thickness, kind: "length", min: 0, onInput: (v) => ((this.thickness = Math.max(0, v)), this.note("Thickness", false), this.panelHint()) },
         { type: "choice", options: [{ id: "up", label: "Up" }, { id: "down", label: "Down" }, { id: "both", label: "Symmetric" }], value: this.thickSide, onChange: (v) => {
             this.thickSide = v as typeof this.thickSide;
             // A side picked with no thickness yet makes it solid (2 thick), not nothing.
@@ -653,7 +681,7 @@ export class FreeformTool implements Tool {
           if (!laid) return this.app.ui.toast("This face's outline won't take a grid that fine");
           const moved = !this.flat();
           f.feature.grid = laid.n;
-          this.changeCage({ faces: laid.cage.faces, verts: laid.cage.verts.map((p) => add(f.feature.face.center, p)) }, []);
+          this.changeCage({ faces: laid.cage.faces, verts: laid.cage.verts.map((p) => add(f.feature.face.center, p)) }, [], `Grid ${laid.n} across`);
           if (laid.n !== Number(v)) this.app.ui.toast(`This face's outline takes ${laid.n} across at most`);
           else if (moved) this.app.ui.toast("A new grid: the face starts flat again (Undo brings the last one back)");
         },
@@ -744,6 +772,7 @@ export class FreeformTool implements Tool {
     const next = bridgeChains(this.cage, runs[0], runs[1]);
     if (!next) return this.app.ui.toast("These edges can't be connected (they touch each other)");
     this.remember();
+    this.note("Connect edges");
     this.cage = carryCreases(this.cage, next);
     this.picks = [];
     this.rebuild();
@@ -751,9 +780,10 @@ export class FreeformTool implements Tool {
     this.panelHint();
   }
 
-  /** A cage change: the new cage, what's picked after it, and a fresh preview. */
-  private changeCage(next: Cage, picks: Pick[]): void {
+  /** A cage change: the new cage, what's picked after it, and a fresh preview (`op`: what it is, for History). */
+  private changeCage(next: Cage, picks: Pick[], op?: string): void {
     this.remember();
+    if (op) this.note(op);
     this.cage = carryCreases(this.cage, next);
     this.picks = picks;
     this.rebuild();
@@ -785,7 +815,7 @@ export class FreeformTool implements Tool {
     }
     const out = extrudeFaces(this.cage, this.pickedFaces(), this.edgeSize() * 0.4);
     if (!out) return;
-    this.changeCage(out.cage, out.faces.map((f) => ({ kind: "face" as const, f })));
+    this.changeCage(out.cage, out.faces.map((f) => ({ kind: "face" as const, f })), `Extrude ${out.faces.length} faces`);
     this.app.ui.toast("Extruded - drag the gimbal to pull the faces further (or push them in)");
   }
 
@@ -799,14 +829,14 @@ export class FreeformTool implements Tool {
     const before = this.cage.verts.length;
     const next = insertEdgeLoop(this.cage, e[0], e[1]);
     if (!next) return this.app.ui.toast("No clean loop runs through this edge (its ring of faces crosses itself) - try a neighbouring edge");
-    this.changeCage(next, next.verts.slice(before).map((_, k) => ({ kind: "vert" as const, i: before + k })));
+    this.changeCage(next, next.verts.slice(before).map((_, k) => ({ kind: "vert" as const, i: before + k })), "Add edge loop");
     this.app.ui.toast("Edge loop added - its new points are picked (drag or scale them)");
   }
 
   /** The whole cage twice as fine: the shape doesn't change, there's just more to pull. */
   private addDetail(): void {
     if (this.cage.faces.length > 600) return this.app.ui.toast("The cage is fine enough already (it would get slow)");
-    this.changeCage(refineCage(this.cage), []);
+    this.changeCage(refineCage(this.cage), [], "Add detail");
   }
 
   private bridgeSelectedFaces(): void {
@@ -838,6 +868,8 @@ export class FreeformTool implements Tool {
       this.app.refreshUndo();
       return;
     }
+    const op = l.kind === "sweep" ? "Extrude face" : l.kind === "inset" ? (l.faces.length > 1 ? `Inset ${l.faces.length} faces` : "Inset face") : l.kind === "bridge" ? "Bridge faces" : "";
+    if (op) this.note(op);
     this.panel();
     this.hint();
   }
@@ -952,6 +984,7 @@ export class FreeformTool implements Tool {
     if (!faces.length) return;
     if (faces.length >= this.cage.faces.length) return this.app.ui.toast("At least one face has to stay");
     this.remember();
+    this.note(faces.length > 1 ? `Delete ${faces.length} faces` : "Delete face");
     this.cage = deleteFaces(this.cage, faces);
     this.picks = [];
     this.hovered = null;
@@ -991,6 +1024,7 @@ export class FreeformTool implements Tool {
     }
     if (!next) return this.app.ui.toast(loops.length === 2 ? "Bridging needs two holes with the same number of edges" : "That hole can't be filled");
     this.remember();
+    this.note(loops.length === 2 ? "Bridge holes" : "Fill hole");
     this.cage = carryCreases(this.cage, next);
     this.picks = [];
     this.rebuild();
@@ -1580,6 +1614,7 @@ export class FreeformTool implements Tool {
     const n = norm(normal);
     if (len(n) < 0.5) return;
     this.sym = { origin, normal: n };
+    this.note("Symmetry", false);
     this.symPicking = false;
     this.symPairs = null;
     this.drawSymPlane();
@@ -1689,6 +1724,7 @@ export class FreeformTool implements Tool {
     }
     // (A move carries the gimbal, put somewhere, along with the points.)
     if (moved && dr?.pivot0) this.pivot = this.pivotOf(dr);
+    if (moved && dr && !this.placing) this.note(this.dragLabel(dr));
     this.typing.reset();
     this.app.ui.setLabel(0, 0, null);
     // Let go after moving: the value box stays where it was, to type the exact value (or a variable) after all - it
@@ -1807,8 +1843,9 @@ export class FreeformTool implements Tool {
   }
 
   /** The cage's sharp edges set to these (a step to undo). */
-  private setCreases(list: [number, number][]): void {
+  private setCreases(list: [number, number][], op?: string): void {
     this.remember();
+    if (op) this.note(op);
     this.cage = withCreases(this.cage, list);
     this.rebuild();
     this.panel();
@@ -1841,7 +1878,7 @@ export class FreeformTool implements Tool {
   /** Keep the cage as it is now, before a change (Undo goes back to it). */
   private remember(): void {
     this.live = null;
-    this.past.push({ cage: structuredClone(this.cage), picks: structuredClone(this.picks), follows: this.follows.slice() });
+    this.past.push({ cage: structuredClone(this.cage), picks: structuredClone(this.picks), follows: this.follows.slice(), log: structuredClone(this.log) });
     if (this.past.length > 100) this.past.shift();
     this.future = [];
     this.app.refreshUndo();
@@ -1856,7 +1893,7 @@ export class FreeformTool implements Tool {
     const prev = !this.dragging && this.past.pop();
     if (!prev) return false;
     this.live = null;
-    this.future.push({ cage: structuredClone(this.cage), picks: structuredClone(this.picks), follows: this.follows.slice() });
+    this.future.push({ cage: structuredClone(this.cage), picks: structuredClone(this.picks), follows: this.follows.slice(), log: structuredClone(this.log) });
     this.restore(prev);
     return true;
   }
@@ -1864,14 +1901,15 @@ export class FreeformTool implements Tool {
     const next = !this.dragging && this.future.pop();
     if (!next) return false;
     this.live = null;
-    this.past.push({ cage: structuredClone(this.cage), picks: structuredClone(this.picks), follows: this.follows.slice() });
+    this.past.push({ cage: structuredClone(this.cage), picks: structuredClone(this.picks), follows: this.follows.slice(), log: structuredClone(this.log) });
     this.restore(next);
     return true;
   }
-  private restore(st: { cage: Cage; picks: Pick[]; follows?: Follow[] }): void {
+  private restore(st: { cage: Cage; picks: Pick[]; follows?: Follow[]; log?: FreeformLog }): void {
     this.cage = st.cage;
     this.picks = st.picks;
     if (st.follows) this.follows = st.follows;
+    if (st.log) this.log = st.log;
     this.rebuild();
     this.selectionChanged();
     this.panelHint();
@@ -2058,7 +2096,7 @@ export class FreeformTool implements Tool {
       // Opened and closed with nothing changed (from Edit Freeform beside a pick, say): no step for it in History.
       if (!sameFreeform(this.existing, { cage, ...extra })) this.saveEdit(id, { cage, ...extra }, followExprs);
     } else {
-      const f: FreeformFeature = { ...this.app.store.newIdentity("freeform", isClosed(cage) ? "Freeform" : "Freeform surface"), type: "freeform", cage, ...extra, ...(followExprs && Object.keys(followExprs).length ? { exprs: followExprs } : {}) };
+      const f: FreeformFeature = { ...this.app.store.newIdentity("freeform", isClosed(cage) ? "Freeform" : "Freeform surface"), type: "freeform", cage, ...extra, ...(this.log.length ? { log: structuredClone(this.log) } : {}), ...(followExprs && Object.keys(followExprs).length ? { exprs: followExprs } : {}) };
       this.app.store.add(f);
       id = f.id;
     }
@@ -2107,6 +2145,7 @@ export class FreeformTool implements Tool {
     }
     if (!doomed.size) return;
     if (doomed.size >= this.cage.faces.length) return this.app.ui.toast("At least one face has to stay");
+    this.note(doomed.size > 1 ? `Delete ${doomed.size} faces` : "Delete face");
     this.cage = deleteFaces(this.cage, [...doomed]);
     this.picks = [];
     this.hovered = null;

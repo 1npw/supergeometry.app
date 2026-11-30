@@ -534,7 +534,11 @@ the same curves picked and the same values, to change and apply (Undo puts it
 back as it was); any other step opens the sketch with its curves picked. A
 pattern's step stands for what it was made from: the steps that only drew
 or changed that element leave the list when it is patterned. A
-step that something done later rests on opens that second way too. Select several steps (Ctrl/Shift+click)
+step that something done later rests on opens that second way too. An Edit
+Freeform step (and a freeform when it is made) has its own list behind its ▸
+too: what it did, in order - Move face, Turn 2 faces, Push faces, Scale 3
+points, Extrude face, Add detail, Sharp edge, Delete face - the same done
+again running counted (Move face ×3); tap one to open the edit again. Select several steps (Ctrl/Shift+click)
 to **group** them: fold, rename, switch all off or on, ungroup. Tick steps in
 a group and **Ungroup** (beside Group) takes just them out, in their own place
 in the timeline - a group they were in the middle of splits around them. If a step

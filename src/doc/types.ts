@@ -610,7 +610,12 @@ export interface FreeformFeature extends FeatureBase {
   symmetry?: { origin: Vec3; normal: Vec3 };
   /** Cage points moved by a variable typed into Edit Freeform's value box: moved again when it changes. */
   follow?: FreeformFollow[];
+  /** What was done to it when it was made (Move face, Add detail…): shown under it in History, as a sketch's steps. */
+  log?: FreeformLog;
 }
+
+/** What one Edit Freeform did, in order: each change, and how many times running. */
+export type FreeformLog = { op: string; n: number }[];
 
 /**
  * Cage points that follow a variable (`exprs` "follow.N.distance" on the freeform, "patch.follow.N.distance" on an
@@ -636,6 +641,8 @@ export interface FreeformEditFeature extends FeatureBase {
   /** The freeform / Freeform Face step it edits. */
   target: string;
   patch: Partial<Pick<FreeformFeature, "cage" | "surface" | "thickness" | "thickSide" | "symmetry" | "follow">> & { grid?: number; more?: FaceRef[] };
+  /** What this edit did (Move face, Turn 2 faces, Add detail…): shown under it in History. */
+  log?: FreeformLog;
 }
 
 /**

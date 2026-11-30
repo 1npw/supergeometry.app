@@ -20,7 +20,7 @@ import { faceBeforeShell } from "./shellFace";
 import { entityPolylines } from "../sketch/curves";
 import { arrangement, drawnRegions, regionRef } from "../sketch/regions";
 import { DimWidget } from "./annotate";
-import { Ghost, ringGhost, rowGhost } from "./ghost";
+import { faceOutline, Ghost, ringGhost, rowGhost } from "./ghost";
 import { Gimbal, GIMBAL_AXES, IN_PLANE, SCALE_PARTS, type GimbalPart } from "./gimbal";
 import type { PickHit } from "../view/viewport";
 import { DragTyping, type DragTypingTarget } from "./dragTyping";
@@ -2488,6 +2488,8 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
 
   exit(): void {
     this.gimbal.dispose();
+    this.trail?.dispose();
+    this.trail = null;
     super.exit();
   }
 
@@ -2495,11 +2497,41 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     this.gimbal.setCenter(add(this.center, this.feature.translate));
     const f = this.feature;
     if (!f.faces) return;
+    this.trail?.place(f.translate, f.rotate);
     const m = { t: [...f.translate] as Vec3, r: f.rotate ? { ...f.rotate } : undefined };
     const last = this.recent[this.recent.length - 1];
     if (last && JSON.stringify(last) === JSON.stringify(m)) return;
     this.recent.push(m);
     if (this.recent.length > 8) this.recent.shift();
+  }
+
+  /**
+   * The picked faces' outline, drawn where the drag has them now - at once, while the body is made again (a step or
+   * two behind on a big body). Shown only while dragging.
+   */
+  private trail: Ghost | null = null;
+
+  /** The trail, from the faces lit in the body shown, put back where they were before the move they were found for. */
+  private makeTrail(faces: number[], m: { t: Vec3; r?: MoveFaceFeature["rotate"] }): void {
+    const refs = this.feature.faces;
+    if (this.trail || !faces.length || !refs?.length) return;
+    const segs = faces.flatMap((i) => faceOutline(this.app, refs[0].body, i));
+    if (!segs.length) return;
+    // (Back by the move: turned the other way about its origin, after the move undone.)
+    const r = m.r && Math.abs(m.r.angle) > 1e-9 ? m.r : null;
+    const k = r ? norm(r.axis) : ([0, 0, 1] as Vec3);
+    const th = r ? (-r.angle * Math.PI) / 180 : 0;
+    const back = (v: Vec3): Vec3 => add(add(scale(v, Math.cos(th)), scale(cross(k, v), Math.sin(th))), scale(k, dot(k, v) * (1 - Math.cos(th))));
+    for (let i = 0; i < segs.length; i += 3) {
+      let p: Vec3 = sub([segs[i], segs[i + 1], segs[i + 2]], m.t);
+      if (r) p = add(r.origin, back(sub(p, r.origin)));
+      segs[i] = p[0];
+      segs[i + 1] = p[1];
+      segs[i + 2] = p[2];
+    }
+    this.trail = new Ghost(this.app.view, segs);
+    this.trail.show(!!this.dragging);
+    this.trail.place(this.feature.translate, this.feature.rotate);
   }
 
   /** A group's last few moves while it is dragged (newest last): the body shown may be from one a little behind. */
@@ -2529,6 +2561,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     const steps = new Set([f.id, ...refs.flatMap((r) => (r.step ? [r.step] : []))]);
     const byStep = refs.every((r) => r.step);
     let best: number[] = [];
+    let bestFor: { t: Vec3; r?: MoveFaceFeature["rotate"] } = { t: f.translate, r: f.rotate };
     for (const m of [...this.recent].reverse().concat([{ t: f.translate, r: f.rotate }])) {
       const r = m.r && Math.abs(m.r.angle) > 1e-9 ? m.r : null;
       const k = r ? norm(r.axis) : a;
@@ -2553,10 +2586,12 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
         });
         if (near) hit.push(i);
       });
-      if (hit.length > best.length) best = hit;
+      if (hit.length > best.length) (best = hit), (bestFor = m);
       if (best.length >= refs.length) break;
     }
     this.app.setSelection(best.map((face) => ({ kind: "face" as const, body: refs[0].body, face })));
+    // (All of them found, and none of their walls stretched: the outline to drag.)
+    if (best.length >= refs.length && Math.abs(dot(bestFor.t, a)) < 1e-9) this.makeTrail(best, bestFor);
   }
 
   hover(p: ToolPointer | null): void {
@@ -2590,6 +2625,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     }
     this.dragging = { from: p, part, t0: [...this.feature.translate] as Vec3, a0: r?.angle ?? 0, center: add(this.center, this.feature.translate) };
     this.gimbal.setHot(part);
+    this.trail?.show(true);
     return true;
   }
 
@@ -2681,6 +2717,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
       return;
     }
     this.dragging = null;
+    this.trail?.show(false);
     this.typing.reset();
     this.app.ui.setLabel(0, 0, null);
     this.gimbal.setHot(null);

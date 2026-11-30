@@ -5,7 +5,7 @@
 // by the kernel for it: it is a sketch of the change, from what the view
 // already has, so it comes up at once.
 
-import { BufferGeometry, Float32BufferAttribute, LineDashedMaterial, LineSegments } from "three";
+import { BufferGeometry, Float32BufferAttribute, LineDashedMaterial, LineSegments, Quaternion, Vector3 } from "three";
 import type { Vec3 } from "../doc/types";
 import { add, cross, dot, len, norm, scale, sub, toWorld } from "../geom";
 import { entityPolylines } from "../sketch/curves";
@@ -41,6 +41,27 @@ export class Ghost {
     this.mat.gapSize = w * 5;
   }
 
+  /**
+   * Drawn turned (about `r.origin`, degrees about `r.axis`) and then moved by `t`, as a step moves what it moves: a
+   * ghost that follows a drag at once, while the body itself is made again.
+   */
+  place(t: Vec3, r?: { origin: Vec3; axis: Vec3; angle: number } | null): void {
+    const q = new Quaternion();
+    if (r && Math.abs(r.angle) > 1e-9) q.setFromAxisAngle(new Vector3(...norm(r.axis)), (r.angle * Math.PI) / 180);
+    const o = new Vector3(...(r?.origin ?? [0, 0, 0]));
+    this.line.quaternion.copy(q);
+    this.line.position.copy(o.clone().sub(o.clone().applyQuaternion(q)).add(new Vector3(...t)));
+    this.line.updateMatrixWorld();
+    this.view.requestRender();
+  }
+
+  /** Shown or not (kept for when it is wanted again). */
+  show(on: boolean): void {
+    if (this.line.visible === on) return;
+    this.line.visible = on;
+    this.view.requestRender();
+  }
+
   dispose(): void {
     this.view.helpers.delete(this);
     this.view.frameHooks.delete(this.onFrame);
@@ -56,7 +77,7 @@ const seg = (out: Segs, a: Vec3, b: Vec3) => void out.push(a[0], a[1], a[2], b[0
 const moved = (segs: Segs, v: Vec3): Segs => segs.map((x, i) => x + v[i % 3]);
 
 /** The outline of a body's face, as the view drew its edges. */
-function faceOutline(app: AppContext, body: string, face: number): Segs {
+export function faceOutline(app: AppContext, body: string, face: number): Segs {
   const m = app.view.body(body);
   if (!m) return [];
   const out: Segs = [];

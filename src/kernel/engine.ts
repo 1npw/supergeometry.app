@@ -1012,7 +1012,11 @@ async function run(features: Feature[], saved = false) {
             for (const id of touched) {
               const b = out.bodies.get(id);
               if (!b || out.freeforms.has(id)) continue;
+              // (Faces moved as one piece, the body already taken apart for them: it is only read - a drag's every
+              // step made a copy of the whole body.)
+              if (f.type === "moveFace" && f.faces?.length && groupPartsKept.get(b)?.key === JSON.stringify(f.faces)) continue;
               const c = deepCopy(b);
+              copiedFrom.set(c, b);
               inheritTags(b, c);
               // (The same shape: its volume is known - a big body's, measured
               // again on every step's copy, was a quarter of a small cut's time.)
@@ -2569,7 +2573,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       if (f.faces?.length) {
         const id = f.faces[0].body;
         const body = need(bodies, id);
-        bodies.set(id, staysClosed(body, moveFaceGroup(body, f.faces.map((x) => resolveFace(body, x)), translate, r)));
+        bodies.set(id, staysClosed(body, moveFaceGroup(body, f.faces, translate, r)));
         return;
       }
       if (f.face) {
@@ -6616,8 +6620,67 @@ function guardEdit(before: Shape3D | undefined, after: Shape3D, mayPart: boolean
  * their neighbours; what they made - the material the feature took away, and the material it added - is the
  * difference between the two, and it goes back in moved (and turned).
  */
-function moveFaceGroup(body: Shape3D, faces: Face[], translate: Vec3, r?: { origin: Vec3; axis: Vec3; angle: number }): Shape3D {
+function moveFaceGroup(body: Shape3D, refs: FaceRef[], translate: Vec3, r?: { origin: Vec3; axis: Vec3; angle: number }): Shape3D {
   if (len(translate) < 1e-12 && !r) return body;
+  const { plain, added, removed, size } = groupParts(body, refs);
+  const moved = (s: Shape3D): Shape3D => {
+    let out = s.clone() as Shape3D;
+    if (r) out = out.rotate(r.angle, r.origin, r.axis) as Shape3D;
+    if (len(translate) > 1e-12) out = out.translate(translate) as Shape3D;
+    return out;
+  };
+  // Its foot (see groupParts): a move square to the face it stands in keeps it standing in it. A pocket pushed in
+  // goes deeper and stays open; a boss pulled out grows from its face (moved whole, the pocket was sealed inside the
+  // body, the boss left floating).
+  const tol = size * 1e-6;
+  const rooted = ({ solid, feet }: GroupPiece): Shape3D => {
+    let out = moved(solid);
+    let grown = false;
+    for (const { face, n } of feet) {
+      const d = dot(translate, n);
+      if (Math.abs(d) < tol) continue;
+      const foot = moved(face as unknown as Shape3D) as unknown as Face;
+      const back = basicFaceExtrusion(foot, new Vector(scale(n, -d))) as Shape3D;
+      out = out.fuse(back) as Shape3D;
+      grown = true;
+    }
+    // (Only moved and turned: its volume is the piece's - not measured again for the join's check at every step.)
+    if (!grown) volumes.set(out, volumeOf(solid));
+    return out;
+  };
+  let out = plain;
+  for (const a of added) out = checkedBoolean("fuse", out, rooted(a));
+  for (const c of removed) out = checkedBoolean("cut", out, rooted(c));
+  // (The feature's foot back in its face: one face again, not a seam round it.)
+  try {
+    out = unify(out, size);
+  } catch {
+    /* as it is */
+  }
+  return out;
+}
+
+/** A piece a group of faces made (material added or taken away), and its feet: its flat faces where it meets the face it stands in. */
+interface GroupPiece {
+  solid: Shape3D;
+  feet: { face: Face; n: Vec3 }[];
+}
+
+/**
+ * What a group's move starts from - the same at every step of a drag, and most of a step's time: the body with the
+ * faces taken out as Delete takes them (the gap closed by their neighbours), and what they made, the difference
+ * between the two - the material the feature took away and the material it added. Kept for the body (the earlier
+ * steps' result, kept while they are unchanged) and the faces picked.
+ */
+const groupPartsKept = new WeakMap<Shape3D, { key: string; parts: { plain: Shape3D; added: GroupPiece[]; removed: GroupPiece[]; size: number } }>();
+/** The body a step's working copy was made from (a step works on copies: see regenerate). */
+const copiedFrom = new WeakMap<Shape3D, Shape3D>();
+function groupParts(body: Shape3D, refs: FaceRef[]): { plain: Shape3D; added: GroupPiece[]; removed: GroupPiece[]; size: number } {
+  const key = JSON.stringify(refs);
+  const from = copiedFrom.get(body) ?? body;
+  const kept = groupPartsKept.get(from);
+  if (kept?.key === key) return kept.parts;
+  const faces = refs.map((x) => resolveFace(body, x));
   let plain: Shape3D;
   try {
     plain = deleteBodyFaces(body, faces);
@@ -6631,46 +6694,20 @@ function moveFaceGroup(body: Shape3D, faces: Face[], translate: Vec3, r?: { orig
     }
   }
   const size = sizeOf(body);
-  const solids = (x: Shape3D): Shape3D[] => (isEmpty(x) ? [] : subShapes(x, "SOLID").map((s: any) => cast(s) as Shape3D).filter((s) => Math.abs(quickVolume(s)) > size ** 3 * 1e-9));
-  const added = solids(body.cut(plain));
-  const removed = solids(plain.cut(body));
-  if (!added.length && !removed.length) throw new Error("Those faces don't make a pocket, hole or boss of their own to move - pick all of its faces");
-  const moved = (s: Shape3D): Shape3D => {
-    let out = s.clone() as Shape3D;
-    if (r) out = out.rotate(r.angle, r.origin, r.axis) as Shape3D;
-    if (len(translate) > 1e-12) out = out.translate(translate) as Shape3D;
-    return out;
-  };
-  // Its foot - where it meets the face it stands in (a pocket's mouth, a boss's base): a move square to that face
-  // keeps it standing in it. A pocket pushed in goes deeper and stays open; a boss pulled out grows from its face
-  // (moved whole, the pocket was sealed inside the body, the boss left floating).
   const tol = size * 1e-6;
   const onPicked = (q: Vec3) => faces.some((g) => pointToShape(g, q) < tol);
-  const rooted = (piece: Shape3D): Shape3D => {
-    let out = moved(piece);
-    for (const g of piece.faces) {
-      if (g.geomType !== "PLANE") continue;
-      const { p } = pointOnFace(piece, g);
-      if (onPicked(p)) continue;
-      const n = norm(planeOf(g).normal);
-      const d = dot(translate, n);
-      if (Math.abs(d) < tol) continue;
-      const foot = moved(g as unknown as Shape3D) as unknown as Face;
-      const back = basicFaceExtrusion(foot, new Vector(scale(n, -d))) as Shape3D;
-      out = out.fuse(back) as Shape3D;
-    }
-    return out;
-  };
-  let out = plain;
-  for (const a of added) out = checkedBoolean("fuse", out, rooted(a));
-  for (const c of removed) out = checkedBoolean("cut", out, rooted(c));
-  // (The feature's foot back in its face: one face again, not a seam round it.)
-  try {
-    out = unify(out, size);
-  } catch {
-    /* as it is */
-  }
-  return out;
+  // (Its feet: its flat faces that are not one of the faces picked - a pocket's mouth, a boss's base.)
+  const pieces = (x: Shape3D): GroupPiece[] =>
+    (isEmpty(x) ? [] : subShapes(x, "SOLID").map((s: any) => cast(s) as Shape3D).filter((s) => Math.abs(quickVolume(s)) > size ** 3 * 1e-9)).map((solid) => ({
+      solid,
+      feet: solid.faces.flatMap((g) => (g.geomType === "PLANE" && !onPicked(pointOnFace(solid, g).p) ? [{ face: g, n: norm(planeOf(g).normal) }] : [])),
+    }));
+  const added = pieces(body.cut(plain));
+  const removed = pieces(plain.cut(body));
+  if (!added.length && !removed.length) throw new Error("Those faces don't make a pocket, hole or boss of their own to move - pick all of its faces");
+  const parts = { plain, added, removed, size };
+  groupPartsKept.set(from, { key, parts });
+  return parts;
 }
 
 /** How far a point is from a shape (a face, an edge). */

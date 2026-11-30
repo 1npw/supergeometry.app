@@ -153,8 +153,9 @@ runs between, a row or a ring of copies for a pattern.
 **Quick buttons** - round buttons beside a pick, **More** always right
 before **Delete**. A flat face has Sketch, then **More**, then **Delete**.
 A round face, the side of an ellipse, an edge and a whole body have only
-**More** and **Delete**. A point, edge or face of a freeform has **Edit
-Freeform**, then **More**, then **Delete**. More opens
+**More** and **Delete**. An edge or face of a freeform has **Edit
+Freeform**, then **More**, then **Delete**; a point of one only **Edit
+Freeform** (its points are moved there). More opens
 every other tool that pick has, in one order whatever is picked: Thread,
 Move, Fillet, Chamfer, Extrude, Offset, Plane, Split, Shell, Scale and so on
 (one the pick cannot use is left out and the next moves up - a round face
@@ -420,7 +421,11 @@ sketch. A sketch stays in view until every region of it is used.
   just did for the one behind it), empty space for all; press on empty space and drag a box to pick the points inside
   (on a touch screen: switch on **Pick in a box** on the line, and a finger
   draws the box - the points behind are picked too, a whole slice from a side view).
-  Move / Turn / Scale take exact X, Y, Z values on the line. Cage tools:
+  Move / Turn / Scale take exact X, Y, Z values on the line. Let go of the
+  gimbal and its value box stays where it was: type the exact value there
+  after all (the same drag again, to that value), or a variable or formula
+  (or pick one with **ƒx**): points moved along an arrow, or faces pushed,
+  then follow it, and move again when it changes. Cage tools:
   **Extrude faces** (Length, Bend, Taper and Steps sliders - a spout in one
   go), **Bridge faces** (two faces become a tube; two looking the same way
   arch into a handle, with Arch and Segments), **Inset**, **Add edge loop**,
@@ -752,7 +757,9 @@ three.js view. Units are millimetres internally; the display unit is a setting.
   `split`, `plane` (`kind`: `offset`, `mid`, `3pt`, `curve`, `perp`, `angle`,
   `parallel`), `axis`, `moveFace` (face / edge / vertex), `scaleFace`,
   `replaceFace`, `deleteGeom`, `freeform` (`cage`, `surface`, `thickness`,
-  `symmetry {origin, normal}`), `thread`, `repair`, `import`, `image`.
+  `symmetry {origin, normal}`, `follow`: points that follow a variable, each
+  `{moves: [[point, x, y, z]], distance, at, key}` with `exprs`
+  `follow.N.distance`), `thread`, `repair`, `import`, `image`.
 - Beside `features`, the project holds `joints` (`type`: `fixed`, `hinge`,
   `slide`, `screw`; the two bodies `a` and `b`; the joint's line `origin`,
   `axis`; `min`, `max`; a screw's `pitch`; `drive {joint, ratio}`), `ground`

@@ -191,6 +191,8 @@ export class QuickActions {
     const moreByDelete = kind === "edge" || kind === "body" || kind === "face" || !!free;
     // (A face keeps only a flat one's Sketch or a freeform one's Edit Freeform in the row: a round face's Thread, a
     // curved side's Fillet go under More, the row then only More and Delete.)
+    // (A freeform's point: Edit Freeform alone - it is moved there, and Delete removed nothing.)
+    if (free && kind === "vertex") return new QuickActions(view, [free], at, place);
     if (free) picked.splice(0, picked.length, free);
     else if (kind === "edge" || kind === "body" || (kind === "face" && !["sketch", "editFreeform"].includes(picked[0]?.id ?? ""))) picked.length = 0;
     // On the model: Delete beside them, and a last button that opens every other tool the pick has. The few most likely

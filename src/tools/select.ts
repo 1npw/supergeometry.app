@@ -607,8 +607,8 @@ export class SelectTool implements Tool {
       this.copyToggle = new CopyToggle(this.app.view, () => g.origin);
     } else if (first.kind === "vertex" && sel.length === 1) {
       const v = this.app.view.vertexOf(first.body, first.vertex);
-      // (A freeform left as an open surface: its points are moved in Edit Freeform, so no gimbal here.)
-      if (v && !this.sheetFreeform(first.body)) {
+      // (A freeform's: its points are moved in Edit Freeform, so no gimbal here - dragged, it moved nothing.)
+      if (v && !this.freeformOf(first.body)) {
         this.gimbal = new Gimbal(this.app.view);
         this.gimbal.setCenter(v);
       }

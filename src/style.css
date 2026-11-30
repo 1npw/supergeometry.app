@@ -2859,19 +2859,13 @@ form.dialog {
 .feedback-out {
   opacity: 0.85;
 }
-/* Where it goes: GitHub or Reddit, after its label. */
-.feedback-where {
-  align-items: center;
+/* Feedback's switches, as Settings has them; what attaching means, a line under its switch. */
+.feedback-toggle {
+  padding: 0 2px;
+  color: var(--text);
 }
-.feedback-where-label {
-  color: var(--muted);
-  font-size: 12.5px;
-  margin-right: 2px;
-}
-/* What attaching the project means, said plainly under its box. */
-.feedback-attach-note {
-  margin: -4px 0 0 24px;
-  color: var(--muted);
+.feedback-note {
+  margin: -8px 2px 0;
   font-size: 12px;
   line-height: 1.4;
 }

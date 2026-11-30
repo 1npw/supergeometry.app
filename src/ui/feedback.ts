@@ -1,11 +1,11 @@
-// More → Feedback: a bug report, a suggestion or a discussion, posted on the
-// app's GitHub issues or its subreddit. The app has no server and no account,
-// so it can't post by itself: it opens the site's own "new post" page in a new
-// tab with the title and the text filled in, and the person posts it there
-// (signed in). Nothing from the project goes along - only what's typed here
-// and, if left on, a short line with the app version and the browser - unless
-// they tick Attach this project (GitHub): then the project is downloaded as a
-// zip for them to drag into GitHub's page (a site can't put a file into
+// More → Feedback: a bug report or a suggestion, posted on the app's GitHub
+// issues, or a discussion, on its subreddit. The app has no server and no
+// account, so it can't post by itself: it opens the site's own "new post" page
+// in a new tab with the title and the text filled in, and the person posts it
+// there (signed in). Nothing from the project goes along - only what's typed
+// here and, if switched on, a short line with the app version and the browser -
+// unless Attach this project is on (GitHub): then the project is downloaded as
+// a zip for them to drag into GitHub's page (a site can't put a file into
 // another site's form, and GitHub takes no attachments any other way).
 
 import { icons } from "./icons";
@@ -21,7 +21,6 @@ export const SUBREDDIT = "supergeometry";
 const ISSUES = "https://github.com/superGeometry/supergeometry.app/issues/new";
 
 type Kind = "bug" | "idea" | "talk";
-type Where = "github" | "reddit";
 const KINDS: { id: Kind; label: string; tag: string; title: string; text: string; label_: string }[] = [
   { id: "bug", label: "Bug report", tag: "Bug", title: "What went wrong, in a few words", text: "What you did, what you expected, and what happened instead.", label_: "bug" },
   { id: "idea", label: "Suggestion", tag: "Suggestion", title: "What you'd like, in a few words", text: "What it would do and where it would help.", label_: "enhancement" },
@@ -80,11 +79,9 @@ export function showFeedback(opts: { project?: FeedbackProject; say?: (text: str
   head.append(closeBtn);
 
   const list = el("div", "dialog-list");
-  const note = el("div", "dialog-note");
-  list.append(note);
-
+  // (What it is decides where it goes: a bug or a suggestion to GitHub's issues, a discussion to Reddit - the button
+  // says which. A row of its own to choose was one thing more to read.)
   let kind: Kind = "bug";
-  let where: Where = "github";
   const kinds = el("div", "chip-list feedback-kinds");
   kinds.setAttribute("role", "radiogroup");
   const chips = KINDS.map((k) => {
@@ -94,19 +91,6 @@ export function showFeedback(opts: { project?: FeedbackProject; say?: (text: str
     c.addEventListener("click", () => pick(k.id));
     kinds.append(c);
     return c;
-  });
-
-  // Where it goes: GitHub's issues (where bugs are fixed from, a project can go along) or the subreddit.
-  const wheres = el("div", "chip-list feedback-kinds feedback-where");
-  wheres.setAttribute("role", "radiogroup");
-  wheres.append(el("span", "feedback-where-label", "Post on"));
-  const whereChips = (["github", "reddit"] as Where[]).map((w) => {
-    const c = el("button", "chip", w === "github" ? "GitHub" : "Reddit");
-    c.type = "button";
-    c.setAttribute("role", "radio");
-    c.addEventListener("click", () => go(w));
-    wheres.append(c);
-    return { w, c };
   });
 
   const titleField = el("label", "dialog-field");
@@ -121,33 +105,27 @@ export function showFeedback(opts: { project?: FeedbackProject; say?: (text: str
   text.maxLength = MAX_TEXT;
   textField.append(text);
 
-  // The project, zipped, to drag into GitHub's page: the fastest way to a fix - the problem seen on the very model.
+  // Two switches, as Settings has them.
+  const toggle = (label: string, hint: string) => {
+    const row = el("button", "pop-row toggle-row feedback-toggle");
+    row.type = "button";
+    row.title = hint;
+    row.append(el("span", "", label), el("span", "switch"));
+    row.addEventListener("click", () => (row.classList.toggle("on"), paint()));
+    return row;
+  };
+  const isOn = (row: HTMLElement) => row.classList.contains("on");
+  // The project, zipped, to drag into GitHub's page: the problem seen, and fixed, on the very model.
   const project = opts.project?.() ?? null;
   const fileName = `${(project?.name || "Untitled").replace(/[\\/:*?"<>|]+/g, "-").trim() || "Untitled"}.super`;
-  const attach = el("label", "feedback-info");
-  const attachBox = document.createElement("input");
-  attachBox.type = "checkbox";
-  const attachText = el("span", "");
-  attachText.append("Attach this project ", el("code", "", `${fileName}.zip`));
-  attach.append(attachBox, attachText);
-  // (Said plainly, once, without alarm: what goes along, and that it is public like the post itself.)
-  const attachNote = el(
-    "div",
-    "feedback-attach-note",
-    "It helps a lot: the problem can be opened and fixed on your own model. It is downloaded as a zip; drag it into GitHub's description box before you post. Like the post, anyone can see it - it holds the whole project, including any text you wrote on the model and pictures you added, so take out anything private first.",
-  );
+  const attach = toggle("Attach this project", `${fileName}.zip - the problem can be seen and fixed on your own model`);
+  // (Said once, plainly: what to do with it, and that it is public like the post.)
+  const attachNote = el("div", "dialog-note feedback-note", "Downloads as a zip to drag into your post. Public like the post - text and pictures on the model too.");
+  const info = toggle("Add app version and browser", infoLine());
   let zipped: Promise<Blob> | null = null;
   const makeZip = () => (zipped ??= zip([{ name: fileName, data: new TextEncoder().encode(project!.text) }]));
 
-  const info = el("label", "feedback-info");
-  const infoBox = document.createElement("input");
-  infoBox.type = "checkbox";
-  infoBox.checked = true;
-  const infoText = el("span", "");
-  infoText.append("Add the app version and browser: ", el("code", "", infoLine()));
-  info.append(infoBox, infoText);
-
-  list.append(kinds, wheres, titleField, textField, attach, attachNote, info);
+  list.append(kinds, titleField, textField, attach, attachNote, info);
 
   const row = el("div", "panel-buttons");
   const close = () => {
@@ -155,34 +133,22 @@ export function showFeedback(opts: { project?: FeedbackProject; say?: (text: str
     window.removeEventListener("keydown", onKey, true);
   };
   row.append(textButton("Cancel", "Esc", close));
-  const post = textButton("Open GitHub", "", () => void send(), true);
+  const post = textButton("Post on GitHub", "", () => void send(), true);
   const postName = post.firstChild;
   post.insertAdjacentHTML("beforeend", '<span class="feedback-out" aria-hidden="true">↗</span>');
   row.append(post);
   for (const b of row.querySelectorAll("button")) b.type = "button";
 
+  const github = () => kind !== "talk";
   const paint = () => {
     post.disabled = !title.value.trim();
-    const gh = where === "github";
-    whereChips.forEach(({ w, c }) => {
-      c.classList.toggle("on", w === where);
-      c.setAttribute("aria-checked", String(w === where));
-    });
-    note.textContent = gh
-      ? "Report a bug, suggest something or start a discussion on GitHub. Its new-issue page opens in a new tab with this filled in: sign in there and press Create."
-      : `Report a bug, suggest something or start a discussion on r/${SUBREDDIT}. Reddit opens in a new tab with this filled in: sign in there and press Post.`;
-    attach.hidden = !gh || !project;
-    attachNote.hidden = attach.hidden || !attachBox.checked;
-    if (postName) postName.textContent = gh ? "Open GitHub" : "Open Reddit";
-    if (!attach.hidden && attachBox.checked) void makeZip();
+    if (postName) postName.textContent = github() ? "Post on GitHub " : "Post on Reddit ";
+    attach.hidden = !github() || !project;
+    attachNote.hidden = attach.hidden || !isOn(attach);
+    if (!attach.hidden && isOn(attach)) void makeZip();
   };
   title.addEventListener("input", paint);
-  attachBox.addEventListener("change", paint);
 
-  const go = (w: Where) => {
-    where = w;
-    paint();
-  };
   const pick = (id: Kind) => {
     kind = id;
     const k = KINDS.find((x) => x.id === id)!;
@@ -193,11 +159,9 @@ export function showFeedback(opts: { project?: FeedbackProject; say?: (text: str
     });
     title.placeholder = k.title;
     text.placeholder = k.text;
-    // Version and browser help most with a bug: on for it, off for the others (it can still be ticked). So does the
-    // project. A bug or a suggestion goes to GitHub, a discussion to Reddit (either can be changed).
-    infoBox.checked = id === "bug";
-    attachBox.checked = id === "bug";
-    where = id === "talk" ? "reddit" : "github";
+    // Version and browser, and the project, help most with a bug: on for it, off for the others (either can be switched).
+    info.classList.toggle("on", id === "bug");
+    attach.classList.toggle("on", id === "bug");
     paint();
   };
 
@@ -206,21 +170,21 @@ export function showFeedback(opts: { project?: FeedbackProject; say?: (text: str
     if (!t) return void title.focus();
     const k = KINDS.find((x) => x.id === kind)!;
     let body = text.value.trim().slice(0, MAX_TEXT);
-    if (infoBox.checked) body += `${body ? "\n\n" : ""}---\n${infoLine()}`;
-    if (where === "reddit") {
+    if (isOn(info)) body += `${body ? "\n\n" : ""}---\n${infoLine()}`;
+    if (!github()) {
       openSupport(submitUrl(`[${k.tag}] ${t}`, body));
       return close();
     }
-    const withFile = !attach.hidden && attachBox.checked;
+    const withFile = !attach.hidden && isOn(attach);
     // (A note to them in GitHub's box, not shown in the issue once posted: where the file is to go.)
     if (withFile) body += `\n\n<!-- Drag ${fileName}.zip (just downloaded) into this box to attach your project, then remove this line -->`;
     // The page first, while the tap still counts (a page opened after waiting is blocked as a pop-up), then the zip -
-    // made when the box was ticked, so it is ready.
+    // made when the switch was on, so it is ready.
     openSupport(issueUrl(`[${k.tag}] ${t}`, body, k.label_));
     close();
     if (withFile) {
       plainDownload(await makeZip(), `${fileName}.zip`);
-      opts.say?.(`${fileName}.zip downloaded: drag it into GitHub's description box, then press Create`);
+      opts.say?.(`${fileName}.zip downloaded: drag it into the description on GitHub, then press Create`);
     }
   };
 

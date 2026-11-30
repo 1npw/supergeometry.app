@@ -614,12 +614,11 @@ export class FreeformTool implements Tool {
       });
     }
     const faces = this.picks.filter((p) => p.kind === "face").length;
-    // (Add detail right after Extrude face, wherever that is on the line - Move, Turn or Scale - not at its far end.)
-    const detailBeside = !!faces && !this.placing;
+    // (No Add detail with faces picked: it makes the whole cage finer, not what is picked.)
+    const facesPicked = !!faces && !this.placing;
     if (faces && !this.placing) {
       items.push(
         { type: "button", label: `Extrude face${faces > 1 ? "s" : ""}`, icon: "extrude", onClick: () => this.extrudeSelected() },
-        { type: "button", label: "Add detail", icon: "patternLinear", onClick: () => this.addDetail() },
         { type: "button", label: "Inset", icon: "offset", onClick: () => this.insetSelected() },
         // The picked faces straight down to a plane tapped next: walls from their outline, a flat bottom there - on
         // any shape, open or closed.
@@ -637,8 +636,11 @@ export class FreeformTool implements Tool {
       );
     }
     if (faces) items.push({ type: "button", label: `Delete face${faces > 1 ? "s" : ""}`, icon: "trash", onClick: () => this.deleteSelectedFaces() });
-    // Two faces: a tube between them (a handle, a tunnel) - both open up and join.
-    if (faces === 2 && !this.placing) items.push({ type: "button", label: "Bridge faces", icon: "loft", onClick: () => this.bridgeSelectedFaces() });
+    // Two faces: a tube between them (a handle, a tunnel) - both open up and join. (Only two apart: two that touch -
+    // side by side, or at a corner - can't be bridged, and the button only said so when tapped.)
+    const two = faces === 2 ? this.pickedFaces() : [];
+    const apart = two.length === 2 && !this.cage.faces[two[0]].some((v) => this.cage.faces[two[1]].includes(v));
+    if (apart && !this.placing) items.push({ type: "button", label: "Bridge faces", icon: "loft", onClick: () => this.bridgeSelectedFaces() });
     // One edge picked: a new loop of points across the faces it runs through.
     const edges = this.picks.filter((p) => p.kind === "edge");
     // Edges picked: made sharp - the surface keeps a crease along them instead of rounding over - or smooth again.
@@ -756,9 +758,8 @@ export class FreeformTool implements Tool {
       items,
       actions: [
         { id: "all", label: "Select all", icon: "pointer", run: () => ((this.picks = this.cage.verts.map((_, i) => ({ kind: "vert" as const, i }))), this.selectionChanged()) },
-        // Twice as many cage points everywhere, same shape (for finer shaping). (Beside Extrude face when that is there.)
-        // (Nor with a cage point picked.)
-        ...(detailBeside || pointPicked ? [] : [{ id: "refine", label: "Add detail", icon: "patternLinear" as const, run: () => this.addDetail() }]),
+        // Twice as many cage points everywhere, same shape (for finer shaping). (Not with a face or a cage point picked.)
+        ...(facesPicked || pointPicked ? [] : [{ id: "refine", label: "Add detail", icon: "patternLinear" as const, run: () => this.addDetail() }]),
       ],
       onDone: () => this.done(),
       // (No Cancel, its X: it closed the edit keeping what was done, as the tick does - the same button twice.)

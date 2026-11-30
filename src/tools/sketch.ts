@@ -60,6 +60,7 @@ import { FONTS, importFont, textEntities } from "../sketch/text";
 import type { TextAlign } from "../sketch/textLayout";
 import { DragTyping } from "./dragTyping";
 import { DimWidget } from "./annotate";
+import { closedShape, edgeGaps, gapThatWay } from "../sketch/edgeGaps";
 import { PatternBox } from "./patternBox";
 import { axisDrag, Handle } from "./handles";
 import { ExtrudeOp, LoftOp, RevolveOp, SweepOp } from "./ops";
@@ -654,6 +655,7 @@ export class SketchTool implements Tool {
     this.sizeDim = null;
     this.angleDim?.dispose();
     this.angleDim = null;
+    this.closeGapDims();
     this.cList?.close();
     this.closeLineBox();
     this.copyToggle?.dispose();
@@ -692,6 +694,7 @@ export class SketchTool implements Tool {
     if (this.selConstraint && !this.constraints.some((c) => c.id === this.selConstraint)) this.selConstraint = null;
     this.showSelection();
     this.refreshConstraintUI();
+    this.refreshGapDims();
   }
 
   private listening = false;
@@ -1499,6 +1502,93 @@ export class SketchTool implements Tool {
   // ---------------------------------------------------------------- panel
 
   /**
+   * One closed shape picked in a sketch on a face (a rectangle, a circle, a polygon, an ellipse, a closed outline): how
+   * far it is from the face's edges, along the sketch's X and along its Y, to the nearest edge each way - the sizes a
+   * hole has from the edges. Typed over, the shape moves to that distance from that edge (the sketch's constraints
+   * permitting). They follow it as it is dragged.
+   */
+  private gapDims: { id: string; boxes: (DimWidget | null)[]; ways: ({ axis: 0 | 1; sign: 1 | -1 } | null)[]; typed: (number | null)[] } | null = null;
+  private closeGapDims(): void {
+    this.gapDims?.boxes.forEach((b) => b?.dispose());
+    this.gapDims = null;
+  }
+  private refreshGapDims(): void {
+    const id = this.kind === "select" && this.phase === "draw" && this.plane && this.selected.size === 1 && !this.selPts.length ? [...this.selected][0] : null;
+    const e = id && !id.startsWith(LINKED) ? this.entities.find((x) => x.id === id) : undefined;
+    const outline = e && closedShape(e) ? this.outline : [];
+    const gaps = e && outline.length ? edgeGaps(e, outline) : null;
+    if (!id || !gaps || (!gaps[0] && !gaps[1])) return this.closeGapDims();
+    if (this.gapDims?.id !== id) {
+      this.closeGapDims();
+      this.gapDims = { id, boxes: [null, null], ways: [null, null], typed: [null, null] };
+    }
+    const g = this.gapDims!;
+    const plane = this.plane!;
+    const w = (q: Vec2) => sketchToWorld(plane, q, 0.02).toArray() as Vec3;
+    gaps.forEach((gap, i) => {
+      if (!gap) {
+        g.boxes[i]?.dispose();
+        g.boxes[i] = null;
+        g.ways[i] = null;
+        return;
+      }
+      g.ways[i] = { axis: gap.axis, sign: gap.sign };
+      const step: Vec2 = [gap.from[0], gap.from[1]];
+      step[gap.axis] += gap.sign;
+      const a = w(gap.from);
+      const out = w(step);
+      g.boxes[i] ??= new DimWidget(this.app.view, {
+        value: gap.d,
+        // (Past the edge, off the face, as a hole's are: on the line it sat over the shape.)
+        boxAt: "beyond",
+        boxGap: 6,
+        dir: [out[0] - a[0], out[1] - a[1], out[2] - a[2]],
+        facing: plane.normal,
+        onInput: (v) => {
+          g.typed[i] = v >= 0 ? v : null;
+        },
+        onCommit: () => {
+          const v = g.typed[i];
+          const way = g.ways[i];
+          g.typed[i] = null;
+          if (v !== null && way) this.moveToGap(id, way.axis, way.sign, v);
+        },
+      });
+      g.boxes[i]!.set(a, w(gap.to));
+      if (g.typed[i] === null) g.boxes[i]!.setValue(gap.d);
+    });
+  }
+
+  /** The shape moved along the axis till it is `v` from the nearest edge that way. */
+  private moveToGap(id: string, axis: 0 | 1, sign: 1 | -1, v: number): void {
+    const e = this.entities.find((x) => x.id === id);
+    const now = e && gapThatWay(e, this.outline, axis, sign);
+    if (!e || now === null || now === undefined) return;
+    const shift = (now - v) * sign;
+    if (Math.abs(shift) < 1e-12) return;
+    const r = solve(this.entities, this.constraints, {
+      drag: this.dragRefs([id], []).map((d) => ({ ref: d.ref, to: (axis === 0 ? [d.at[0] + shift, d.at[1]] : [d.at[0], d.at[1] + shift]) as Vec2 })),
+    });
+    let moved = r.ok ? r.entities.find((x) => x.id === id) : undefined;
+    // Moved as asked (to within the solver's last digits): exactly there - 6 from the edge, not 5.9999999999996.
+    const d: Vec2 = axis === 0 ? [shift, 0] : [0, shift];
+    const exact = moved && shifted(e, d);
+    if (moved && exact && sameShape(moved, exact, 1e-6 * Math.max(1, Math.abs(shift)))) moved = exact;
+    const got = moved && gapThatWay(moved, this.outline, axis, sign);
+    // (Not moved: the boxes made again, with what it is from the edges still - not the number typed.)
+    const no = (why: string) => {
+      this.closeGapDims();
+      this.refreshGapDims();
+      this.app.ui.toast(why, "error");
+    };
+    if (moved && !edgeGaps(moved, this.outline)) return no("That would take it over the edge of the face");
+    if (!moved || got === null || got === undefined || Math.abs(got - v) > 1e-6 * Math.max(1, v)) return no("Its constraints hold it where it is: it can't move that way");
+    this.opLabel = "Distance from edge";
+    this.commit(r.entities.map((x) => (x.id === id ? moved! : x)));
+    this.refreshGapDims();
+  }
+
+  /**
    * A line picked that has no length set: its length in a box beside it, to type right there (the Length field is
    * down on the tool's line, a long way from the line on a big screen). Typed and entered, it becomes the line's
    * length - a driving dimension, shown on the sketch from then on (and typed into there). A line that has its
@@ -1560,6 +1650,7 @@ export class SketchTool implements Tool {
 
   private updatePanel(): void {
     this.refreshPickBox();
+    this.refreshGapDims();
     const ui = this.app.ui;
     this.sizeDim?.dispose();
     this.sizeDim = null;
@@ -2610,6 +2701,7 @@ export class SketchTool implements Tool {
       const f = doc.features.find((x) => x.id === id);
       if (f?.type === "sketch") f.entities = r.entities;
     });
+    this.refreshGapDims();
   }
 
   private dragBase: SketchEntity[] | null = null;
@@ -6813,6 +6905,37 @@ export class SketchTool implements Tool {
   }
 
   private angleDim: DimWidget | null = null;
+}
+
+/** A closed shape moved by d, as it is (see SketchTool.moveToGap). */
+function shifted(e: SketchEntity, d: Vec2): SketchEntity | null {
+  const m = (p: Vec2): Vec2 => [p[0] + d[0], p[1] + d[1]];
+  switch (e.kind) {
+    case "rect":
+    case "polygon":
+    case "circle":
+    case "ellipse":
+      return { ...e, center: m(e.center) };
+    case "polyline":
+    case "spline":
+      return { ...e, points: e.points.map(m) };
+    default:
+      return null;
+  }
+}
+
+/** The same shape to within tol: its numbers one for one. */
+function sameShape(a: SketchEntity, b: SketchEntity, tol: number): boolean {
+  const na: number[] = [];
+  const nb: number[] = [];
+  const walk = (x: unknown, out: number[]) => {
+    if (typeof x === "number") out.push(x);
+    else if (Array.isArray(x)) x.forEach((y) => walk(y, out));
+    else if (x && typeof x === "object") for (const k of Object.keys(x).sort()) walk((x as Record<string, unknown>)[k], out);
+  };
+  walk(a, na);
+  walk(b, nb);
+  return na.length === nb.length && na.every((v, i) => Math.abs(v - nb[i]) <= tol);
 }
 
 /** A phone-sized screen (where a trailing preview line only gets in the way). */

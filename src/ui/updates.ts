@@ -18,6 +18,9 @@ export interface Update {
 export const UPDATES: Update[] = [
   {
     date: "2026-11-30",
+    added: [
+      "Sketch on a face: tap a closed shape (rectangle, circle, polygon, ellipse) and two boxes show how far it is from the face's edges, along X and along Y, to the nearest edge each way. They follow it as you drag it. Type a value and press Enter to move it that far from that edge.",
+    ],
     fixed: [
       "Rounds on the rims of freeform bodies: a rim whose flat side is kept as a freeform patch, or is in several flat pieces, is made plain first. Such rims refused 0.3 or never finished at 1.",
       "Two rounds or bevels on either side of a face too narrow for both (a thin wall's two rims) are refused at once, with what to do. One such round never finished.",

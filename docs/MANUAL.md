@@ -235,6 +235,13 @@ and Draw, Modify, Transform, Delete and Exit are on the line again.
 shape. Drag points or curves, or use the gimbal. Tap an arc or circle to type
 its radius. The panel's **Select last** picks what your last step made.
 
+In a sketch on a face, tap a closed shape (a rectangle, circle, polygon,
+ellipse or closed outline) and two boxes show how far it is from the face's
+edges: along the sketch's X and along its Y, from the shape's side to the
+nearest edge each way, as a hole shows its sizes from the edges. They follow
+the shape as you drag it. Type a value in one and press Enter: the shape moves
+to that distance from that edge.
+
 A line begun on the end of another line shows, dashed in yellow, where that
 line would carry on: aim along it and the pointer snaps onto it (**In line**),
 and the two lines stay running the same way.

@@ -40,7 +40,8 @@ const CLEAR_OF_PRESS = 44;
 /** By kind of pick: the tools to offer, best first (the first two there are and can be used now). */
 export const QUICK = {
   // (A freeform surface's face: Edit Freeform first - shaping it again is what it is for.)
-  face: ["editFreeform", "thread", "sketch", "move", "fillet", "thicken"],
+  // (One of them in the row - a flat face's Sketch; Move/Rotate Face first under More.)
+  face: ["editFreeform", "thread", "sketch", "fillet", "thicken"],
   // (Fillet first, before Chamfer. Its dot is on the edge to drag as well.)
   edge: ["fillet", "chamfer", "move", "thread", "connect"],
   vertex: ["moveVertex", "delete"],
@@ -96,8 +97,8 @@ const MORE_ORDER: string[][] = [
   ["boss"],
   ["snap"],
 ];
-/** By kind of pick: what comes first under More, before MORE_ORDER (an edge: its own tools, its row being More and Delete). */
-const FIRST_IN_MORE: Partial<Record<QuickKind, string[]>> = { edge: ["fillet", "chamfer", "move"] };
+/** By kind of pick: what comes first under More, before MORE_ORDER (an edge's own tools, its row being More and Delete; a face's Move). */
+const FIRST_IN_MORE: Partial<Record<QuickKind, string[]>> = { face: ["move"], edge: ["fillet", "chamfer", "move"] };
 const MORE_PLACE = new Map(MORE_ORDER.flatMap((ids, i) => ids.map((id) => [id, i] as const)));
 
 /**
@@ -142,7 +143,7 @@ const MOST = 2;
  * An edge has three: Fillet, Chamfer and Move/Rotate Edge. Move/Rotate Edge is for one straight edge: with a curved one, or several, it is not
  * offered and the row is the two.
  */
-const MOST_OF: Partial<Record<QuickKind, number>> = { edge: 3, curve: 4 };
+const MOST_OF: Partial<Record<QuickKind, number>> = { face: 1, edge: 3, curve: 4 };
 
 export class QuickActions {
   private readonly box = document.createElement("div");
@@ -169,9 +170,10 @@ export class QuickActions {
     walk(items);
     const picked = (QUICK[kind] as readonly string[]).map((id) => byId.get(id)).filter((it): it is ToolItem => !!it && !it.disabled && (!!it.run || !!it.children?.length) && (!it.beta || it.id === "editFreeform")).slice(0, MOST_OF[kind] ?? MOST);
     if (!all) return picked.length ? new QuickActions(view, picked, at, place) : null;
-    // An edge: only More, then Delete - its tools all under More, Fillet, Chamfer and Move first there.
-    const shortRow = kind === "edge";
-    if (shortRow) picked.length = 0;
+    // An edge: only More, then Delete - its tools all under More, Fillet, Chamfer and Move first there. A face: More
+    // first too, then its one tool (a flat face's Sketch), then Delete.
+    const moreFirst = kind === "edge" || kind === "face";
+    if (kind === "edge") picked.length = 0;
     // On the model: Delete beside them, and a last button that opens every other tool the pick has. The few most likely
     // stay the row; the rest come up under it only when asked for, so nothing is crowded.
     const usable = (it: ToolItem | undefined): it is ToolItem => !!it && !it.disabled && !!it.run;
@@ -209,7 +211,7 @@ export class QuickActions {
       const one = rest.pop()!;
       row.splice(del && row.includes(del) ? row.indexOf(del) : row.length, 0, one);
     }
-    return row.length || rest.length ? new QuickActions(view, row, at, place, rest, shortRow) : null;
+    return row.length || rest.length ? new QuickActions(view, row, at, place, rest, moreFirst) : null;
   }
 
   /** These very buttons (a tool's own choices, the one in use lit), beside `at`. None with Quick buttons switched off. */

@@ -150,10 +150,12 @@ do in dashed yellow on the model before anything starts: a face's outline
 lifted (Extrude, Offset Face) or sunk (Shell), the lines a Fillet or Chamfer
 runs between, a row or a ring of copies for a pattern.
 
-**Quick buttons** - round buttons beside a pick with its next two likeliest
-tools (a flat face Sketch and Move, a round face Thread and Fillet, an edge
-Chamfer and Move, a body Fillet and Mirror), then **Delete**, then **More**,
-which opens every other tool that pick has. Under More the tools keep the
+**Quick buttons** - round buttons beside a pick. A face has **More** first,
+then its likeliest tool (a flat face Sketch, a round face Thread), then
+**Delete**; Move/Rotate Face is first under More. An edge has only **More**
+and **Delete**, with Fillet, Chamfer and Move first under More. A body has
+its next two (Fillet and Mirror), then **Delete**, then **More**. More opens
+every other tool that pick has. Under More the tools keep the
 same order whatever is picked (Extrude, Offset, Plane, Split, Shell, Scale,
 Fillet, Chamfer and so on; one the pick cannot use is left out), the two
 patterns are one **Pattern** button, and the tools you start most from these

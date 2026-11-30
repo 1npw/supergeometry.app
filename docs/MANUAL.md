@@ -153,8 +153,9 @@ runs between, a row or a ring of copies for a pattern.
 **Quick buttons** - round buttons beside a pick. A face has **More** first,
 then its likeliest tool (a flat face Sketch, a round face Thread), then
 **Delete**; Move/Rotate Face is first under More. An edge has only **More**
-and **Delete**, with Fillet, Chamfer and Move first under More. A body has
-its next two (Fillet and Mirror), then **Delete**, then **More**. More opens
+and **Delete**, with Fillet, Chamfer and Move first under More. A whole
+body has only **More** and **Delete** too, with Move/Rotate Body, Fillet and
+Chamfer first under More. More opens
 every other tool that pick has. Under More the tools keep the
 same order whatever is picked (Extrude, Offset, Plane, Split, Shell, Scale,
 Fillet, Chamfer and so on; one the pick cannot use is left out), the two

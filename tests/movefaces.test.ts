@@ -113,5 +113,68 @@ const move = (faces: any[], translate: Vec3, rotate?: object) => run({ id: "mv",
   check("two walls of the pocket only: refused or the same size", r.errors.length > 0 || Math.abs(r.dv) < 1e-3, r.errors);
 }
 
+// ---- curved: an ellipse pocket, a round boss, a slot (lines and arcs) cut, a spline hole through - each moved and
+// deleted. Each moved one is checked against the same shape drawn where it went (measured with a spline surface in
+// the body the volume is a little off, and differently once the body is built again).
+{
+  const BIG: SketchEntity[] = [{ id: "b", kind: "rect", center: [50, 40], w: 100, h: 80, rotation: 0 }];
+  const spline = (dx: number, dy: number): SketchEntity[] => [{ id: "s", kind: "spline", points: [[14, 56], [26, 55], [27, 65], [15, 64]].map(([x, y]) => [x + dx, y + dy] as [number, number]), closed: true, mode: "fit" }];
+  const sh = (p: number[], t: Vec3) => [p[0] + t[0], p[1] + t[1]] as [number, number];
+  const shifted = (es: SketchEntity[], t: Vec3): SketchEntity[] =>
+    es.map((e: any) => ({ ...e, ...(e.center ? { center: sh(e.center, t) } : {}), ...(e.a ? { a: sh(e.a, t), b: sh(e.b, t) } : {}), ...(e.m ? { m: sh(e.m, t) } : {}), ...(e.points ? { points: e.points.map((q: number[]) => sh(q, t)) } : {}) }));
+  const curved: SketchEntity[][] = [
+    [{ id: "e", kind: "ellipse", center: [20, 20], rx: 8, ry: 4, rotation: 0.3 }],
+    [{ id: "c", kind: "circle", center: [55, 20], radius: 6 }],
+    [
+      { id: "l1", kind: "line", a: [44, 56], b: [56, 56] },
+      { id: "a1", kind: "arc", a: [56, 56], m: [60, 60], b: [56, 64] },
+      { id: "l2", kind: "line", a: [56, 64], b: [44, 64] },
+      { id: "a2", kind: "arc", a: [44, 64], m: [40, 60], b: [44, 56] },
+    ] as SketchEntity[],
+    spline(0, 0),
+  ];
+  const cf = (sp: SketchEntity[][]): Feature[] => [
+    sk("c0", XY, BIG), ex("A", "c0", BIG, 20, "new"),
+    sk("c1", TOP, sp[0]), ex("E", "c1", sp[0], -8, "cut"),
+    sk("c2", TOP, sp[1]), ex("C", "c2", sp[1], 8, "join"),
+    sk("c3", TOP, sp[2]), ex("L", "c3", sp[2], -5, "cut"),
+    sk("c4", TOP, sp[3]), { ...ex("S", "c4", sp[3], -20, "cut"), extent: "through" } as Feature,
+  ];
+  const rc: any = await regenerate(cf(curved));
+  const B = rc.bodies[0];
+  const cvol = () => Math.abs(measureVolume(debugBodies().get(B.id)!));
+  const c0 = cvol();
+  const plain = 100 * 80 * 20;
+  const at = (lo: number[], hi: number[]) => B.faces.filter((f: any) => inBox(f.center, lo, hi)).map((f: any) => ({ body: B.id, center: f.center, normal: f.normal, area: f.area }));
+  const sets: [string, any[], Vec3, number[]][] = [
+    ["ellipse pocket", at([10, 14, 12], [30, 26, 19.999]), [10, 10, 0], [30, 30, 12]],
+    ["round boss", at([48, 13, 20.001], [62, 27, 28]), [0, 10, 0], [55, 30, 28]],
+    ["slot", at([39, 55, 15], [61, 65, 19.999]), [20, 0, 0], [70, 60, 15]],
+    ["spline hole through", at([10, 50, 0.001], [32, 70, 19.999]).filter((f: any) => !(Math.abs(f.normal[2]) > 0.999)), [60, 0, 0], []],
+  ];
+  check("the curved faces picked: 2 of the ellipse pocket, 2 of the round boss, 5 of the slot, 1 spline wall", sets.map((x) => x[1].length).join() === "2,2,5,1", sets.map((x) => x[1].length));
+  const wantDel: Record<string, number> = {};
+  for (const [k, [name, faces, t, there]] of sets.entries()) {
+    const r: any = await regenerate([...cf(curved), { id: "mv", name: "Move Faces", type: "moveFace", faces, axis: [0, 0, 1], translate: t } as unknown as Feature]);
+    const v = r.errors.length ? NaN : cvol();
+    const drawn: any = await regenerate(cf(curved.map((es, j) => (j === k ? shifted(es, t) : es))));
+    const want = Math.abs(measureVolume(debugBodies().get(drawn.bodies[0].id)!));
+    check(`${name} moved: the same as drawn there`, !r.errors.length && Math.abs(v - want) < 1e-3 && (!there.length || has(r.bodies[0].faces, there)), { errors: r.errors, v, want });
+    const d: any = await regenerate([...cf(curved), { id: "del", name: "Delete", type: "deleteGeom", body: B.id, faces, edges: [], vertices: [] } as Feature]);
+    wantDel[name] = d.errors.length ? NaN : cvol();
+    check(`${name} deleted: gone, the rest kept`, !d.errors.length && cvol() !== c0 && d.bodies[0].faces.length < B.faces.length, d.errors.map((e: any) => e.message ?? e));
+  }
+  // All four deleted one after another: the plain block.
+  let all = cf(curved);
+  for (const [, faces] of sets) {
+    const pre: any = await regenerate(all);
+    const now = pre.bodies[0].faces;
+    const refs = faces.map((f: any) => now.find((g: any) => g.center.every((v: number, k: number) => Math.abs(v - f.center[k]) < 1e-6) && Math.abs(g.area - f.area) < 1e-6)).filter(Boolean).map((g: any) => ({ body: B.id, center: g.center, normal: g.normal, area: g.area }));
+    all = [...all, { id: `del${all.length}`, name: "Delete", type: "deleteGeom", body: B.id, faces: refs, edges: [], vertices: [] } as Feature];
+  }
+  const rAll: any = await regenerate(all);
+  check("all four deleted: the plain block", !rAll.errors.length && Math.abs(cvol() - plain) < 1e-3, { errors: rAll.errors.map((e: any) => e.message ?? e), v: cvol() });
+}
+
 console.log(failed ? `${failed} FAILED` : "all ok");
 process.exit(failed ? 1 : 0);

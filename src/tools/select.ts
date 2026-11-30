@@ -891,7 +891,7 @@ export class SelectTool implements Tool {
     // Faces to move as one piece: several of one body, or one round face (a hole's wall, a pin).
     const group = (() => {
       const fs = sel.filter((x): x is Extract<Sel, { kind: "face" }> => x.kind === "face");
-      if (fs.length !== sel.length || fs.some((x) => x.body !== s.body) || (one && (flat || !info?.round))) return null;
+      if (fs.length !== sel.length || fs.some((x) => x.body !== s.body) || (one && (flat || !wallDir(app, s.body, s.face)))) return null;
       return faceGroup(app, fs);
     })();
     // A face a Freeform Face step made: that step opens again to reshape it.
@@ -959,7 +959,7 @@ export class SelectTool implements Tool {
       { id: "projs", label: "Project as Sketch", icon: "project", ...needFlat, run: () => this.projectFace("select") },
       // The neighbours extend to close the gap (fillets, chamfers, holes).
       { id: "delete", label: one ? "Delete Face" : "Delete Faces", icon: "trash", shortcut: "Del", run: () => this.deleteGeom(s.body, { faces: faceRefs.filter((f) => f.body === s.body) }) },
-    ].filter((t) => flat || !flatOnly.has(t.id)) as ToolItem[];
+    ].filter((t) => flat || !flatOnly.has(t.id) || (t.id === "move" && group)) as ToolItem[];
   }
 
   private edgeActions(): ToolItem[] {
@@ -1691,19 +1691,47 @@ export function faceGroup(app: AppContext, fs: Extract<Sel, { kind: "face" }>[])
   const dirs = fs.flatMap((x): { d: Vec3; flat: boolean }[] => {
     const info = b.faces[x.face];
     if (info?.plane) return [{ d: norm(info.plane.normal), flat: true }];
-    const r = info?.round ? roundAxis(app, x.body, x.face) : null;
-    return r ? [{ d: norm(r.dir), flat: false }] : [];
+    const d = wallDir(app, x.body, x.face);
+    return d ? [{ d, flat: false }] : [];
   });
   // Each way: how many faces run along it (flat faces square to it, round ones round it), then how many face it.
   let best: Vec3 = [0, 0, 1];
   let most = -1;
-  for (const { d } of dirs) {
+  // (A flat face's way first: out of the floor or the top, where a curved wall's could point either way along it.)
+  for (const { d } of [...dirs.filter((o) => o.flat), ...dirs.filter((o) => !o.flat)]) {
     const along = dirs.filter((o) => (o.flat ? Math.abs(dot(o.d, d)) < 1e-3 : Math.abs(dot(o.d, d)) > 0.999)).length;
     const facing = dirs.filter((o) => o.flat && Math.abs(dot(o.d, d)) > 0.999).length;
     const score = along * 10 + facing;
     if (score > most) (most = score), (best = d);
   }
   return { faces, center: groupCentre(faces), axis: best };
+}
+
+/**
+ * The way a curved wall runs, from its mesh: a wall swept straight along one way (a circle's, an ellipse's, a spline's
+ * or an arc's side, pulled up or cut down) has every normal square to it. Null for a face that is not such a wall (a
+ * ball, a round on an edge).
+ */
+function wallDir(app: AppContext, body: string, face: number): Vec3 | null {
+  const b = app.view.body(body);
+  const info = b?.faces[face];
+  const g = b?.faceGroups.find((x) => x.face === face);
+  if (!b || !info || info.plane || !g || g.count < 3) return null;
+  const N = b.normals;
+  const I = b.indices;
+  const nAt = (i: number): Vec3 => norm([N[3 * i], N[3 * i + 1], N[3 * i + 2]]);
+  const n0 = nAt(I[g.start]);
+  let best: Vec3 | null = null;
+  let most = 0;
+  for (let k = g.start; k < g.start + g.count; k++) {
+    const c = cross(n0, nAt(I[k]));
+    const l = len(c);
+    if (l > most) (most = l), (best = c);
+  }
+  if (!best || most < 1e-2) return null;
+  const d = norm(best);
+  for (let k = g.start; k < g.start + g.count; k++) if (Math.abs(dot(nAt(I[k]), d)) > 0.02) return null;
+  return d;
 }
 
 /** The middle of some faces, by their areas. */

@@ -60,7 +60,7 @@ import { FONTS, importFont, textEntities } from "../sketch/text";
 import type { TextAlign } from "../sketch/textLayout";
 import { DragTyping } from "./dragTyping";
 import { DimWidget } from "./annotate";
-import { closedShape, edgeGaps, gapThatWay } from "../sketch/edgeGaps";
+import { closedShape, edgeGaps, gapCentre, gapThatWay } from "../sketch/edgeGaps";
 import { PatternBox } from "./patternBox";
 import { axisDrag, Handle } from "./handles";
 import { ExtrudeOp, LoftOp, RevolveOp, SweepOp } from "./ops";
@@ -1579,10 +1579,16 @@ export class SketchTool implements Tool {
     });
   }
 
-  /** The shape's distances from edges it is held from (a followed edge's line), and the axis each is along. */
+  /**
+   * The shape's distances from edges it is held from (a followed edge's line: from its centre, or from the shape for
+   * one without a centre), and the axis each is along.
+   */
   private heldGaps(id: string): { c: SketchConstraint; axis: 0 | 1 }[] {
     return this.constraints.flatMap((c) => {
-      if (c.type !== "distance" || c.pts?.length || c.curves?.length !== 2 || c.curves[1] !== id || !c.curves[0].startsWith(LINKED)) return [];
+      if (c.type !== "distance" || !c.curves?.[0]?.startsWith(LINKED)) return [];
+      const fromCentre = c.pts?.length === 1 && c.pts[0].e === id && c.pts[0].p === "c" && c.curves.length === 1;
+      const fromShape = !c.pts?.length && c.curves.length === 2 && c.curves[1] === id;
+      if (!fromCentre && !fromShape) return [];
       const l = this.entities.find((x) => x.id === c.curves![0]);
       if (l?.kind !== "line") return [];
       const axis = squareTo(l.a, l.b);
@@ -1640,7 +1646,9 @@ export class SketchTool implements Tool {
     const tie = way.line && way.edge && squareTo(way.line[0], way.line[1]) === axis ? this.followEdge(way.edge) : null;
     if (tie) {
       const was = new Set(this.heldGaps(id).filter((h) => h.axis === axis).map((h) => h.c.id));
-      const c: SketchConstraint = { id: uid(), type: "distance", curves: [tie.id, id], value: v, ...(expr ? { expr } : {}) };
+      const c: SketchConstraint = gapCentre(e)
+        ? { id: uid(), type: "distance", pts: [{ e: id, p: "c" }], curves: [tie.id], value: v, ...(expr ? { expr } : {}) }
+        : { id: uid(), type: "distance", curves: [tie.id, id], value: v, ...(expr ? { expr } : {}) };
       const res = addStrict(tie.add ? [...at, tie.add] : at, this.constraints.filter((x) => !was.has(x.id)), [c]);
       if (res.ok) {
         this.commit(res.result.entities, res.constraints, tie.link ? [tie.link] : []);
@@ -1658,7 +1666,8 @@ export class SketchTool implements Tool {
       this.selPts = [];
       this.selectionChanged();
     }
-    this.refreshGapDims();
+    // (The panel too: a centre point picked shows where it is, and it has moved.)
+    this.updatePanel();
   }
 
   /**

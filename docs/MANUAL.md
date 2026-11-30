@@ -237,8 +237,10 @@ its radius. The panel's **Select last** picks what your last step made.
 
 In a sketch on a face, tap a closed shape (a rectangle, circle, polygon,
 ellipse or closed outline) and two boxes show how far it is from the face's
-edges: along the sketch's X and along its Y, from the shape's side to the
-nearest edge each way, as a hole shows its sizes from the edges. They follow
+edges: along the sketch's X and along its Y, to the nearest edge each way, as
+a hole shows its sizes from the edges. A rectangle, circle, polygon or ellipse
+is measured from its centre; a closed outline of lines or curves, from its
+nearest side. They follow
 the shape as you drag it. Type a value in one and press Enter: the shape moves
 to that distance from that edge and stays there. The face made bigger or
 smaller later, it keeps that distance from that edge (a straight edge square

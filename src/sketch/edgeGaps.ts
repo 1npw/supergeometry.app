@@ -5,6 +5,8 @@
 // point of the shape where the gap can be least (its corners, a round shape's furthest point that way) straight out
 // to the first edge it meets, and back from every corner of the edges to the shape (an edge's corner can stick out
 // between two corners of the shape). A curved edge is met where it really is, not on a few straight pieces of it.
+// A shape with a centre (a circle, a rectangle, a polygon, an ellipse) is measured from its centre instead, as a hole
+// is: straight out from it to the first edge each way.
 
 import type { SketchEntity, Vec2 } from "../doc/types";
 import { closestOnPrim, entityPrims, evalPrim, type Prim } from "./curves";
@@ -40,6 +42,13 @@ export function closedShape(e: SketchEntity): boolean {
     default:
       return false;
   }
+}
+
+/** The point a shape's gaps are measured from: its centre, for the shapes that have one; null: its nearest points. */
+export function gapCentre(e: SketchEntity): Vec2 | null {
+  if (e.kind === "rect" || e.kind === "polygon" || e.kind === "circle") return e.center;
+  if (e.kind === "ellipse" && e.sweep === undefined) return e.center;
+  return null;
 }
 
 /** Where along a round piece an angle is (0…1), or null: not on it. */
@@ -180,7 +189,8 @@ function inside(q: Vec2, prims: Prim[], size: number): boolean {
 }
 
 /** The gap between the shape and the face's edges one way along an axis; null: no edge that way. */
-function gapAlong(shape: Prim[], edges: Prim[], axis: 0 | 1, sign: 1 | -1, size: number): EdgeGap | null {
+function gapAlong(shape: Prim[], edges: Prim[], axis: 0 | 1, sign: 1 | -1, size: number, centre: Vec2 | null = null): EdgeGap | null {
+  if (centre) return fromCentre(centre, edges, axis, sign);
   // Touching an edge, the face ending just past it that way: a gap of 0 (not the edge past the face beyond it).
   const tol = size * 1e-7;
   for (const p of shape)
@@ -211,6 +221,15 @@ function gapAlong(shape: Prim[], edges: Prim[], axis: 0 | 1, sign: 1 | -1, size:
       take(at);
     }
   return best;
+}
+
+/** From a shape's centre straight out to the first edge that way. */
+function fromCentre(c: Vec2, edges: Prim[], axis: 0 | 1, sign: 1 | -1): EdgeGap | null {
+  const h = rayHit(c, axis, sign, edges);
+  if (!h) return null;
+  const to: Vec2 = [c[0], c[1]];
+  to[axis] += h.t * sign;
+  return { from: [c[0], c[1]], to, d: h.t, axis, sign, edge: h.p.src, ...(h.p.t === "line" ? { line: [h.p.a, h.p.b] as [Vec2, Vec2] } : {}) };
 }
 
 /**
@@ -248,8 +267,8 @@ export function edgeGaps(shape: SketchEntity, outline: SketchEntity[]): [EdgeGap
   }
   if (!edges.length) return null;
   const nearer = (axis: 0 | 1): EdgeGap | null => {
-    const plus = gapAlong(mine, edges, axis, 1, size);
-    const minus = gapAlong(mine, edges, axis, -1, size);
+    const plus = gapAlong(mine, edges, axis, 1, size, gapCentre(shape));
+    const minus = gapAlong(mine, edges, axis, -1, size, gapCentre(shape));
     if (!plus || !minus) return plus ?? minus;
     return minus.d < plus.d - 1e-9 ? minus : plus;
   };
@@ -261,5 +280,5 @@ export function gapThatWay(shape: SketchEntity, outline: SketchEntity[], axis: 0
   const edges = outline.flatMap(entityPrims);
   const pts = edges.flatMap(keyPoints);
   const size = Math.max(1e-9, ...pts.map((q) => Math.abs(q[0])), ...pts.map((q) => Math.abs(q[1])));
-  return gapAlong(entityPrims(shape), edges, axis, sign, size)?.d ?? null;
+  return gapAlong(entityPrims(shape), edges, axis, sign, size, gapCentre(shape))?.d ?? null;
 }

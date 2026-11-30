@@ -76,6 +76,13 @@ const plate = (x0: number): Feature[] => {
     const wide: any = await regenerate([...plate(-20), held]);
     const r = (wide.sketchEntities?.sB ?? []).find((e: SketchEntity) => e.id === "r");
     check("plate made 20 wider to the left: the rectangle is still 5 from that side", !wide.errors.length && near(r?.center[0], -10, 1e-6) && near(r?.center[1], 15, 1e-6), r);
+    // Held by its centre (how a rectangle, circle, polygon or ellipse is held): 10 from that side.
+    const byCentre = { ...held, constraints: [{ id: "g", type: "distance", pts: [{ e: "r", p: "c" }], curves: ["ref-l"], value: 10 }] } as unknown as Feature;
+    const same2: any = await regenerate([...plate(0), byCentre]);
+    check("centre held, as typed: nothing to move", !same2.errors.length && !same2.sketchEntities?.sB, same2.errors);
+    const wide2: any = await regenerate([...plate(-20), byCentre]);
+    const c = (wide2.sketchEntities?.sB ?? []).find((e: SketchEntity) => e.id === "r");
+    check("plate made 20 wider to the left: the centre is still 10 from that side", !wide2.errors.length && near(c?.center[0], -10, 1e-6) && near(c?.center[1], 15, 1e-6) && near(c?.w, 10, 1e-6), c);
   }
 }
 

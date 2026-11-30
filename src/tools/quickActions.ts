@@ -19,6 +19,7 @@ import { icons } from "../ui/icons";
 import type { ToolItem } from "../ui/ui";
 import type { Viewport } from "../view/viewport";
 import { clampToFree } from "./annotate";
+import { isCoarse } from "../device";
 
 /**
  * Where the last press on the page was (not one on these buttons), and when: the press that made the pick. The buttons
@@ -34,8 +35,12 @@ if (typeof window !== "undefined")
     },
     true,
   );
-/** How far the buttons keep from that press, on every side (a cursor, a finger, a double click's small slip). */
-const CLEAR_OF_PRESS = 44;
+/**
+ * How far the buttons keep from that press, on every side: well out of the way of the cursor still resting there (a
+ * double click's second click, the next pick, a small slip), a finger's width and more on a touch screen. (44 px was
+ * still felt as right under the cursor.)
+ */
+const CLEAR_OF_PRESS = isCoarse ? 72 : 100;
 
 /** By kind of pick: the tools to offer, best first (the first two there are and can be used now). */
 export const QUICK = {
@@ -394,21 +399,34 @@ export class QuickActions {
       }
     }
     const g = this.place.gap ?? 46;
-    const around = (g: number): [number, number][] => [
-      [s[0], s[1] + g + hh],
-      [s[0], s[1] - g - hh],
-      [s[0] - g - hw, s[1]],
-      [s[0] + g + hw, s[1]],
-    ];
-    // (Further out last: the near ones all over where it was clicked.)
-    const spots: [number, number][] = [...first, ...around(g), ...around(g + 2 * CLEAR_OF_PRESS + 2 * hh)].map((p) => clampToFree(p as [number, number], hw, hh));
     // (Nor under a value box on the model - an extrude's distance, beside its arrow.)
     const boxes = [...document.querySelectorAll<HTMLElement>(".dim-widget")].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
     const clear = ([x, y]: [number, number]) => !boxes.some((r) => x + hw + 6 > r.left && x - hw - 6 < r.right && y + hh + 6 > r.top && y - hh - 6 < r.bottom);
-    // Nor where it was clicked: the next click there is on the model, not on a button.
+    // Nor near where it was clicked: the next click there is on the model, not on a button.
     const p = this.press;
     const offPress = ([x, y]: [number, number]) => !p || Math.abs(p[0] - x) > hw + CLEAR_OF_PRESS || Math.abs(p[1] - y) > hh + CLEAR_OF_PRESS;
-    const [x, y] = spots.find((q) => clear(q) && offPress(q)) ?? spots.find(offPress) ?? spots.find(clear) ?? spots[0];
+    // Each way out from the pick's middle (the way away from its arrow first, then below, above, left, right): as near
+    // as it may stand, then further out that way only as far as it takes to be clear of the press. The way that has to
+    // go least further wins - the side away from where it was clicked; the first of them when it is a tie.
+    // (They jumped to a ring far out on every side when the near one was over the click.)
+    const ways: { u: [number, number]; d0: number }[] = [
+      ...first.map((q) => {
+        const dx = q[0] - s[0], dy = q[1] - s[1];
+        const l = Math.hypot(dx, dy) || 1;
+        return { u: [dx / l, dy / l] as [number, number], d0: l };
+      }),
+      ...([[0, 1], [0, -1], [-1, 0], [1, 0]] as [number, number][]).map((u) => ({ u, d0: Math.abs(u[0]) * hw + Math.abs(u[1]) * hh + g })),
+    ];
+    let best: { q: [number, number]; more: number } | null = null;
+    for (const { u, d0 } of ways)
+      for (let more = 0; more < 900 && (!best || more < best.more); more += 6) {
+        const q = clampToFree([s[0] + u[0] * (d0 + more), s[1] + u[1] * (d0 + more)], hw, hh);
+        if (clear(q) && offPress(q)) {
+          best = { q, more };
+          break;
+        }
+      }
+    const [x, y] = best?.q ?? clampToFree([s[0], s[1] + g + hh], hw, hh);
     this.box.style.transform = `translate(${Math.round(x - hw)}px, ${Math.round(y - hh)}px)`;
   }
 

@@ -70,19 +70,23 @@ export interface QuickPlace {
 }
 
 /**
- * Under More: the tools used most, each always in the same place whatever is picked - in this order, most used
- * first. One the pick has no use for is left out and those after it move up; what is not named here comes after,
- * as the pick lists it. (Each line: the ids one name goes by on a face, an edge, a body.)
+ * Under More: one order for every pick - a face, an edge, a point, a body, a freeform's - in this order. One the pick
+ * has no use for is left out and those after it move up; what is not named here comes after, as the pick lists it.
+ * (Each line: the ids one name goes by on a face, an edge, a body.) Thread, Move, Fillet and Chamfer first: a round
+ * face's Thread, a face's, an edge's, a body's or a point's Move, then rounding and bevelling.
  */
 const MORE_ORDER: string[][] = [
+  ["thread"],
+  ["move", "moveVertex"],
+  ["moveBody"],
+  ["fillet"],
+  ["chamfer"],
   ["extrude"],
   ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"],
   ["plane", "planePerp", "planeEdge"],
   ["split"],
   ["shell"],
   ["scale"],
-  ["fillet"],
-  ["chamfer"],
   ["loft"],
   ["revolve"],
   ["sweep"],
@@ -97,9 +101,11 @@ const MORE_ORDER: string[][] = [
   ["lip"],
   ["boss"],
   ["snap"],
+  ["axis"],
+  ["connect"],
+  ["color"],
+  ["opacity"],
 ];
-/** By kind of pick: what comes first under More, before MORE_ORDER (an edge's own tools, its row being More and Delete; a face's Move). */
-const FIRST_IN_MORE: Partial<Record<QuickKind, string[]>> = { vertex: ["moveVertex"], face: ["thread", "move"], edge: ["fillet", "chamfer", "move"], body: ["move", "moveBody", "fillet", "chamfer"] };
 const MORE_PLACE = new Map(MORE_ORDER.flatMap((ids, i) => ids.map((id) => [id, i] as const)));
 
 /**
@@ -210,8 +216,7 @@ export class QuickActions {
       rest.splice(rest.indexOf(pats[1]), 1);
     }
     // Each in its place (a sort that keeps the order of those it has no place for).
-    const first = FIRST_IN_MORE[kind] ?? [];
-    const rankOf = (it: ToolItem) => (first.includes(it.id) ? first.indexOf(it.id) - first.length : (MORE_PLACE.get(it.id === "patl" || it.id === "patc" ? "pattern" : it.id) ?? MORE_ORDER.length));
+    const rankOf = (it: ToolItem) => MORE_PLACE.get(it.id === "patl" || it.id === "patc" ? "pattern" : it.id) ?? MORE_ORDER.length;
     const sorted = rest.map((it, i) => ({ it, i })).sort((a, b) => rankOf(a.it) - rankOf(b.it) || a.i - b.i).map((x) => x.it);
     rest.splice(0, rest.length, ...sorted);
     // (Just one more: it is a button of the row, before Delete - a More that opens a single button is a tap wasted. Not

@@ -151,17 +151,14 @@ lifted (Extrude, Offset Face) or sunk (Shell), the lines a Fillet or Chamfer
 runs between, a row or a ring of copies for a pattern.
 
 **Quick buttons** - round buttons beside a pick, **More** always right
-before **Delete**. A flat face has Sketch, then **More**, then **Delete**;
-Move/Rotate Face is first under More. A round face, or the side of an
-ellipse, has only **More** and **Delete**, with its tools under More (a round
-face's Thread first). An edge has only **More**
-and **Delete**, with Fillet, Chamfer and Move first under More. A whole
-body has only **More** and **Delete** too, with Move/Rotate Body, Fillet and
-Chamfer first under More. A point, edge or face of a freeform has **Edit
+before **Delete**. A flat face has Sketch, then **More**, then **Delete**.
+A round face, the side of an ellipse, an edge and a whole body have only
+**More** and **Delete**. A point, edge or face of a freeform has **Edit
 Freeform**, then **More**, then **Delete**. More opens
-every other tool that pick has. Under More the tools keep the
-same order whatever is picked (Extrude, Offset, Plane, Split, Shell, Scale,
-Fillet, Chamfer and so on; one the pick cannot use is left out), the two
+every other tool that pick has, in one order whatever is picked: Thread,
+Move, Fillet, Chamfer, Extrude, Offset, Plane, Split, Shell, Scale and so on
+(one the pick cannot use is left out and the next moves up - a round face
+starts with Thread, a flat face, an edge or a body with Move), the two
 patterns are one **Pattern** button, and the tools you start most from these
 buttons are lit a little (counted on this device only). On a computer the
 list shows everything without scrolling. In a sketch: Construction and

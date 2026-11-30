@@ -84,7 +84,7 @@ Say once: a typed size and Enter finishes most steps. Dragging does the same by 
 Needs: the base. Teaches: that a part is changed by picking it; **Fillet**; **History**; Undo.
 
 1. Tap the top rim of the base, the round edge. It lights up, and round buttons show beside it: **More** and **Delete**.
-2. Tap **More**, then **Fillet** (first in the list). The rim is rounded at once, by a size the app chose from the part. Type `4` and press Enter (or drag the dot), then the tick if the tool is still open.
+2. Tap **More**, then **Fillet** (near the top of the list). The rim is rounded at once, by a size the app chose from the part. Type `4` and press Enter (or drag the dot), then the tick if the tool is still open.
 3. Open **History** (top bar). It lists Sketch 01, Extrude 01, Fillet 01: every step, in order. Tap **Extrude 01**: its tool opens again with the old value. Change **Distance** to `20` and tap the tick. The base is taller and the rounded rim came with it. This is what "parametric" means.
 4. Tap Undo (bottom left, or Ctrl + Z): the base is 12 tall again. Redo is beside it. Leave it at 12.
 5. In History, the eye beside a step switches it off without deleting it; the bin deletes it. Close History.

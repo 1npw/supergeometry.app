@@ -3,7 +3,7 @@ import { QuickActions } from "./quickActions";
 import { isTouchDevice } from "../device";
 import { simplifyStroke } from "../sketch/freehand";
 import { Box3, BufferGeometry, DoubleSide, Line, LineBasicMaterial, LineDashedMaterial, Mesh, MeshBasicMaterial, Points, PointsMaterial, ShapeUtils, Vector2, Vector3 } from "three";
-import type { EdgeLink, ExtrudeSource, FaceRef, OutlineOffset, PlaneDef, PointRef, SketchConstraint, SketchEntity, SketchFeature, SketchFill, SketchRedo, SketchRef, SketchRepeat, Vec2, Vec3 } from "../doc/types";
+import type { EdgeLink, EdgeRef, ExtrudeSource, FaceRef, OutlineOffset, PlaneDef, PointRef, SketchConstraint, SketchEntity, SketchFeature, SketchFill, SketchRedo, SketchRef, SketchRepeat, Vec2, Vec3 } from "../doc/types";
 import { add as add3, dot, GROUND, niceStep as niceStepOf, originOnPlane, patternSpacing, planeY, roundSig, scale as scale3, startSize, sub as sub3, toPlane } from "../geom";
 import { addForUser, addStrict, constraintError, constraintName, copiedConstraints, LINKED, pointOf, pointsOf, refsOf, lengthFromHeldEnd, setValueStrict, sizeStrict, sizeOf as sizeOfFn, solve, swapLineEnds, touchingEnds } from "../sketch/constraints";
 import { isExpression } from "../ui/ui";
@@ -1505,9 +1505,11 @@ export class SketchTool implements Tool {
    * One closed shape picked in a sketch on a face (a rectangle, a circle, a polygon, an ellipse, a closed outline): how
    * far it is from the face's edges, along the sketch's X and along its Y, to the nearest edge each way - the sizes a
    * hole has from the edges. Typed over, the shape moves to that distance from that edge (the sketch's constraints
-   * permitting). They follow it as it is dragged.
+   * permitting) and is held there: a distance from the edge, which is followed (a curve of the sketch on it) - the
+   * face made bigger, the shape stays that far from that edge. Held, that box goes: the distance is on the sketch,
+   * typed into there like any other. They follow it as it is dragged.
    */
-  private gapDims: { id: string; boxes: (DimWidget | null)[]; ways: ({ axis: 0 | 1; sign: 1 | -1 } | null)[]; typed: (number | null)[] } | null = null;
+  private gapDims: { id: string; boxes: (DimWidget | null)[]; ways: (Way | null)[]; typed: ({ v: number; text: string } | null)[] } | null = null;
   private closeGapDims(): void {
     this.gapDims?.boxes.forEach((b) => b?.dispose());
     this.gapDims = null;
@@ -1525,14 +1527,15 @@ export class SketchTool implements Tool {
     const g = this.gapDims!;
     const plane = this.plane!;
     const w = (q: Vec2) => sketchToWorld(plane, q, 0.02).toArray() as Vec3;
+    const held = new Set(this.heldGaps(id).map((h) => h.axis));
     gaps.forEach((gap, i) => {
-      if (!gap) {
+      if (!gap || held.has(i as 0 | 1)) {
         g.boxes[i]?.dispose();
         g.boxes[i] = null;
         g.ways[i] = null;
         return;
       }
-      g.ways[i] = { axis: gap.axis, sign: gap.sign };
+      g.ways[i] = { axis: gap.axis, sign: gap.sign, ...(gap.line ? { line: gap.line } : {}), ...(gap.edge ? { edge: gap.edge } : {}) };
       const step: Vec2 = [gap.from[0], gap.from[1]];
       step[gap.axis] += gap.sign;
       const a = w(gap.from);
@@ -1544,14 +1547,14 @@ export class SketchTool implements Tool {
         boxGap: 6,
         dir: [out[0] - a[0], out[1] - a[1], out[2] - a[2]],
         facing: plane.normal,
-        onInput: (v) => {
-          g.typed[i] = v >= 0 ? v : null;
+        onInput: (v, text) => {
+          g.typed[i] = v >= 0 ? { v, text } : null;
         },
         onCommit: () => {
-          const v = g.typed[i];
+          const t = g.typed[i];
           const way = g.ways[i];
           g.typed[i] = null;
-          if (v !== null && way) this.moveToGap(id, way.axis, way.sign, v);
+          if (t && way) this.moveToGap(id, way, t.v, isExpression(t.text) ? t.text.trim() : undefined);
         },
       });
       g.boxes[i]!.set(a, w(gap.to));
@@ -1559,8 +1562,39 @@ export class SketchTool implements Tool {
     });
   }
 
-  /** The shape moved along the axis till it is `v` from the nearest edge that way. */
-  private moveToGap(id: string, axis: 0 | 1, sign: 1 | -1, v: number): void {
+  /** The shape's distances from edges it is held from (a followed edge's line), and the axis each is along. */
+  private heldGaps(id: string): { c: SketchConstraint; axis: 0 | 1 }[] {
+    return this.constraints.flatMap((c) => {
+      if (c.type !== "distance" || c.pts?.length || c.curves?.length !== 2 || c.curves[1] !== id || !c.curves[0].startsWith(LINKED)) return [];
+      const l = this.entities.find((x) => x.id === c.curves![0]);
+      if (l?.kind !== "line") return [];
+      const axis = squareTo(l.a, l.b);
+      return axis === null ? [] : [{ c, axis }];
+    });
+  }
+
+  /**
+   * The body's edge under a straight piece of the face's outline (the engine gives each its reference), as a curve of
+   * this sketch that follows it: one there already, or one to add with its link. Null: none to be had.
+   */
+  private followEdge(bnd: string): { id: string; add?: SketchEntity; link?: EdgeLink } | null {
+    const piece = this.outline.find((e) => e.id === bnd) as (SketchEntity & { edge?: EdgeRef }) | undefined;
+    if (piece?.kind !== "line" || !piece.edge) return null;
+    const { a, b } = piece;
+    const tol = 1e-6 * Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1]));
+    const near = (x: Vec2, y: Vec2) => Math.hypot(x[0] - y[0], x[1] - y[1]) < tol;
+    const had = this.entities.find((x) => x.kind === "line" && x.id.startsWith(LINKED) && this.sketch?.links?.some((l) => l.id === x.id) && ((near(x.a, a) && near(x.b, b)) || (near(x.a, b) && near(x.b, a))));
+    if (had) return { id: had.id };
+    const id = `${LINKED}${uid()}`;
+    return { id, add: { id, kind: "line", a: [a[0], a[1]], b: [b[0], b[1]], construction: true }, link: { id, edge: piece.edge } };
+  }
+
+  /**
+   * The shape moved along the axis till it is `v` from the nearest edge that way - and held there, by a distance from
+   * that edge, when the edge is straight and square to the axis (and was there before this sketch).
+   */
+  private moveToGap(id: string, way: Way, v: number, expr?: string): void {
+    const { axis, sign } = way;
     const e = this.entities.find((x) => x.id === id);
     const now = e && gapThatWay(e, this.outline, axis, sign);
     if (!e || now === null || now === undefined) return;
@@ -1583,8 +1617,21 @@ export class SketchTool implements Tool {
     };
     if (moved && !edgeGaps(moved, this.outline)) return no("That would take it over the edge of the face");
     if (!moved || got === null || got === undefined || Math.abs(got - v) > 1e-6 * Math.max(1, v)) return no("Its constraints hold it where it is: it can't move that way");
+    const at = r.entities.map((x) => (x.id === id ? moved! : x));
     this.opLabel = "Distance from edge";
-    this.commit(r.entities.map((x) => (x.id === id ? moved! : x)));
+    // Held from the edge: the distance replaces one it had from an edge along the same axis (two would squeeze it).
+    const tie = way.line && way.edge && squareTo(way.line[0], way.line[1]) === axis ? this.followEdge(way.edge) : null;
+    if (tie) {
+      const was = new Set(this.heldGaps(id).filter((h) => h.axis === axis).map((h) => h.c.id));
+      const c: SketchConstraint = { id: uid(), type: "distance", curves: [tie.id, id], value: v, ...(expr ? { expr } : {}) };
+      const res = addStrict(tie.add ? [...at, tie.add] : at, this.constraints.filter((x) => !was.has(x.id)), [c]);
+      if (res.ok) {
+        this.commit(res.result.entities, res.constraints, tie.link ? [tie.link] : []);
+        this.refreshGapDims();
+        return;
+      }
+    }
+    this.commit(at);
     this.refreshGapDims();
   }
 
@@ -6905,6 +6952,23 @@ export class SketchTool implements Tool {
   }
 
   private angleDim: DimWidget | null = null;
+}
+
+/** Which way a gap box measures, and the straight edge it ends on. */
+interface Way {
+  axis: 0 | 1;
+  sign: 1 | -1;
+  line?: [Vec2, Vec2];
+  /** The face's outline curve it ends on. */
+  edge?: string;
+}
+
+/** The axis a line is square to (0: it runs along Y, so X measures from it); null: neither. */
+function squareTo(a: Vec2, b: Vec2): 0 | 1 | null {
+  const [dx, dy] = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])];
+  const L = Math.hypot(dx, dy);
+  if (!(L > 1e-12)) return null;
+  return dx < 1e-9 * L ? 0 : dy < 1e-9 * L ? 1 : null;
 }
 
 /** A closed shape moved by d, as it is (see SketchTool.moveToGap). */

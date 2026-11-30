@@ -335,6 +335,12 @@ function residuals(c: SketchConstraint, get: Lookup): number[] {
         const l = E(0);
         return p && l?.kind === "line" ? [distPointLine(p, l.a, l.b) - c.value] : [];
       }
+      // A closed shape from a line (a face's edge it is held from): the gap between them, square across.
+      if (!c.pts?.length && c.curves?.length === 2 && E(0)?.kind === "line" && E(1) && E(1)!.kind !== "line") {
+        const l = E(0) as SketchEntity & { kind: "line" };
+        const g = gapToLine(E(1)!, l.a, l.b);
+        return g ? [g.d - c.value] : [];
+      }
       // Line to line: they run the same way, that far apart (the second's middle from the first).
       if (!c.pts?.length && c.curves?.length === 2) {
         const [l, m] = [E(0), E(1)];
@@ -381,6 +387,38 @@ function centreOf(e: SketchEntity): Vec2 | null {
 
 function distPointLine(p: Vec2, a: Vec2, b: Vec2): number {
   return Math.abs(distPointLineSigned(p, a, b));
+}
+
+/**
+ * How far a closed shape is from a line's way, square across, on the side its middle is on: from the line to the
+ * shape's nearest point (`at`). A shape held from a face's edge by a distance (see edgeGaps.ts). Null: not a shape
+ * this is worked out for.
+ */
+export function gapToLine(e: SketchEntity, a: Vec2, b: Vec2): { d: number; at: Vec2 } | null {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(L > 1e-12)) return null;
+  const n: Vec2 = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+  const sd = (p: Vec2) => (p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1];
+  const pts: Vec2[] =
+    e.kind === "rect" || e.kind === "polygon" ? entityCorners(e) : e.kind === "polyline" ? e.points : e.kind === "spline" ? entityPolylines(e).flat() : [];
+  const mid: Vec2 | null = centreOf(e) ?? (pts.length ? [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length] : null);
+  if (!mid) return null;
+  const s = sd(mid) < 0 ? -1 : 1;
+  if (e.kind === "circle") return { d: s * sd(e.center) - e.radius, at: [e.center[0] - s * n[0] * e.radius, e.center[1] - s * n[1] * e.radius] };
+  if (e.kind === "ellipse") {
+    if (e.sweep !== undefined) return null;
+    const u: Vec2 = [Math.cos(e.rotation), Math.sin(e.rotation)];
+    const v: Vec2 = [-u[1], u[0]];
+    // Its furthest point towards the line.
+    const w: Vec2 = [-s * n[0], -s * n[1]];
+    const t = Math.atan2(e.ry * (w[0] * v[0] + w[1] * v[1]), e.rx * (w[0] * u[0] + w[1] * u[1]));
+    const at: Vec2 = [e.center[0] + e.rx * Math.cos(t) * u[0] + e.ry * Math.sin(t) * v[0], e.center[1] + e.rx * Math.cos(t) * u[1] + e.ry * Math.sin(t) * v[1]];
+    return { d: s * sd(at), at };
+  }
+  if (!pts.length) return null;
+  let best = pts[0];
+  for (const p of pts) if (s * sd(p) < s * sd(best)) best = p;
+  return { d: s * sd(best), at: best };
 }
 
 function distPointLineSigned(p: Vec2, a: Vec2, b: Vec2): number {
@@ -1519,6 +1557,7 @@ export function copiedConstraints(constraints: SketchConstraint[], ids: Map<stri
       return p ? distPointLine(p, l.a, l.b) : null;
     }
     if (!c.pts?.length && l?.kind === "line" && k?.kind === "line") return distPointLine([(k.a[0] + k.b[0]) / 2, (k.a[1] + k.b[1]) / 2], l.a, l.b);
+    if (!c.pts?.length && l?.kind === "line" && k) return gapToLine(k, l.a, l.b)?.d ?? null;
     const [a, b] = (c.pts ?? []).map(P);
     return a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : null;
   };

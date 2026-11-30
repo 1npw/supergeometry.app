@@ -5411,11 +5411,33 @@ function faceBoundary(ref: FaceRef, plane: PlaneDef, bodies: Bodies): SketchEnti
     return [];
   }
   if (face.geomType !== "PLANE") return [];
+  // A straight edge carries its reference: a shape of the sketch held from it follows it (see SketchTool.moveToGap).
+  let table: ReturnType<typeof edgeTable> | null = null;
+  const refOf = (e: Edge): EdgeRef | undefined => {
+    try {
+      table ??= edgeTable(body);
+      const t = table;
+      const info = edgeInfo(e);
+      const tol = 1e-7 * Math.max(1, info.length);
+      const k = t.edges.findIndex((_, j) => {
+        const m = t.infoOf(j);
+        return m.type === "LINE" && Math.abs(m.length - info.length) < tol && Math.hypot(m.mid[0] - info.mid[0], m.mid[1] - info.mid[1], m.mid[2] - info.mid[2]) < tol;
+      });
+      if (k < 0) return undefined;
+      const steps = edgeSteps(body)?.[k];
+      const curves = edgeOrigins(body)?.[k];
+      return { body: ref.body, mid: info.mid, dir: info.dir, length: info.length, ...(steps ? { steps } : {}), ...(curves ? { curves } : {}) };
+    } catch {
+      return undefined;
+    }
+  };
   return face.edges.flatMap((e, i) => {
     const pts = Array.from({ length: 25 }, (_, k) => e.pointAt(k / 24).toTuple() as Vec3);
     // (A face's own outline: as it always was - shapes are made of it.)
     const ent = projectPolyline(pts, plane, e.geomType, false, false);
-    return ent ? [{ ...ent, id: `bnd-${i}` }] : [];
+    if (!ent) return [];
+    const edge = ent.kind === "line" && e.geomType === "LINE" ? refOf(e) : undefined;
+    return [{ ...ent, id: `bnd-${i}`, ...(edge ? { edge } : {}) } as SketchEntity];
   });
 }
 

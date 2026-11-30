@@ -240,7 +240,10 @@ ellipse or closed outline) and two boxes show how far it is from the face's
 edges: along the sketch's X and along its Y, from the shape's side to the
 nearest edge each way, as a hole shows its sizes from the edges. They follow
 the shape as you drag it. Type a value in one and press Enter: the shape moves
-to that distance from that edge.
+to that distance from that edge and stays there. The face made bigger or
+smaller later, it keeps that distance from that edge (a straight edge square
+to the axis; from a round edge it is only moved). The box then gives way to a
+dimension on the sketch, which you tap to change like any other.
 
 A line begun on the end of another line shows, dashed in yellow, where that
 line would carry on: aim along it and the pointer snaps onto it (**In line**),

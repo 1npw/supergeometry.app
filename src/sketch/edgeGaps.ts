@@ -17,6 +17,9 @@ export interface EdgeGap {
   /** Measured along X (0) or Y (1), towards + (1) or - (-1). */
   axis: 0 | 1;
   sign: 1 | -1;
+  /** The face's edge it ends on (its curve's id), and that edge's ends when it is straight. */
+  edge?: string;
+  line?: [Vec2, Vec2];
 }
 
 const TAU = Math.PI * 2;
@@ -95,14 +98,20 @@ function chords(p: Prim): [Vec2, Vec2][] {
  * way. What q itself is on is not met (a shape touching an edge: see gapAlong).
  */
 function ray(q: Vec2, axis: 0 | 1, sign: 1 | -1, prims: Prim[]): number | null {
+  return rayHit(q, axis, sign, prims)?.t ?? null;
+}
+
+/** That, and which piece it meets. */
+function rayHit(q: Vec2, axis: 0 | 1, sign: 1 | -1, prims: Prim[]): { t: number; p: Prim } | null {
   const o = 1 - axis;
   const tol = 1e-9;
-  let best: number | null = null;
+  let best: { t: number; p: Prim } | null = null;
+  let p!: Prim;
   const hit = (along: number) => {
     const t = (along - q[axis]) * sign;
-    if (t > tol * Math.max(1, Math.abs(q[axis])) && (best === null || t < best)) best = t;
+    if (t > tol * Math.max(1, Math.abs(q[axis])) && (best === null || t < best.t)) best = { t, p };
   };
-  for (const p of prims) {
+  for (p of prims) {
     if (p.t === "circle") {
       const h = q[o] - p.c[o];
       const r2 = p.r * p.r - h * h;
@@ -176,18 +185,19 @@ function gapAlong(shape: Prim[], edges: Prim[], axis: 0 | 1, sign: 1 | -1, size:
   const tol = size * 1e-7;
   for (const p of shape)
     for (const q of keyPoints(p)) {
-      if (!edges.some((e) => distTo(e, q) < tol)) continue;
+      const on = edges.find((e) => distTo(e, q) < tol);
+      if (!on) continue;
       const past: Vec2 = [q[0], q[1]];
       past[axis] += sign * size * 1e-5;
-      if (!inside(past, edges, size)) return { from: q, to: q, d: 0, axis, sign };
+      if (!inside(past, edges, size)) return { from: q, to: q, d: 0, axis, sign, edge: on.src, ...(on.t === "line" ? { line: [on.a, on.b] as [Vec2, Vec2] } : {}) };
     }
   let best: EdgeGap | null = null;
   const take = (from: Vec2) => {
-    const t = ray(from, axis, sign, edges);
-    if (t === null || (best && t >= best.d)) return;
+    const h = rayHit(from, axis, sign, edges);
+    if (!h || (best && h.t >= best.d)) return;
     const to: Vec2 = [from[0], from[1]];
-    to[axis] += t * sign;
-    best = { from, to, d: t, axis, sign };
+    to[axis] += h.t * sign;
+    best = { from, to, d: h.t, axis, sign, edge: h.p.src, ...(h.p.t === "line" ? { line: [h.p.a, h.p.b] as [Vec2, Vec2] } : {}) };
   };
   for (const p of shape) for (const q of keyPoints(p)) take(q);
   // From each corner of the edges back to the shape: where it meets it, out again to the first edge (the corner

@@ -5,7 +5,7 @@
 // at a place: constraints of one kind that meet at one spot share it.
 
 import type { SketchConstraint, SketchEntity, Vec2 } from "../doc/types";
-import { pointOf } from "./constraints";
+import { gapToLine, pointOf } from "./constraints";
 import { arcFrom3 } from "./curves";
 
 /** How a dimension is drawn: between two points (its line set off to one side), on a round, or between two ways. */
@@ -177,6 +177,11 @@ function dimShape(c: SketchConstraint, get: (id: string) => SketchEntity | undef
     if (pts.length === 1 && l0?.kind === "line") {
       // A point from a line: square across to the line, set off along it.
       a = pts[0];
+      b = a && foot(a, l0.a, l0.b);
+      along = unit([l0.b[0] - l0.a[0], l0.b[1] - l0.a[1]]);
+    } else if (!pts.length && l0?.kind === "line" && l1 && l1.kind !== "line") {
+      // A shape from a line (a face's edge): from its nearest point square across to the line.
+      a = gapToLine(l1, l0.a, l0.b)?.at ?? null;
       b = a && foot(a, l0.a, l0.b);
       along = unit([l0.b[0] - l0.a[0], l0.b[1] - l0.a[1]]);
     } else if (!pts.length && l0?.kind === "line" && l1?.kind === "line") {

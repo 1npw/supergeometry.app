@@ -3286,8 +3286,16 @@ function frameAt(app: AppContext, hit: PickHit, at: Vec3): Vec3[] | null {
     }
   }
   if (!x || !z || !(len(x) > 0.5) || !(len(z) > 0.5)) return null;
-  // Each arrow keeps the colour of the way it is nearest to: the one that points most upward is the blue one (Z),
-  // of the other two the one most along X the red one - a part tilted a little has its arrows where they were.
+  return gimbalFrame(x, z);
+}
+
+/**
+ * Three ways square to one another, from one along a part (x) and one square to it (z), as a gimbal's arrows. Each
+ * arrow keeps the colour of the way it is nearest to: the one that points most upward is the blue one (Z), of the
+ * other two the one most along X the red one - a part tilted a little has its arrows where they were. X, Y and Z
+ * themselves when the part stands square to them.
+ */
+export function gimbalFrame(x: Vec3, z: Vec3): Vec3[] {
   const three = [x, norm(cross(z, x)), z];
   const up = three.reduce((m, a) => (Math.abs(a[2]) > Math.abs(m[2]) + 1e-9 ? a : m));
   const zz = up[2] < 0 ? scale(up, -1) : up;

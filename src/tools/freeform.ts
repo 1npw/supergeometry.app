@@ -26,12 +26,12 @@ import { isCoarse, screenClass } from "../device";
 import { DragTyping, type DragTypingTarget } from "./dragTyping";
 import { Gimbal, GIMBAL_AXES, SCALE_PARTS, type GimbalPart } from "./gimbal";
 import { axisDrag } from "./handles";
-import { FillToPlaneOp } from "./ops";
+import { FillToPlaneOp, gimbalFrame } from "./ops";
 import type { AppContext, Sel, Tool } from "./tool";
 
 type Pick = { kind: "vert"; i: number } | { kind: "edge"; e: [number, number] } | { kind: "face"; f: number };
 /** A drag of the gimbal (or of picked faces) under way: where it began, and how far it has gone. */
-type Drag = { part: GimbalPart; from: ToolPointer; base: Vec3[]; center: Vec3; d: Vec3; ang: number; k: Vec3; r0: number; along?: Vec3; soft?: Map<number, number> };
+type Drag = { part: GimbalPart; from: ToolPointer; base: Vec3[]; center: Vec3; d: Vec3; ang: number; k: Vec3; r0: number; along?: Vec3; soft?: Map<number, number>; pivot0?: Vec3 | null };
 /** A move that follows a variable (kept with the shape), the drag that made it, and the variable or formula. */
 type Follow = { fo: FreeformFollow; expr: string; drag?: Drag };
 
@@ -105,6 +105,14 @@ export class FreeformTool implements Tool {
   private hovered: Pick | null = null;
   private gimbal: Gimbal | null = null;
   private dragging: Drag | null = null;
+  /**
+   * Where the gimbal's middle dot was put (on a cage point, edge or face, or anywhere): the gimbal stands there and
+   * turns the points about it, and goes along with what they are moved by. Null: in the middle of what is picked.
+   */
+  private pivot: Vec3 | null = null;
+  /** The middle dot is being dragged (to put the gimbal somewhere), and what it is over. */
+  private pivotDrag = false;
+  private pivotOn: Pick | null = null;
   /** The drag let go last: its value box stays where it was, and a value typed there does that drag again, to it. */
   private after: Drag | null = null;
   /** Where the drag's value box was put last, and what it said. */
@@ -443,7 +451,7 @@ export class FreeformTool implements Tool {
     const more = isCoarse ? "Tap more to add; tap a face again for the one behind it" : "Click more to add; click a face again for the one behind it";
     this.app.ui.setHint(
       this.picks.length
-        ? `Drag the arrows, or type exact values. ${more}. Tap empty space to let go.`
+        ? `Drag the arrows, or type exact values; drag the middle dot onto a cage point, edge or face to put the gimbal there, pointing its way. ${more}. Tap empty space to let go.`
         : `Tap the frame's points, edges or faces to pick them, then drag. Done makes it a body.`,
     );
   }
@@ -1287,8 +1295,10 @@ export class FreeformTool implements Tool {
   }
 
   private selectionChanged(): void {
-    // (Something else picked: the last drag's value box is over.)
+    // (Something else picked: the last drag's value box is over, and the gimbal goes to the middle of the new picks -
+    // turned as it was.)
     if (this.after) this.closeBox();
+    this.pivot = null;
     this.drawMarks();
     this.placeGimbal();
     this.panel();
@@ -1311,7 +1321,61 @@ export class FreeformTool implements Tool {
     this.gimbalFor = this.xform;
     const parts = this.xform === "turn" ? (q: GimbalPart) => q.kind === "ring" : this.xform === "scale" ? SCALE_PARTS : (q: GimbalPart) => q.kind !== "ring";
     this.gimbal ??= new Gimbal(this.app.view, { axes: this.axes, parts, cubes: this.xform === "scale" });
-    this.gimbal.setCenter(this.centroid(ids));
+    this.gimbal.setCenter(this.gimbalAt(ids));
+  }
+
+  /** Where the gimbal's middle dot is: put somewhere (and moved along by a move since), else the picked points' middle. */
+  private pivotNow(): Vec3 | null {
+    const dr = this.dragging ?? this.after;
+    return dr ? this.pivotOf(dr) : this.pivot;
+  }
+
+  /** Where drag `dr` leaves the gimbal put somewhere: moved along by a move, where it was by a turn or a scale. */
+  private pivotOf(dr: Drag): Vec3 | null {
+    if (!dr.pivot0) return null;
+    return dr.part.kind === "ring" || (this.xform === "scale" && (dr.part.kind === "axis" || dr.part.kind === "center")) ? dr.pivot0 : add(dr.pivot0, dr.d);
+  }
+
+  private gimbalAt(ids: number[]): Vec3 {
+    return this.pivotNow() ?? this.centroid(ids);
+  }
+
+  /**
+   * The ways a cage part points, for the gimbal put on it: an edge along it (and square to its faces), a face square
+   * to it (and along its longest side), a point square to its faces (and along one of its edges).
+   */
+  private cageFrame(hit: Pick): Vec3[] | null {
+    const V = this.cage.verts;
+    const withAll = (ids: number[]) => this.cage.faces.flatMap((f, i) => (ids.every((v) => f.includes(v)) ? [i] : []));
+    const normalOf = (fs: number[]) => norm(fs.reduce((s, i) => add(s, this.faceNormalOf(i)), [0, 0, 0] as Vec3));
+    let x: Vec3;
+    let z: Vec3;
+    if (hit.kind === "face") {
+      const f = this.cage.faces[hit.f];
+      if (!f) return null;
+      z = this.faceNormalOf(hit.f);
+      x = [0, 1, 2, 3].map((k) => sub(V[f[(k + 1) % 4]], V[f[k]])).reduce((m, e) => (len(e) > len(m) ? e : m));
+    } else if (hit.kind === "edge") {
+      x = sub(V[hit.e[1]], V[hit.e[0]]);
+      z = normalOf(withAll(hit.e));
+    } else {
+      z = normalOf(withAll([hit.i]));
+      const e = cageEdges(this.cage).find((q) => q.includes(hit.i));
+      x = e ? sub(V[e[0] === hit.i ? e[1] : e[0]], V[hit.i]) : xDirFor(z);
+    }
+    if (!(len(z) > 0.5) || !(len(x) > 1e-9)) return null;
+    z = norm(z);
+    x = norm(x);
+    // An edge: its arrow right along it, the one square to its faces made square to that. A face or a point: square
+    // to it right, the arrow along its side made square to that.
+    if (hit.kind === "edge") {
+      z = sub(z, scale(x, dot(z, x)));
+      z = len(z) > 1e-9 ? norm(z) : xDirFor(x);
+    } else {
+      x = sub(x, scale(z, dot(x, z)));
+      x = len(x) > 1e-9 ? norm(x) : xDirFor(z);
+    }
+    return gimbalFrame(x, z);
   }
 
   // ------------------------------------------------------------ dragging
@@ -1348,15 +1412,26 @@ export class FreeformTool implements Tool {
         if (s && Math.hypot(s[0] - p.x, s[1] - p.y) < Math.max(10, p.tol)) return false;
       }
     }
-    // One point turned about itself wouldn't move: it turns about the shape's centre instead.
+    // Move: the middle dot dragged puts the gimbal somewhere - on a cage point, an edge or a face it snaps there, and
+    // let go it points that part's way (as Move/Rotate Faces' does). The points stay; move them by the arrows.
+    if (part.kind === "center" && this.xform === "move") {
+      if (this.after) this.closeBox();
+      this.pivotDrag = true;
+      this.pivotOn = null;
+      this.gimbal.setHot(part);
+      return true;
+    }
+    // One point turned about itself wouldn't move: it turns about the shape's centre instead (unless the gimbal was
+    // put somewhere: then about that).
     const ids = this.selectedVerts();
-    const center = part.kind === "ring" && ids.length === 1 ? this.centroid(this.cage.verts.map((_, i) => i)) : this.gimbal.origin;
+    const center = part.kind === "ring" && ids.length === 1 && !this.pivotNow() ? this.centroid(this.cage.verts.map((_, i) => i)) : this.gimbal.origin;
     this.remember();
     this.fieldBase = null;
     // (Scale: the press's distance from the middle on screen is "as it is" for this drag.)
     const c = this.app.view.toScreen(this.gimbal.origin);
     const r0 = c ? Math.max(24, Math.hypot(p.x - c[0], p.y - c[1])) : 60;
-    this.dragging = { part, from: p, base: this.cage.verts.map((v) => [...v] as Vec3), center, d: [0, 0, 0], ang: 0, k: [1, 1, 1], r0, soft: this.softWeights(ids, this.cage.verts) };
+    const pivot0 = this.pivotNow();
+    this.dragging = { part, from: p, base: this.cage.verts.map((v) => [...v] as Vec3), center, d: [0, 0, 0], ang: 0, k: [1, 1, 1], r0, soft: this.softWeights(ids, this.cage.verts), pivot0 };
     this.after = null;
     this.gimbal.setHot(part);
     return true;
@@ -1377,12 +1452,14 @@ export class FreeformTool implements Tool {
     const ids = this.selectedVerts();
     this.remember();
     this.fieldBase = null;
-    this.dragging = { part: { kind: "axis", i: 2 }, from: p, base: this.cage.verts.map((v) => [...v] as Vec3), center: this.centroid(ids), d: [0, 0, 0], ang: 0, k: [1, 1, 1], r0: 60, along: n, soft: this.softWeights(ids, this.cage.verts) };
+    const pivot0 = this.pivotNow();
+    this.dragging = { part: { kind: "axis", i: 2 }, from: p, base: this.cage.verts.map((v) => [...v] as Vec3), center: this.centroid(ids), d: [0, 0, 0], ang: 0, k: [1, 1, 1], r0: 60, along: n, soft: this.softWeights(ids, this.cage.verts), pivot0 };
     this.after = null;
     return true;
   }
 
   drag(p: ToolPointer): void {
+    if (this.pivotDrag) return this.dragPivot(p);
     const dr = this.dragging;
     if (!dr) return;
     this.typing.track(p);
@@ -1434,6 +1511,39 @@ export class FreeformTool implements Tool {
     }
   }
 
+  /** The middle dot dragged: onto the cage point, edge or face under the pointer (snapped), or across the screen. */
+  private dragPivot(p: ToolPointer): void {
+    const view = this.app.view;
+    const g = this.gimbal;
+    if (!g) return;
+    const hit = this.pickAt(p);
+    const V = this.cage.verts;
+    let at: Vec3 | null = null;
+    if (hit?.kind === "vert") at = V[hit.i];
+    else if (hit?.kind === "edge") {
+      const a = view.toScreen(V[hit.e[0]]);
+      const b = view.toScreen(V[hit.e[1]]);
+      const t = a && b ? segDist(p.x, p.y, a, b).t : 0.5;
+      at = add(V[hit.e[0]], scale(sub(V[hit.e[1]], V[hit.e[0]]), t));
+    } else if (hit?.kind === "face") {
+      const f = this.cage.faces[hit.f];
+      const c = scale(f.reduce((s, i) => add(s, V[i]), [0, 0, 0] as Vec3), 0.25);
+      const n = this.faceNormalOf(hit.f);
+      at = view.rayToPlane(p.x, p.y, { origin: c, normal: n, xDir: xDirFor(n) }) ?? c;
+    }
+    if (!at) {
+      const n = view.cam.viewDir().toArray() as Vec3;
+      at = view.rayToPlane(p.x, p.y, { origin: g.origin, normal: n, xDir: xDirFor(n) });
+    }
+    if (!at) return;
+    this.pivotOn = hit;
+    this.pivot = [...at] as Vec3;
+    g.setCenter(at);
+    this.hovered = hit;
+    this.drawMarks();
+    this.app.ui.setLabel(p.x, p.y, hit?.kind === "vert" ? "Centre: on the point" : hit?.kind === "edge" ? "Centre: on the edge" : hit?.kind === "face" ? "Centre: on the face" : "Centre");
+  }
+
   /** Scale the selected points from where the drag began, about the gimbal's middle, by k along its three axes. */
   private scaleBy(k: Vec3): void {
     const dr = this.dragging;
@@ -1445,7 +1555,7 @@ export class FreeformTool implements Tool {
       this.cage.verts[i] = this.axes.reduce((q, a, j) => add(q, scale(a, dot(v, a) * k[j])), dr.center);
     }
     this.mirrorMoved(ids);
-    this.gimbal?.setCenter(this.centroid(ids));
+    this.gimbal?.setCenter(this.gimbalAt(ids));
     this.rebuild();
   }
 
@@ -1471,7 +1581,7 @@ export class FreeformTool implements Tool {
     // (The points round them go along with a move, by their share - not with a turn.)
     const soft = dr.soft?.size && !deg ? this.softened(dr.soft, d, dr.base) : [];
     this.mirrorMoved([...ids, ...soft]);
-    this.gimbal?.setCenter(this.centroid(ids));
+    this.gimbal?.setCenter(this.gimbalAt(ids));
     this.rebuild();
   }
 
@@ -1559,6 +1669,24 @@ export class FreeformTool implements Tool {
 
   /** `keep`: the value box stays (let go of the drag); Enter typed into it finishes it, box and all. */
   up(_p?: ToolPointer, keep = true): void {
+    if (this.pivotDrag) {
+      this.pivotDrag = false;
+      this.app.ui.setLabel(0, 0, null);
+      this.hovered = null;
+      this.drawMarks();
+      // Put on a cage point, edge or face: the arrows turn to point its way (nothing: they stay as they are).
+      const frame = this.pivotOn ? this.cageFrame(this.pivotOn) : null;
+      this.pivotOn = null;
+      if (frame && !frame.every((a, i) => dot(a, this.axes[i]) > 1 - 1e-9)) {
+        this.axes = frame;
+        this.gimbal?.dispose();
+        this.gimbal = null;
+        // (Made again with the new ways, where the dot was put: the pivot.)
+        this.placeGimbal();
+        this.app.ui.toast(frame === GIMBAL_AXES ? "The arrows point along X, Y and Z again" : "The arrows now point the way that part does");
+      } else this.gimbal?.setHot(null);
+      return;
+    }
     const dr = this.dragging;
     const moved = !!this.dragging && (len(this.dragging.d) > 0 || this.dragging.ang !== 0 || this.dragging.k.some((x) => x !== 1));
     const from = this.dragging?.from;
@@ -1576,6 +1704,8 @@ export class FreeformTool implements Tool {
       this.tap(from);
       return;
     }
+    // (A move carries the gimbal, put somewhere, along with the points.)
+    if (moved && dr?.pivot0) this.pivot = this.pivotOf(dr);
     this.typing.reset();
     this.app.ui.setLabel(0, 0, null);
     // Let go after moving: the value box stays where it was, to type the exact value (or a variable) after all - it
@@ -1676,6 +1806,7 @@ export class FreeformTool implements Tool {
   /** The value box left by a drag let go: away (picked again, a new drag, Enter in it). */
   private closeBox(): void {
     this.typing.hideBox();
+    if (this.after?.pivot0) this.pivot = this.pivotOf(this.after);
     this.after = null;
   }
 

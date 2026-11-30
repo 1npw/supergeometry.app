@@ -40,7 +40,8 @@ const CLEAR_OF_PRESS = 44;
 /** By kind of pick: the tools to offer, best first (the first two there are and can be used now). */
 export const QUICK = {
   // (A freeform surface's face: Edit Freeform first - shaping it again is what it is for.)
-  // (One of them in the row - a flat face's Sketch; Move/Rotate Face first under More.)
+  // (One of them in the row - a flat face's Sketch; Move/Rotate Face first under More. A round face's Thread is not in
+  // the row but first under More, the row then only More and Delete.)
   face: ["editFreeform", "thread", "sketch", "fillet", "thicken"],
   // (Fillet first, before Chamfer. Its dot is on the edge to drag as well.)
   edge: ["fillet", "chamfer", "move", "thread", "connect"],
@@ -98,7 +99,7 @@ const MORE_ORDER: string[][] = [
   ["snap"],
 ];
 /** By kind of pick: what comes first under More, before MORE_ORDER (an edge's own tools, its row being More and Delete; a face's Move). */
-const FIRST_IN_MORE: Partial<Record<QuickKind, string[]>> = { face: ["move"], edge: ["fillet", "chamfer", "move"], body: ["move", "moveBody", "fillet", "chamfer"] };
+const FIRST_IN_MORE: Partial<Record<QuickKind, string[]>> = { face: ["thread", "move"], edge: ["fillet", "chamfer", "move"], body: ["move", "moveBody", "fillet", "chamfer"] };
 const MORE_PLACE = new Map(MORE_ORDER.flatMap((ids, i) => ids.map((id) => [id, i] as const)));
 
 /**
@@ -174,7 +175,7 @@ export class QuickActions {
     // there, a body's Move, Fillet and Chamfer). A face: More first too, then its one tool (a flat face's Sketch), then
     // Delete.
     const moreFirst = kind === "edge" || kind === "body" || kind === "face";
-    if (kind === "edge" || kind === "body") picked.length = 0;
+    if (kind === "edge" || kind === "body" || (kind === "face" && picked[0]?.id === "thread")) picked.length = 0;
     // On the model: Delete beside them, and a last button that opens every other tool the pick has. The few most likely
     // stay the row; the rest come up under it only when asked for, so nothing is crowded.
     const usable = (it: ToolItem | undefined): it is ToolItem => !!it && !it.disabled && !!it.run;

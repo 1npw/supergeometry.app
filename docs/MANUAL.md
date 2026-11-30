@@ -151,8 +151,9 @@ lifted (Extrude, Offset Face) or sunk (Shell), the lines a Fillet or Chamfer
 runs between, a row or a ring of copies for a pattern.
 
 **Quick buttons** - round buttons beside a pick. A face has **More** first,
-then its likeliest tool (a flat face Sketch, a round face Thread), then
-**Delete**; Move/Rotate Face is first under More. An edge has only **More**
+then its likeliest tool (a flat face Sketch), then **Delete**;
+Move/Rotate Face is first under More. A round face has only **More** and
+**Delete**, with Thread then Move/Rotate Face first under More. An edge has only **More**
 and **Delete**, with Fillet, Chamfer and Move first under More. A whole
 body has only **More** and **Delete** too, with Move/Rotate Body, Fillet and
 Chamfer first under More. More opens

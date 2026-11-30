@@ -1,7 +1,7 @@
 {
   "name": "supergeometry",
   "private": true,
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "Free, browser-based solid modeler for every device.",
   "license": "AGPL-3.0-or-later",
   "type": "module",

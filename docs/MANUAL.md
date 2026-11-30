@@ -451,7 +451,11 @@ sketch. A sketch stays in view until every region of it is used.
   an edge of a hole → **Edges** › **Fill hole** to close it again, or **Fill
   to a plane…** (then tap a plane or a flat face: walls go straight down from
   the hole's edge to it, with a flat bottom there - a stand under a shape).
-  With nothing picked, **Thickness…** turns the open shape into a solid wall -
+  Faces picked → **Fill to a plane…** (on any shape): tap a plane or a flat
+  face and the picked faces go straight down to it - walls from their outline,
+  a flat bottom there. With anything picked, an open shape's line is the same
+  as a closed one's (a hole's own tools only for its rim edges or border
+  points). With nothing picked, **Thickness…** turns the open shape into a solid wall -
   drawn on the shape as you set it, Up, Down or Symmetric, and with **Round
   edge** on (as it is for a new thickness) its open edge rolled over as drawn,
   or cut square with it off. **Sharp edge** is for edges inside the shape (an

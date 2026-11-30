@@ -546,6 +546,7 @@ export class FreeformTool implements Tool {
       );
     }
     if (this.fillLoop) return this.app.ui.setHint("Tap a plane or a flat face: walls go straight down to it from the hole's edge, with a flat bottom there. Esc to let go.");
+    if (this.fillFaces) return this.app.ui.setHint("Tap a plane or a flat face: the picked faces go straight down to it - walls from their outline, with a flat bottom there. Esc to let go.");
     if (this.symPicking)
       return this.app.ui.setHint(
         this.symFirst === null
@@ -598,7 +599,9 @@ export class FreeformTool implements Tool {
     if (!this.live && !this.placing && (this.picks.every((x) => x.kind === "face") || this.allPicked())) this.symItems(items);
     // Points on an open border picked (two or more along it): new faces beyond them.
     const pickedVerts = this.picks.filter((p): p is Extract<Pick, { kind: "vert" }> => p.kind === "vert").map((p) => p.i);
-    if (pickedVerts.length >= 2 && !this.placing && !this.live && extendBorder(this.cage, pickedVerts)) {
+    // (Not with everything picked - Select all: the line is as on a shape with no hole.)
+    const everything = this.allPicked();
+    if (pickedVerts.length >= 2 && !this.placing && !this.live && !everything && extendBorder(this.cage, pickedVerts)) {
       items.push({
         type: "button",
         label: "Extend surface",
@@ -617,6 +620,19 @@ export class FreeformTool implements Tool {
         { type: "button", label: `Extrude face${faces > 1 ? "s" : ""}`, icon: "extrude", onClick: () => this.extrudeSelected() },
         { type: "button", label: "Add detail", icon: "patternLinear", onClick: () => this.addDetail() },
         { type: "button", label: "Inset", icon: "offset", onClick: () => this.insetSelected() },
+        // The picked faces straight down to a plane tapped next: walls from their outline, a flat bottom there - on
+        // any shape, open or closed.
+        {
+          type: "button",
+          label: "Fill to a plane…",
+          icon: "fill",
+          onClick: () => {
+            this.fillLoop = null;
+            this.fillFaces = this.picks.flatMap((x) => (x.kind === "face" ? [x.f] : []));
+            this.app.view.setOriginPlanesVisible(true);
+            this.hint();
+          },
+        },
       );
     }
     if (faces) items.push({ type: "button", label: `Delete face${faces > 1 ? "s" : ""}`, icon: "trash", onClick: () => this.deleteSelectedFaces() });
@@ -680,8 +696,9 @@ export class FreeformTool implements Tool {
         });
     }
     // Rim edges of holes picked: one hole → Fill, two facing holes → Bridge.
-    // (Not while the whole shape is being placed: then every point is picked.)
-    const loops = this.placing ? [] : this.pickedLoops();
+    // (Not while the whole shape is being placed: then every point is picked. Nor with faces picked - a face beside a
+    // hole is shaped as on a shape with no hole - or everything.)
+    const loops = this.placing || faces || everything ? [] : this.pickedLoops();
     if (loops.length === 1) items.push({ type: "button", label: "Fill hole", icon: "fill", onClick: () => this.fillHoles(loops) });
     // A hole's rim picked: walls straight down from it to a plane tapped next, and a flat bottom there - only from
     // these edges (the whole surface's Fill to a plane below takes all of it, and ends the edit).
@@ -701,12 +718,13 @@ export class FreeformTool implements Tool {
     if (loops.length === 2) items.push({ type: "button", label: "Bridge holes", icon: "loft", onClick: () => this.fillHoles(loops) });
     // Two runs of border edges (two edges, two rows): a strip of faces between them.
     {
-      const runs = this.placing ? [] : this.pickedRuns();
+      const runs = this.placing || faces || everything ? [] : this.pickedRuns();
       if (runs.length === 2 && !runs.every((r) => r.closed)) items.push({ type: "button", label: "Connect edges", icon: "loft", onClick: () => this.connectRuns(runs) });
     }
-    // An open shape can be given a thickness to become a solid.
-    // (Not with a cage point picked: its Thickness, the way it goes, Round edge - shaping a point, not what is asked about.)
-    if (!isClosed(this.cage) && !pointPicked) {
+    // An open shape can be given a thickness to become a solid - with nothing picked. (With a point, an edge, a face or
+    // everything picked, the line is as on a shape with no hole: its Thickness, the way it goes, Round edge and the
+    // whole surface's Fill to a plane were there with a face picked, which is not what is asked about.)
+    if (!isClosed(this.cage) && !this.picks.length) {
       items.push(
         { type: "number", label: "Thickness", value: this.thickness, kind: "length", min: 0, onInput: (v) => ((this.thickness = Math.max(0, v)), this.note("Thickness", false), this.drawThick(), this.panelHint()) },
         { type: "choice", options: [{ id: "up", label: "Up" }, { id: "down", label: "Down" }, { id: "both", label: "Symmetric" }], value: this.thickSide, onChange: (v) => {
@@ -717,9 +735,8 @@ export class FreeformTool implements Tool {
             this.panel();
           },
         },
-        // Its edge rounded over (as drawn), or cut square. (Not with a face or a cage point picked: shaping those, it
-        // is not what is asked about.)
-        ...(this.picks.some((x) => x.kind === "face" || x.kind === "vert") ? [] : [{
+        // Its edge rounded over (as drawn), or cut square.
+        ...[{
           type: "toggle",
           label: "Round edge",
           value: this.thickRound,
@@ -728,10 +745,9 @@ export class FreeformTool implements Tool {
             this.note(on ? "Round edge" : "Square edge", false);
             this.drawThick();
           },
-        } as PanelItem]),
-        // Or solid down to a plane (no thickness): finish the surface, then pick the plane. (A hole's rim picked: its
-        // own Fill to a plane, above.)
-        ...(loops.length === 1 || pointPicked ? [] : [{
+        } as PanelItem],
+        // Or solid down to a plane (no thickness): finish the surface, then pick the plane.
+        ...[{
           type: "button",
           label: "Fill to a plane…",
           icon: "fill",
@@ -740,7 +756,7 @@ export class FreeformTool implements Tool {
             const id = this.done();
             if (id) this.app.setTool(new FillToPlaneOp(this.app, id));
           },
-        } as PanelItem]),
+        } as PanelItem],
       );
     }
     const liveTitle = { shape: "New shape", sheet: "New surface", sweep: "Pulled out", inset: "Inset", bridge: "Bridge" };
@@ -801,6 +817,9 @@ export class FreeformTool implements Tool {
         }
       }
     }
+    // (Every edge picked - Select all: as on a shape with no hole, none of a hole's tools.)
+    const everything = this.allPicked();
+    const rimPicked = !everything && edges.some((e) => open.has(key(e)));
     if (edges.length === 1) {
       const e = edges[0];
       acts.push({ id: "addloop", label: "Add edge loop", run: () => this.addEdgeLoop(e) });
@@ -816,13 +835,13 @@ export class FreeformTool implements Tool {
           },
         });
     }
-    const loops = this.pickedLoops();
+    const loops = everything ? [] : this.pickedLoops();
     if (loops.length === 1) acts.push({ id: "fill", label: "Fill hole", run: () => this.fillHoles(loops) });
     if (loops.length === 2) acts.push({ id: "bridge", label: "Bridge holes", run: () => this.fillHoles(loops) });
-    const runs = this.pickedRuns();
+    const runs = everything ? [] : this.pickedRuns();
     if (runs.length === 2 && !runs.every((r) => r.closed)) acts.push({ id: "connect", label: "Connect edges", run: () => this.connectRuns(runs) });
-    const openShape = !isClosed(this.cage);
-    if (openShape && this.thickness > 0)
+    // Round edge: the thickened wall's open edge - a rim edge picked. (An edge inside the shape: as on a shape with no hole.)
+    if (rimPicked && this.thickness > 0)
       acts.push({
         id: "round",
         label: this.thickRound ? "Round edge ✓" : "Round edge",
@@ -834,27 +853,18 @@ export class FreeformTool implements Tool {
         },
       });
     if (acts.length) items.push({ type: "choice", menu: "Edges", options: acts.map(({ id, label }) => ({ id, label })), value: "", onChange: (id) => acts.find((a) => a.id === id)?.run() });
-    // Fill to a plane: from a hole's rim picked; else (an open shape) the whole surface's, which ends the edit.
+    // Fill to a plane: from a hole's rim picked. (Edges inside the shape: as on a shape with no hole - the whole
+    // surface's Fill to a plane is on the line with nothing picked.)
     if (loops.length === 1)
       items.push({
         type: "button",
         label: "Fill to a plane…",
         icon: "fill",
         onClick: () => {
+          this.fillFaces = null;
           this.fillLoop = loops[0];
           this.app.view.setOriginPlanesVisible(true);
           this.hint();
-        },
-      });
-    else if (openShape)
-      items.push({
-        type: "button",
-        label: "Fill to a plane…",
-        icon: "fill",
-        onClick: () => {
-          this.thickness = 0;
-          const id = this.done();
-          if (id) this.app.setTool(new FillToPlaneOp(this.app, id));
         },
       });
     if (this.allPicked()) this.symItems(items);
@@ -1393,10 +1403,13 @@ export class FreeformTool implements Tool {
 
   /** A hole's rim waiting for the plane its walls go down to (Fill to a plane), or null. */
   private fillLoop: number[] | null = null;
+  /** Picked faces waiting for the plane they go down to (Fill to a plane), or null. */
+  private fillFaces: number[] | null = null;
 
   /** Fill to a plane chosen, or let go: the planes hidden again. */
   private endFillPick(): void {
     this.fillLoop = null;
+    this.fillFaces = null;
     this.app.setHover(null);
     this.app.view.setOriginPlanesVisible(false);
     this.hint();
@@ -1408,27 +1421,74 @@ export class FreeformTool implements Tool {
    * there closed - flat, as its points all lie on the plane. A cage still: it rounds off where the rim was, and is
    * shaped on as any other.
    */
-  private fillRimToPlane(loop: number[], plane: PlaneDef): void {
+  private fillRimToPlane(loop: number[], plane: PlaneDef, from: Cage = this.cage, what = "The hole's edge"): void {
     const n = norm(plane.normal);
-    const V = this.cage.verts;
+    const V = from.verts;
     const ds = loop.map((i) => dot(sub(V[i], plane.origin), n));
     const tol = this.edgeSize() * 1e-3;
     if (ds.some((d) => Math.abs(d) < tol) || !(ds.every((d) => d > 0) || ds.every((d) => d < 0)))
-      return this.app.ui.toast("The hole's edge has to be all on one side of the plane, clear of it - pick a plane under it");
+      return this.app.ui.toast(`${what} has to be all on one side of the plane, clear of it - pick a plane under it`);
     const base = V.length;
     const m = loop.length;
     const q = loop.map((_, k) => base + k);
     // (The rim's order runs against its faces' edges: a wall face along it the other way round, as its neighbour.)
     const walls = loop.map((a, k) => [a, loop[(k + 1) % m], q[(k + 1) % m], q[k]] as [number, number, number, number]);
     const next: Cage = withCreases(
-      { faces: [...this.cage.faces, ...walls], verts: [...V, ...loop.map((i, k) => sub(V[i], scale(n, ds[k])))] },
-      [...(this.cage.creases ?? []), ...q.map((a, k) => [a, q[(k + 1) % m]] as [number, number])],
+      { faces: [...from.faces, ...walls], verts: [...V, ...loop.map((i, k) => sub(V[i], scale(n, ds[k])))] },
+      [...(from.creases ?? []), ...q.map((a, k) => [a, q[(k + 1) % m]] as [number, number])],
     );
     const filled = fillHole(next, q);
     if (!filled) return this.app.ui.toast("That hole can't be filled down to the plane");
     this.endFillPick();
     this.changeCage(carryCreases(next, filled.cage), [], "Fill to a plane");
     if (filled.refined) this.app.ui.toast("The cage got twice as fine so the bottom could be closed - the shape stays the same");
+  }
+
+  /**
+   * Picked faces taken straight down to a plane (Fill to a plane with faces picked): they go, and from their outline
+   * walls run down to the plane, with a flat bottom there - as a hole's rim is filled down to it, so the shape stays
+   * one cage to shape on. One patch of faces touching each other (one outline); else it says so.
+   */
+  private fillFacesToPlane(faces: number[], plane: PlaneDef): void {
+    const drop = new Set(faces);
+    // Their outline: the edges that are edges of just one of them.
+    const count = new Map<string, number>();
+    for (const f of faces)
+      for (let k = 0; k < 4; k++) {
+        const e = cageEdgeKey(this.cage.faces[f][k], this.cage.faces[f][(k + 1) % 4]);
+        count.set(e, (count.get(e) ?? 0) + 1);
+      }
+    const rest = deleteFaces(this.cage, faces);
+    // (Its points numbered as deleteFaces numbers them: those still used, in order.)
+    const used = [...new Set(this.cage.faces.filter((_, i) => !drop.has(i)).flat())].sort((a, b) => a - b);
+    const to = new Map(used.map((v, i) => [v, i]));
+    // (Not an edge on a hole's rim already: with the face gone it is no edge at all - the hole and theirs are one.)
+    const wasOpen = new Set(boundaryEdges(this.cage).map(([a, b]) => cageEdgeKey(a, b)));
+    const outline = new Set<string>();
+    for (const f of faces)
+      for (let k = 0; k < 4; k++) {
+        const a = this.cage.faces[f][k];
+        const b = this.cage.faces[f][(k + 1) % 4];
+        if (count.get(cageEdgeKey(a, b)) === 1 && !wasOpen.has(cageEdgeKey(a, b)) && to.has(a) && to.has(b)) outline.add(cageEdgeKey(to.get(a)!, to.get(b)!));
+      }
+    // One patch: each face reached from the first across edges they share. (Two meeting only at a corner are not: their
+    // outline runs through that corner twice, a figure eight, and was taken for one loop.)
+    const seen = new Set([faces[0]]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const f of faces)
+        if (!seen.has(f) && [...seen].some((g) => this.cage.faces[f].some((a, k) => {
+          const b = this.cage.faces[f][(k + 1) % 4];
+          return this.cage.faces[g].some((c, j) => cageEdgeKey(a, b) === cageEdgeKey(c, this.cage.faces[g][(j + 1) % 4]));
+        })))
+          ((grew = true), seen.add(f));
+    }
+    const rim = boundaryEdges(rest);
+    const loops = holeLoops(rest, new Set(rim.map(([a, b]) => cageEdgeKey(a, b)))).filter((l) => l.some((a, k) => outline.has(cageEdgeKey(a, l[(k + 1) % l.length]))));
+    // (The loop takes in their whole outline: a patch round a hole - a ring of faces - has two.)
+    const whole = loops.length === 1 && [...outline].every((e) => loops[0].some((a, k) => cageEdgeKey(a, loops[0][(k + 1) % loops[0].length]) === e));
+    if (!rest.faces.length || !outline.size || seen.size !== faces.length || !whole) return this.app.ui.toast("Fill to a plane takes faces that touch each other along their edges, all in one patch - pick one patch");
+    this.fillRimToPlane(loops[0], plane, rest, "The picked faces' outline");
   }
 
   /** Which plane / flat face is under the pointer (choosing where a new surface goes). */
@@ -1447,7 +1507,7 @@ export class FreeformTool implements Tool {
   }
 
   hover(p: ToolPointer | null): void {
-    if (this.choosingPlane || this.fillLoop) {
+    if (this.choosingPlane || this.fillLoop || this.fillFaces) {
       this.app.setHover(p ? (this.planeAt(p)?.sel ?? null) : null);
       return;
     }
@@ -1481,10 +1541,11 @@ export class FreeformTool implements Tool {
       this.symFromFaces(this.symFirst, f);
       return;
     }
-    if (this.fillLoop) {
+    if (this.fillLoop || this.fillFaces) {
       const at = this.planeAt(p);
       if (!at) return this.app.ui.toast("Tap a plane or a flat face for the walls to go down to");
-      return this.fillRimToPlane(this.fillLoop, at.plane);
+      if (this.fillFaces) return this.fillFacesToPlane(this.fillFaces, at.plane);
+      return this.fillRimToPlane(this.fillLoop!, at.plane);
     }
     if (this.choosingPlane) {
       const at = this.planeAt(p);
@@ -2506,7 +2567,7 @@ export class FreeformTool implements Tool {
 
   key(e: KeyboardEvent): boolean {
     if (e.key === "Escape") {
-      if (this.fillLoop) return (this.endFillPick(), true);
+      if (this.fillLoop || this.fillFaces) return (this.endFillPick(), true);
       if (this.symPicking) return (this.stopSym(), true);
       if (this.picks.length) ((this.picks = []), this.selectionChanged());
       else this.cancel();

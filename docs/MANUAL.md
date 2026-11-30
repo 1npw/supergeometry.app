@@ -150,14 +150,15 @@ do in dashed yellow on the model before anything starts: a face's outline
 lifted (Extrude, Offset Face) or sunk (Shell), the lines a Fillet or Chamfer
 runs between, a row or a ring of copies for a pattern.
 
-**Quick buttons** - round buttons beside a pick. A face has **More** first,
-then its likeliest tool (a flat face Sketch), then **Delete**;
+**Quick buttons** - round buttons beside a pick, **More** always right
+before **Delete**. A flat face has Sketch, then **More**, then **Delete**;
 Move/Rotate Face is first under More. A round face, or the side of an
 ellipse, has only **More** and **Delete**, with its tools under More (a round
 face's Thread first). An edge has only **More**
 and **Delete**, with Fillet, Chamfer and Move first under More. A whole
 body has only **More** and **Delete** too, with Move/Rotate Body, Fillet and
-Chamfer first under More. More opens
+Chamfer first under More. A point, edge or face of a freeform has **Edit
+Freeform**, then **More**, then **Delete**. More opens
 every other tool that pick has. Under More the tools keep the
 same order whatever is picked (Extrude, Offset, Plane, Split, Shell, Scale,
 Fillet, Chamfer and so on; one the pick cannot use is left out), the two
@@ -416,8 +417,10 @@ sketch. A sketch stays in view until every region of it is used.
   the gap down (or up, or across) to a plane.
 - **Freeform** - organic shapes: start from a box, sphere, cylinder or plane
   (its size and rows on the line) and pull its cage points, edges and faces.
-  Tap picks the closest point, edge or face (tap a face again for the one
-  behind it); press on empty space and drag a box to pick the points inside
+  Tap picks the closest point, edge or face, and each tap adds to what is
+  picked, as on a body - a point, then an edge, then a face, moved together
+  by the gimbal; tap a picked one to let it go (tap a face again where you
+  just did for the one behind it), empty space for all; press on empty space and drag a box to pick the points inside
   (on a touch screen: switch on **Pick in a box** on the line, and a finger
   draws the box - the points behind are picked too, a whole slice from a side view).
   Move / Turn / Scale take exact X, Y, Z values on the line. Cage tools:
@@ -433,7 +436,7 @@ sketch. A sketch stays in view until every region of it is used.
   an edge of a hole → **Fill hole** to close it again, or **Thickness…** to
   turn the open shape into a solid wall. A hole with an odd number of edges
   is closed by making the cage twice as fine first (the shape doesn't change).
-  **Connect**: pick border edges (Shift adds) on one surface or on two - two
+  **Connect**: pick border edges (each tap adds) on one surface or on two - two
   edges get a face between them, two rows a strip, two hole rims a tube; two
   surfaces become one, ready for a Thickness. Both sides need the same number
   of edges.

@@ -99,7 +99,7 @@ const MORE_ORDER: string[][] = [
   ["snap"],
 ];
 /** By kind of pick: what comes first under More, before MORE_ORDER (an edge's own tools, its row being More and Delete; a face's Move). */
-const FIRST_IN_MORE: Partial<Record<QuickKind, string[]>> = { face: ["thread", "move"], edge: ["fillet", "chamfer", "move"], body: ["move", "moveBody", "fillet", "chamfer"] };
+const FIRST_IN_MORE: Partial<Record<QuickKind, string[]>> = { vertex: ["moveVertex"], face: ["thread", "move"], edge: ["fillet", "chamfer", "move"], body: ["move", "moveBody", "fillet", "chamfer"] };
 const MORE_PLACE = new Map(MORE_ORDER.flatMap((ids, i) => ids.map((id) => [id, i] as const)));
 
 /**
@@ -172,12 +172,16 @@ export class QuickActions {
     const picked = (QUICK[kind] as readonly string[]).map((id) => byId.get(id)).filter((it): it is ToolItem => !!it && !it.disabled && (!!it.run || !!it.children?.length) && (!it.beta || it.id === "editFreeform")).slice(0, MOST_OF[kind] ?? MOST);
     if (!all) return picked.length ? new QuickActions(view, picked, at, place) : null;
     // An edge or a body: only More, then Delete - their tools all under More (an edge's Fillet, Chamfer and Move first
-    // there, a body's Move, Fillet and Chamfer). A face: More first too, then its one tool (a flat face's Sketch), then
-    // Delete.
-    const moreFirst = kind === "edge" || kind === "body" || kind === "face";
+    // there, a body's Move, Fillet and Chamfer). A face: its one tool (a flat face's Sketch), then More, then Delete -
+    // More always right before Delete, where it was.
+    // A face, edge or point of a freeform: Edit Freeform, More, Delete - the rest (a point's Move too) under More.
+    const freeIt = kind === "face" || kind === "edge" || kind === "vertex" ? byId.get("editFreeform") : undefined;
+    const free = freeIt && !freeIt.disabled && !!freeIt.run ? freeIt : undefined;
+    const moreByDelete = kind === "edge" || kind === "body" || kind === "face" || !!free;
     // (A face keeps only a flat one's Sketch or a freeform one's Edit Freeform in the row: a round face's Thread, a
     // curved side's Fillet go under More, the row then only More and Delete.)
-    if (kind === "edge" || kind === "body" || (kind === "face" && !["sketch", "editFreeform"].includes(picked[0]?.id ?? ""))) picked.length = 0;
+    if (free) picked.splice(0, picked.length, free);
+    else if (kind === "edge" || kind === "body" || (kind === "face" && !["sketch", "editFreeform"].includes(picked[0]?.id ?? ""))) picked.length = 0;
     // On the model: Delete beside them, and a last button that opens every other tool the pick has. The few most likely
     // stay the row; the rest come up under it only when asked for, so nothing is crowded.
     const usable = (it: ToolItem | undefined): it is ToolItem => !!it && !it.disabled && !!it.run;
@@ -210,12 +214,13 @@ export class QuickActions {
     const rankOf = (it: ToolItem) => (first.includes(it.id) ? first.indexOf(it.id) - first.length : (MORE_PLACE.get(it.id === "patl" || it.id === "patc" ? "pattern" : it.id) ?? MORE_ORDER.length));
     const sorted = rest.map((it, i) => ({ it, i })).sort((a, b) => rankOf(a.it) - rankOf(b.it) || a.i - b.i).map((x) => x.it);
     rest.splice(0, rest.length, ...sorted);
-    // (Just one more: it is a button of the row, before Delete - a More that opens a single button is a tap wasted.)
-    if (rest.length === 1 && rest[0].run) {
+    // (Just one more: it is a button of the row, before Delete - a More that opens a single button is a tap wasted. Not
+    // beside a freeform's point, edge or face: its row is always Edit Freeform, More, Delete.)
+    if (rest.length === 1 && rest[0].run && !free) {
       const one = rest.pop()!;
       row.splice(del && row.includes(del) ? row.indexOf(del) : row.length, 0, one);
     }
-    return row.length || rest.length ? new QuickActions(view, row, at, place, rest, moreFirst) : null;
+    return row.length || rest.length ? new QuickActions(view, row, at, place, rest, moreByDelete) : null;
   }
 
   /** These very buttons (a tool's own choices, the one in use lit), beside `at`. None with Quick buttons switched off. */
@@ -233,7 +238,7 @@ export class QuickActions {
     private readonly at: Vec3,
     private readonly place: QuickPlace,
     rest: ToolItem[] = [],
-    moreFirst = false,
+    moreByDelete = false,
   ) {
     this.facing = place.facing;
     // (The press that made this pick: a second ago or less. Kept as it was - the buttons never run from the cursor.)
@@ -335,7 +340,9 @@ export class QuickActions {
         fitNames(grid);
         this.layout();
       });
-      if (moreFirst) row.prepend(more);
+      // (Right before Delete: a pick's one tool, More, Delete - or More and Delete alone. Else last, after Delete.)
+      const del = moreByDelete ? items.findIndex((it) => it.id === "delete" || it.id === "deleteBody") : -1;
+      if (del >= 0) row.insertBefore(more, row.children[del]);
       else row.append(more);
       this.more = more;
     }

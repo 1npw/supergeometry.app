@@ -1,5 +1,5 @@
 // Freeform: shape a smooth body by pulling its control cage. Tap cage points,
-// edges or faces (Shift adds; on a touch screen every tap adds), then drag the
+// edges or faces (each tap adds, as on a body; a second tap drops it), then drag the
 // gimbal - or type a value while dragging, or exact Move / Turn / Scale values
 // in the card. The smooth surface updates live; Done turns it into a body.
 // Undo/Redo step through the cage changes made here.
@@ -391,7 +391,7 @@ export class FreeformTool implements Tool {
 
   private hint(): void {
     if (this.face) {
-      const more = isCoarse ? "tap more to add" : "Shift+tap adds";
+      const more = isCoarse ? "tap more to add" : "click more to add";
       return this.app.ui.setHint(
         this.error
           ? `⚠ ${this.error}`
@@ -403,10 +403,9 @@ export class FreeformTool implements Tool {
       );
     }
     if (this.placing) return this.app.ui.setHint("First drag the arrows to put it in place. Then tap its points, edges or faces to shape it.");
-    // A phone has no Shift: there every tap adds, a second tap drops it.
     if (this.live && this.live.kind !== "shape" && this.live.kind !== "sheet") return this.app.ui.setHint("Shape it with its values on the line at the bottom. Tap the model to keep it.");
     if (this.live) return this.app.ui.setHint("Set the size and rows on the line at the bottom, then tap faces to shape it.");
-    const more = isCoarse ? "Tap more to add; tap a face again for the one behind it" : "Shift+tap adds; click a face again for the one behind it";
+    const more = isCoarse ? "Tap more to add; tap a face again for the one behind it" : "Click more to add; click a face again for the one behind it";
     this.app.ui.setHint(
       this.picks.length
         ? `Drag the arrows, or type exact values. ${more}. Tap empty space to let go.`
@@ -1169,21 +1168,20 @@ export class FreeformTool implements Tool {
       this.selectionChanged();
       return;
     }
-    // Double-tap on empty space: finish and select the whole body (e.g. to move
-    // or colour it). On a point, edge or face it's just quick tapping: keep it picked.
+    // Double-tap on empty space: finish, nothing left picked - its points, edges and faces are there to hover and pick
+    // straight away (the whole body was left picked, and a tap on it only let it go). On a point, edge or face it's just
+    // quick tapping: keep it picked.
     if (count >= 2) {
       const again = this.pickAt(p);
       if (again) {
         if (!this.picks.some((x) => JSON.stringify(x) === JSON.stringify(again))) {
           this.live = null;
-          if (p.shift || p.add || p.type === "touch") this.picks.push(again);
-          else this.picks = [again];
+          this.picks.push(again);
           this.selectionChanged();
         }
         return;
       }
-      const id = this.done();
-      if (id) this.app.setSelection([{ kind: "body", body: id }]);
+      this.done();
       return;
     }
     this.lastFaceTap = null;
@@ -1204,11 +1202,10 @@ export class FreeformTool implements Tool {
     }
     const key = JSON.stringify(hit);
     const i = this.picks.findIndex((x) => JSON.stringify(x) === key);
-    // A touch screen has no Shift: there every tap adds, and a second tap drops it.
-    if (p.shift || p.add || p.type === "touch") {
-      if (i >= 0) this.picks.splice(i, 1);
-      else this.picks.push(hit);
-    } else this.picks = i >= 0 && this.picks.length === 1 ? [] : [hit];
+    // Each tap adds, as on a body (a mouse too: a point, then an edge, then a face, moved together by the gimbal); a
+    // second tap drops it; a tap on empty space lets them all go. (A click had picked that one alone, Shift to add.)
+    if (i >= 0) this.picks.splice(i, 1);
+    else this.picks.push(hit);
     if (hit.kind === "face" && this.picks.some((x) => x.kind === "face" && x.f === hit.f)) this.lastFaceTap = { x: p.x, y: p.y, t: performance.now(), f: hit.f };
     this.selectionChanged();
   }
@@ -1823,7 +1820,8 @@ export class FreeformTool implements Tool {
     let id: string;
     if (this.existing) {
       id = this.existing.id;
-      this.saveEdit(id, { cage, ...extra });
+      // Opened and closed with nothing changed (from Edit Freeform beside a pick, say): no step for it in History.
+      if (!sameFreeform(this.existing, { cage, ...extra })) this.saveEdit(id, { cage, ...extra });
     } else {
       const f: FreeformFeature = { ...this.app.store.newIdentity("freeform", isClosed(cage) ? "Freeform" : "Freeform surface"), type: "freeform", cage, ...extra };
       this.app.store.add(f);
@@ -2003,4 +2001,18 @@ function faceBorders(plan: SubdivPlan): Uint32Array {
       seg(g[n][k], g[n][k + 1]);
     }
   return Uint32Array.from(out);
+}
+
+/** The freeform as it was, and as it is about to be kept: the same cage (to a hair), surface, thickness and symmetry. */
+function sameFreeform(was: FreeformFeature, now: { cage: FreeformFeature["cage"]; surface?: FreeformFeature["surface"]; thickness?: number; thickSide?: FreeformFeature["thickSide"]; symmetry?: FreeformFeature["symmetry"] }): boolean {
+  const near = (a: Vec3, b: Vec3) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-7;
+  const c0 = was.cage, c1 = now.cage;
+  if (c0.verts.length !== c1.verts.length || JSON.stringify(c0.faces) !== JSON.stringify(c1.faces)) return false;
+  if (JSON.stringify(c0.creases ?? []) !== JSON.stringify(c1.creases ?? [])) return false;
+  if (!c0.verts.every((v, i) => near(v, c1.verts[i]))) return false;
+  if (!!was.surface !== !!now.surface || (was.thickness ?? 0) !== (now.thickness ?? 0)) return false;
+  if ((was.thickness ?? 0) > 0 && (was.thickSide ?? "up") !== (now.thickSide ?? "up")) return false;
+  const s0 = was.symmetry, s1 = now.symmetry;
+  if (!s0 !== !s1) return false;
+  return !s0 || !s1 || (near(s0.origin, s1.origin) && near(s0.normal, s1.normal));
 }

@@ -24,7 +24,7 @@ export const UPDATES: Update[] = [
       "Move a pocket, hole or boss: pick all its faces and choose Move/Rotate Faces. The gimbal moves it as one piece and turns it; the place it left becomes plain face again. Its middle dot, dragged to a corner, edge or face, puts the gimbal there pointing that part's way. Moved into or out of its face, it goes deeper or stands taller.",
       "Delete Faces with all the faces of a pocket, hole or boss picked takes it away and leaves the plain face, as if it was never made.",
       "A Move Face, Move Faces, Move Edge or Move Vertex step opened from History shows how far it moved in a box by the gimbal. Type a new distance there to move it that far the same way; press Enter to keep it. A step that only turned shows its angle.",
-      "Moves and turns take variables: type a variable or a formula (or pick one with the number pad's ƒx) into the value box by the gimbal, while moving faces, an edge, a corner or a body. The move follows it from then on: change the variable and the faces or the body move with it. Dragging the gimbal again makes the parts it changes plain numbers.",
+      "Moves and turns take variables: type a variable or a formula into the value box by the gimbal, or tap the box's ƒx to pick one or make a new one from the value, while moving faces, an edge, a corner or a body. The move follows it from then on: change the variable and the faces or the body move with it. Dragging the gimbal again makes the parts it changes plain numbers.",
     ],
     fixed: [
       "Rounds on the rims of freeform bodies: a rim whose flat side is kept as a freeform patch, or is in several flat pieces, is made plain first. Such rims refused 0.3 or never finished at 1.",

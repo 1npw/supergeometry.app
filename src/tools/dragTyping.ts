@@ -19,6 +19,8 @@ export interface DragTypingTarget {
   next?(): boolean;
   /** Show the typed text somewhere else than the pointer label (e.g. a dimension box). */
   show?(text: string, invalid: boolean): void;
+  /** It keeps a variable typed into it (apply hears the text): the value box gets ƒx. */
+  vars?: boolean;
 }
 
 export class DragTyping {
@@ -58,6 +60,35 @@ export class DragTyping {
       const unit = document.createElement("span");
       unit.className = "dim-unit";
       box.append(input, unit);
+      // ƒx, as by the other value boxes: one of the project's variables here, or a new one made from this value.
+      const fx = document.createElement("button");
+      fx.type = "button";
+      fx.className = "fx-btn";
+      fx.textContent = "ƒx";
+      fx.title = "Variables: use one here, or make a new one from this value";
+      fx.addEventListener("click", async (e) => {
+        e.preventDefault();
+        const ui = this.app.ui;
+        const t = this.boxTarget;
+        if (!t || !ui.variableFactory) return;
+        const now = input.value;
+        const names = ui.variableNames();
+        let name: string | null = null;
+        if (names.length) {
+          const pick = await ui.ask("Variables", "Use a variable for this value, or make a new one from it.", [...names.slice(0, 8).map((n) => ({ id: `v:${n}`, label: n })), { id: "new", label: "New variable", primary: true }]);
+          if (!pick) return;
+          name = pick === "new" ? await ui.variableFactory(now) : pick.slice(2);
+        } else name = await ui.variableFactory(now);
+        // (The box gone meanwhile - the tool ended: nothing to put it in. Its target made again meanwhile: that one.)
+        const to = this.boxTarget;
+        if (!name || !to || this.boxInput !== input) return;
+        const v = evaluate(name, to.kind);
+        if (v === null) return;
+        input.value = name;
+        input.classList.remove("invalid");
+        mergingCommits(input, () => to.apply(v, name!));
+      });
+      box.append(fx);
       input.addEventListener("input", () => {
         const t = this.boxTarget;
         if (!t) return;
@@ -81,6 +112,7 @@ export class DragTyping {
     }
     const unit = target.kind === "length" ? UNIT_LABEL[units()] : target.kind === "angle" ? "°" : "";
     (this.boxEl.querySelector(".dim-unit") as HTMLElement).textContent = unit;
+    (this.boxEl.querySelector(".fx-btn") as HTMLElement).hidden = !target.vars || !this.app.ui.variableFactory;
     if (document.activeElement !== this.boxInput) this.boxInput!.value = value.replace(/\s*(mm|cm|m|in|ft|°|")$/, "").replace(/^×/, "");
     const r = this.app.view.canvas.getBoundingClientRect();
     this.boxEl.hidden = false;

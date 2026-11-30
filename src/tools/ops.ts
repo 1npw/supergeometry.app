@@ -2358,6 +2358,7 @@ export class TransformOp extends FeatureOp<TransformFeature> {
     const dragDir = norm(sub(o.translate, dr.t0));
     return {
       kind: part.kind === "ring" ? "angle" : "length",
+      vars: true,
       apply: (v, text) => {
         if (part.kind === "ring") (o.rotate = { origin: this.center, axis: this.axes[part.i], angle: dr.a0 + v }), this.typedTurn("op.rotate.angle", dr.a0, text);
         else if (part.kind === "axis") (o.translate = add(dr.t0, scale(this.axes[part.i], v))), this.typedMove("op.translate", dr.t0, this.axes[part.i], text);
@@ -2515,9 +2516,10 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
       this.update();
     };
     const target: DragTypingTarget = turned
-      ? { kind: "angle", apply: (v, text) => (f.rotate && (f.rotate.angle = v), this.typedTurn("rotate.angle", 0, text), refresh()), commit: () => this.done() }
+      ? { kind: "angle", vars: true, apply: (v, text) => (f.rotate && (f.rotate.angle = v), this.typedTurn("rotate.angle", 0, text), refresh()), commit: () => this.done() }
       : {
           kind: "length",
+          vars: true,
           apply: (v, text) => {
             const now = len(f.translate);
             const dir = now > 1e-9 ? scale(f.translate, 1 / now) : way;
@@ -2803,6 +2805,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     const dragDir = norm(sub(f.translate, dr.t0));
     return {
       kind: part.kind === "ring" ? "angle" : "length",
+      vars: true,
       apply: (v, text) => {
         if (part.kind === "ring") (f.rotate = { origin: this.center, axis: f.faces && f.axis ? norm(f.axis) : this.axes[part.i], angle: dr.a0 + v }), this.typedTurn("rotate.angle", dr.a0, text);
         else if (part.kind === "axis") (f.translate = add(dr.t0, scale(this.axes[part.i], v))), this.typedMove("translate", dr.t0, this.axes[part.i], text);

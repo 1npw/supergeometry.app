@@ -200,6 +200,8 @@ export class FreeformTool implements Tool {
   private symMark = new Sprite(planeMarkMaterial("symmetry"));
   private symPlane = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: 0xb36bff, transparent: true, opacity: 0.1, depthTest: false, side: DoubleSide, depthWrite: false }));
   private markFill = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: SEL, transparent: true, opacity: 0.35, depthTest: false, side: DoubleSide }));
+  /** The face under the pointer, filled as a picked one is but paler: it is what a tap there picks. */
+  private hoverFill = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: HOVER, transparent: true, opacity: 0.22, depthTest: false, side: DoubleSide }));
 
   constructor(
     private app: AppContext,
@@ -249,6 +251,7 @@ export class FreeformTool implements Tool {
     this.creaseLines.renderOrder = 12;
     this.creaseLines.visible = false;
     this.markFill.renderOrder = 67;
+    this.hoverFill.renderOrder = 66.9;
     // Zoom to fit frames the cage being shaped (its points: the smooth shape lies inside them).
     this.dots.userData.fit = true;
     // The cage on top of everything (planes, other bodies, the gimbal).
@@ -311,7 +314,7 @@ export class FreeformTool implements Tool {
     this.symMark.renderOrder = 72;
     this.symMark.visible = false;
     view.overlay.add(this.creaseLines);
-    view.overlay.add(this.symPlane, this.symMark, this.surface, this.faceEdges, this.backLines, this.backDots, this.lines, this.dots, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots);
+    view.overlay.add(this.symPlane, this.symMark, this.surface, this.faceEdges, this.backLines, this.backDots, this.lines, this.dots, this.hoverFill, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots);
     // Editing an existing freeform: hide its finished body while the cage is out.
     if (this.existing) view.setHidden(new Set([...this.app.store.doc.hidden, this.existing.id]));
     // A face: the body itself shows the shape (previewed), not a surface of the cage's own on top of it.
@@ -403,7 +406,7 @@ export class FreeformTool implements Tool {
     view.overlay.remove(this.creaseLines);
     // (They share the front pass's points and lines: disposed with those.)
     view.overlay.remove(this.backLines, this.backDots);
-    for (const o of [this.symPlane, this.surface, this.lines, this.dots, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots]) {
+    for (const o of [this.symPlane, this.surface, this.lines, this.dots, this.hoverFill, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots]) {
       view.overlay.remove(o);
       o.geometry.dispose();
     }
@@ -1943,6 +1946,12 @@ export class FreeformTool implements Tool {
     const fg = this.markFill.geometry;
     fg.setAttribute("position", new BufferAttribute(new Float32Array(fill), 3));
     fg.computeBoundingSphere();
+    // The face under the pointer, pale (not one already picked: that one is lit already).
+    const hv = this.hovered;
+    const hf = hv?.kind === "face" && this.cage.faces[hv.f] && !this.picks.some((x) => x.kind === "face" && x.f === hv.f) ? this.cage.faces[hv.f].map((i) => this.cage.verts[i]) : null;
+    const hg = this.hoverFill.geometry;
+    hg.setAttribute("position", new BufferAttribute(new Float32Array(hf ? [...hf[0], ...hf[1], ...hf[2], ...hf[0], ...hf[2], ...hf[3]] : []), 3));
+    hg.computeBoundingSphere();
     this.app.view.requestRender();
   }
 

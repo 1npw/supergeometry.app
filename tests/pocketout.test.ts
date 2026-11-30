@@ -66,5 +66,25 @@ for (const [d, mode] of [[80, "auto"], [120, "join"]] as const) {
     check(`side pocket's floor pulled ${d}: ${d === 33 ? "flush, the side plain again" : "a boss on the side"}, the top boss kept`, !r.errors.length && r.bodies.length === 1 && fs.length === (d === 33 ? 8 : 10) && out.length === 1 && shapeValid(body()), { errors: r.errors, faces: fs.length });
   }
 }
+// A tilted ellipse pocket in the front, its floor pulled out 72 (46 past the face), then the new top pushed back 19.
+// (The floor moved on its own went through without coming apart, but kept the pocket's old wall inside the body,
+// beside the new side: pushed back, those two left slivers on the boss.)
+{
+  const FRONT: PlaneDef = { origin: [0, -150, 0], xDir: [1, 0, 0], normal: [0, -1, 0] };
+  const tilted: SketchEntity[] = [{ id: "f", kind: "ellipse", center: [30, 50], rx: 36.05551275463989, ry: 12.480754415067654, rotation: -0.5880026035475675 } as unknown as SketchEntity];
+  const front: Feature[] = [sk("s0", XY, base), ex("A", "s0", base, 100, "new"), sk("s3", FRONT, tilted), ex("F", "s3", tilted, -26, "auto")];
+  const rf: any = await regenerate(front);
+  const fl = rf.bodies[0].faces.find((f: any) => Math.abs(f.center[1] + 124) < 1e-6);
+  const out = offset("P", fl, 72, "auto");
+  const r4: any = await regenerate([...front, out]);
+  const f4 = r4.bodies[0]?.faces ?? [];
+  check("front pocket's floor pulled 72: one side, no wall left inside", !r4.errors.length && f4.length === 8 && f4.filter((f: any) => f.type !== "PLANE").length === 1, { errors: r4.errors, faces: f4.map((f: any) => f.type) });
+  const top4 = f4.find((f: any) => Math.abs(f.center[1] + 196) < 1e-6);
+  for (const [d, n] of [[-19, 8], [-46, 6]] as const) {
+    const r5: any = await regenerate([...front, out, offset("Q", top4, d, "auto")]);
+    const f5 = r5.bodies[0]?.faces ?? [];
+    check(`its top pushed back ${-d}: ${n === 6 ? "the plain block" : "a shorter boss"}, no slivers`, !r5.errors.length && f5.length === n && f5.every((f: any) => f.area > 1), { errors: r5.errors, faces: f5.map((f: any) => `${f.type} ${Math.round(f.area)}`) });
+  }
+}
 console.log(failed ? `${failed} FAILED` : "all ok");
 process.exit(failed ? 1 : 0);

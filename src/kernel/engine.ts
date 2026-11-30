@@ -422,6 +422,36 @@ const DAMAGED_TEXT = "This step's saved values are damaged or incomplete - open 
 /** A face pushed out past where its sides end (see the extrude of a face). */
 const PAST_SIDES = "past its sides";
 
+/** The faces round a face's outline (its outer one: a hole in it is not its walls). */
+function wallsOf(body: Shape3D, face: Face): Face[] {
+  const rim = face.clone().outerWire().edges;
+  return body.faces.filter((g) => !g.isSame(face) && g.edges.some((e) => rim.some((x) => x.isSame(e))));
+}
+
+/**
+ * How far a flat face's walls rise from it: a pocket's floor, up to the lowest of its walls' tops (its rim). Null:
+ * not a floor (a wall goes down from it - a boss's top, a step at the body's edge).
+ */
+function wallsRise(body: Shape3D, face: Face): number | null {
+  const n = norm(face.normalAt().toTuple() as Vec3);
+  const h0 = dot(face.center.toTuple() as Vec3, n);
+  const tol = sizeOf(body) * 1e-6;
+  const walls = wallsOf(body, face);
+  if (!walls.length) return null;
+  let low = Infinity;
+  for (const w of walls) {
+    let top = -Infinity;
+    for (const e of w.edges)
+      for (const q of [e.startPoint, e.endPoint]) {
+        const h = dot(q.toTuple() as Vec3, n) - h0;
+        if (h < -tol) return null;
+        top = Math.max(top, h);
+      }
+    low = Math.min(low, top);
+  }
+  return low > tol ? low : null;
+}
+
 // ------------------------------------------------------------------ public API
 
 /** Each body's volume, area, centre of mass and box, measured on the solid (for its mass, in BIM). */
@@ -1263,6 +1293,12 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           return;
         }
         try {
+          // A pocket's floor pulled out as far as its rim or further: not the face moved on its own (past the walls'
+          // end there is nothing to carry them on, and what came of it could keep the old walls inside the body).
+          if (d > 0 && face.geomType === "PLANE") {
+            const rise = wallsRise(body, face);
+            if (rise !== null && d >= rise - sizeOf(body) * 1e-6) throw new Error(PAST_SIDES);
+          }
           const out = staysClosed(body, offsetFace(body, face, d));
           // Hair-thin faces left behind (a face pushed over a fillet): a straight push is cleaner.
           if (face.geomType === "PLANE" && slivers(out) > slivers(body)) throw new Error("slivers");
@@ -1282,9 +1318,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
             // pushed in, need not lie exactly where the push's sides do - joined as they were, both stayed, a seam
             // inside the body. Not possible: joined to the body as it is.
             try {
-              const rim = face.clone().outerWire().edges;
-              const walls = body.faces.filter((g) => !g.isSame(face) && g.edges.some((e) => rim.some((x) => x.isSame(e))));
-              const filled = deleteBodyFaces(body, [face, ...walls]);
+              const filled = deleteBodyFaces(body, [face, ...wallsOf(body, face)]);
               if (subShapes(filled, "SOLID").length === subShapes(body, "SOLID").length && shapeValid(filled)) bodies.set(f.target, filled);
             } catch {
               // (joined to the body as it is)

@@ -288,11 +288,13 @@ export class FreeformTool implements Tool {
   private softDots = new Points(new BufferGeometry(), dotMaterial({ color: 0xffd9a0, size: isCoarse ? 13 : 10, opacity: 0.9 }));
   /**
    * Symmetry: every point moved moves its mirror image too (across this plane);
-   * points on the plane stay on it. `symPicking`: waiting for X / Y / Z or a
-   * tapped cage edge (the plane across its middle).
+   * points on the plane stay on it. `symPicking`: waiting for a face and then its
+   * mirror image across the shape (the plane midway between them), or X / Y / Z;
+   * `symFirst`, the face tapped first (lit meanwhile).
    */
   private sym: { origin: Vec3; normal: Vec3 } | null = null;
   private symPicking = false;
+  private symFirst: number | null = null;
   private symPairs: Map<number, number> | null = null;
   private symMark = new Sprite(planeMarkMaterial("symmetry"));
   private symPlane = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: 0xb36bff, transparent: true, opacity: 0.1, depthTest: false, side: DoubleSide, depthWrite: false }));
@@ -544,6 +546,12 @@ export class FreeformTool implements Tool {
       );
     }
     if (this.fillLoop) return this.app.ui.setHint("Tap a plane or a flat face: walls go straight down to it from the hole's edge, with a flat bottom there. Esc to let go.");
+    if (this.symPicking)
+      return this.app.ui.setHint(
+        this.symFirst === null
+          ? "Symmetry: tap a face, then its mirror image on the other side of the shape - the mirror goes midway between them. (Or Mirror across X, Y or Z.)"
+          : "Symmetry: now tap the face's mirror image on the other side of the shape - the mirror goes midway between them. Esc to stop.",
+      );
     if (this.placing) return this.app.ui.setHint("First drag the arrows to put it in place. Then tap its points, edges or faces to shape it.");
     if (this.live && this.live.kind !== "shape" && this.live.kind !== "sheet") return this.app.ui.setHint("Shape it with its values on the line at the bottom. Tap the model to keep it.");
     if (this.live) return this.app.ui.setHint("Set the size and rows on the line at the bottom, then tap faces to shape it.");
@@ -591,23 +599,20 @@ export class FreeformTool implements Tool {
         label: "Symmetry",
         value: !!this.sym || this.symPicking,
         onChange: (on) => {
-          // Two facing (parallel) faces picked: the mirror goes midway between them.
-          const fs = this.picks.filter((p): p is Extract<Pick, { kind: "face" }> => p.kind === "face");
-          if (on && fs.length === 2) {
-            const mid = (f: number) => this.centroid([...this.cage.faces[f]]);
-            const nrm = (f: number) => {
-              const [a, b, c, d] = this.cage.faces[f].map((i) => this.cage.verts[i]);
-              return norm(cross(sub(c, a), sub(d, b)));
-            };
-            const [n0, n1] = [nrm(fs[0].f), nrm(fs[1].f)];
-            if (Math.abs(dot(n0, n1)) > 0.995) return this.setSymmetry(scale(add(mid(fs[0].f), mid(fs[1].f)), 0.5), n0);
-          }
+          if (!on) return this.stopSym();
+          // A face picked first: that is the first side - its mirror image is tapped next. Two: the mirror goes
+          // midway between them (if they are each other's mirror image; else the first one waits for its own).
+          const fs = this.picks.flatMap((p) => (p.kind === "face" ? [p.f] : []));
+          if (fs.length === 2 && this.symFromFaces(fs[0], fs[1])) return;
           this.sym = null;
           this.symPairs = null;
-          this.symPicking = on;
           this.drawSymPlane();
-          if (on) this.app.ui.setHint("Symmetry: tap X, Y or Z, or a cage edge to mirror across its middle. (Or pick two facing faces first.)");
-          this.panel();
+          this.symPicking = true;
+          this.symFirst = fs.length ? fs[0] : null;
+          // (Nothing picked meanwhile: no gimbal over what is being tapped.)
+          this.picks = [];
+          this.hovered = null;
+          this.selectionChanged();
         },
       });
       if (this.symPicking) {
@@ -1473,6 +1478,13 @@ export class FreeformTool implements Tool {
       return;
     }
     if (this.dragging) return;
+    // Symmetry waiting for faces: only a face lights under the pointer.
+    if (this.symPicking) {
+      const f = p ? this.faceAt(p) : null;
+      this.hovered = f === null ? null : { kind: "face", f };
+      this.drawMarks();
+      return;
+    }
     const g = p && this.gimbal?.hit(p);
     this.gimbal?.setHot(g ?? null);
     this.hovered = p && !g ? this.pickAt(p) : null;
@@ -1482,13 +1494,18 @@ export class FreeformTool implements Tool {
 
   tap(p: ToolPointer, count = 1): void {
     if (this.symPicking && !this.choosingPlane) {
-      const hit = this.pickAt(p);
-      if (hit?.kind === "edge") {
-        const [a, b] = hit.e.map((i) => this.cage.verts[i]);
-        this.setSymmetry(scale(add(a, b), 0.5), sub(b, a));
-        return;
+      // A face, then its mirror image: the mirror midway between them.
+      const f = this.faceAt(p);
+      if (f === null) return this.app.ui.toast(this.symFirst === null ? "Tap a face of the shape, then its mirror image on the other side" : "Tap the lit face's mirror image on the other side of the shape");
+      if (this.symFirst === null) {
+        this.symFirst = f;
+        this.drawMarks();
+        return this.hint();
       }
-      return this.app.ui.toast("Tap a cage edge (the mirror goes across its middle), or pick X / Y / Z under Symmetry on the line at the bottom");
+      if (f === this.symFirst) return this.app.ui.toast("That is the first face - tap its mirror image on the other side");
+      // (Not its mirror image: it said so, and the first face stays lit for another try.)
+      this.symFromFaces(this.symFirst, f);
+      return;
     }
     if (this.fillLoop) {
       const at = this.planeAt(p);
@@ -1878,16 +1895,99 @@ export class FreeformTool implements Tool {
     return sub(q, scale(normal, 2 * dot(sub(q, origin), normal)));
   }
 
-  private setSymmetry(origin: Vec3, normal: Vec3): void {
+  /**
+   * Symmetry across this plane - if the shape is the same on both sides of it. Most points without a mirror image
+   * across it (more than half): refused, saying so, and false. Some (a detail on one side only): on, and it says how
+   * many move alone.
+   */
+  private setSymmetry(origin: Vec3, normal: Vec3): boolean {
     const n = norm(normal);
-    if (len(n) < 0.5) return;
+    if (len(n) < 0.5) return false;
+    const was = this.sym;
     this.sym = { origin, normal: n };
+    this.symPairs = null;
+    // (Which point mirrors which, from where they are now: on the plane, a point is its own.)
+    const pair = this.pairs(this.cage.verts);
+    const twins = [...pair].filter(([i, j]) => i !== j).length;
+    const alone = this.cage.verts.length - pair.size;
+    // (X / Y / Z across the middle of the shape's size, on a shape pulled out of true on one side: the mirror stood
+    // off the middle, and was put on with nearly every point alone.)
+    if (!twins || alone * 2 > this.cage.verts.length) {
+      this.sym = was;
+      this.symPairs = null;
+      this.app.ui.toast(`The shape is not the same on both sides of that plane - ${alone} of its ${this.cage.verts.length} points have no mirror image across it`, "error");
+      return false;
+    }
     this.note("Symmetry", false);
     this.symPicking = false;
-    this.symPairs = null;
+    this.symFirst = null;
     this.drawSymPlane();
+    this.picks = [];
+    this.hovered = null;
+    this.selectionChanged();
+    this.app.ui.toast(
+      alone
+        ? `Symmetry on. ${alone} of the ${this.cage.verts.length} points have no mirror image across it and move alone`
+        : "Symmetry on: what you move on one side moves on the other",
+    );
+    return true;
+  }
+
+  /**
+   * Symmetry midway between cage faces `a` and `b`, each the other's mirror image: square to the line between their
+   * middles, halfway along it - a face and the one across from it, or two side by side. Each corner of one has to land
+   * on a corner of the other (the shape symmetric there): else refused, saying so.
+   */
+  private symFromFaces(a: number, b: number): boolean {
+    const fa = this.cage.faces[a];
+    const fb = this.cage.faces[b];
+    if (!fa || !fb || a === b) return false;
+    const ca = this.centroid([...fa]);
+    const cb = this.centroid([...fb]);
+    const box = new Box3().setFromPoints(this.cage.verts.map((v) => new Vector3(...v)));
+    const size = box.getSize(new Vector3()).length();
+    const d = sub(cb, ca);
+    const n = norm(d);
+    const o = scale(add(ca, cb), 0.5);
+    // (The same reach as which point mirrors which.)
+    const tol = Math.max(1e-6, size * 1e-4);
+    const mir = (q: Vec3) => sub(q, scale(n, 2 * dot(sub(q, o), n)));
+    const twin =
+      len(d) > tol &&
+      fa.length === fb.length &&
+      fa.every((i) => {
+        const w = mir(this.cage.verts[i]);
+        return fb.some((j) => {
+          const u = this.cage.verts[j];
+          return Math.hypot(u[0] - w[0], u[1] - w[1], u[2] - w[2]) <= tol;
+        });
+      });
+    if (!twin) {
+      this.app.ui.toast("Those two faces are not mirror images of each other - Symmetry needs a face and its twin on the other side", "error");
+      return false;
+    }
+    return this.setSymmetry(o, n);
+  }
+
+  /** Symmetry off, or no longer waiting for its faces. */
+  private stopSym(): void {
+    this.sym = null;
+    this.symPairs = null;
+    this.symPicking = false;
+    this.symFirst = null;
+    this.hovered = null;
+    this.drawSymPlane();
+    this.drawMarks();
     this.panel();
-    this.app.ui.toast("Symmetry on: what you move on one side moves on the other");
+    this.hint();
+  }
+
+  /** The cage face under the pointer: the one the smooth surface there is made from, else the one picking finds. */
+  private faceAt(p: ToolPointer): number | null {
+    const f = this.surfaceHit(p).face;
+    if (f !== null) return f;
+    const h = this.pickAt(p);
+    return h?.kind === "face" ? h.f : null;
   }
 
   /** Which point mirrors which (worked out from where the points are before a change). */
@@ -2345,7 +2445,9 @@ export class FreeformTool implements Tool {
       });
     const pts = (ps: Pick[]) => ps.flatMap((p) => (p.kind === "vert" && this.cage.verts[p.i] ? [...this.cage.verts[p.i]] : []));
     setLines(this.creaseLines, (this.cage.creases ?? []).flatMap(([a, b]) => (this.cage.verts[a] && this.cage.verts[b] ? [...this.cage.verts[a], ...this.cage.verts[b]] : [])));
-    setLines(this.marks, seg(this.picks));
+    // (Symmetry's first face, lit as picked while its mirror image is tapped.)
+    const lit: Pick[] = this.symPicking && this.symFirst !== null && this.cage.faces[this.symFirst] ? [...this.picks, { kind: "face", f: this.symFirst }] : this.picks;
+    setLines(this.marks, seg(lit));
     setPositions(this.markDots, pts(this.picks));
     // The points a move takes along by Soft, shown before it is made (changing Soft showed nothing).
     // (Worked out again only when the shape, the picks, Soft or the way changed: this runs on every hover move.)
@@ -2359,7 +2461,7 @@ export class FreeformTool implements Tool {
     setLines(this.hoverMarks, seg(h));
     setPositions(this.hoverDots, pts(h));
     // Picked faces filled (two triangles each).
-    const fill = this.picks.flatMap((p) => {
+    const fill = lit.flatMap((p) => {
       if (p.kind !== "face" || !this.cage.faces[p.f]) return [];
       const [a, b, c, d] = this.cage.faces[p.f].map((i) => this.cage.verts[i]);
       return [...a, ...b, ...c, ...a, ...c, ...d];
@@ -2369,7 +2471,7 @@ export class FreeformTool implements Tool {
     fg.computeBoundingSphere();
     // The face under the pointer, pale (not one already picked: that one is lit already).
     const hv = this.hovered;
-    const hf = hv?.kind === "face" && this.cage.faces[hv.f] && !this.picks.some((x) => x.kind === "face" && x.f === hv.f) ? this.cage.faces[hv.f].map((i) => this.cage.verts[i]) : null;
+    const hf = hv?.kind === "face" && this.cage.faces[hv.f] && !lit.some((x) => x.kind === "face" && x.f === hv.f) ? this.cage.faces[hv.f].map((i) => this.cage.verts[i]) : null;
     const hg = this.hoverFill.geometry;
     hg.setAttribute("position", new BufferAttribute(new Float32Array(hf ? [...hf[0], ...hf[1], ...hf[2], ...hf[0], ...hf[2], ...hf[3]] : []), 3));
     hg.computeBoundingSphere();
@@ -2381,6 +2483,7 @@ export class FreeformTool implements Tool {
   /** Right-click: let go of the picked points/edges/faces; then finish (keeping the shape). */
   context(): void {
     if (this.dragging) return;
+    if (this.symPicking) return this.stopSym();
     if (this.picks.length) return ((this.picks = []), this.selectionChanged());
     if (this.choosingPlane) return this.cancel();
     this.done();
@@ -2389,6 +2492,7 @@ export class FreeformTool implements Tool {
   key(e: KeyboardEvent): boolean {
     if (e.key === "Escape") {
       if (this.fillLoop) return (this.endFillPick(), true);
+      if (this.symPicking) return (this.stopSym(), true);
       if (this.picks.length) ((this.picks = []), this.selectionChanged());
       else this.cancel();
       return true;

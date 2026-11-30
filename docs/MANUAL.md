@@ -434,9 +434,12 @@ sketch. A sketch stays in view until every region of it is used.
   **Extrude faces** (Length, Bend, Taper and Steps sliders - a spout in one
   go), **Bridge faces** (two faces become a tube; two looking the same way
   arch into a handle, with Arch and Segments), **Inset**, **Add edge loop**,
-  **Add detail**. **Symmetry** mirrors every move across X / Y / Z, across a
-  tapped cage edge, or midway between two facing faces picked first; the
-  plane is kept with the shape and shown with its mark. Points picked on an
+  **Add detail**. **Symmetry** mirrors every move across a plane: tap a face,
+  then its mirror image on the other side of the shape (or pick one or both
+  first), and the mirror goes midway between them - or choose X / Y / Z. It
+  needs a shape that is the same on both sides: two faces that are not each
+  other's mirror image are refused, and points with no mirror image move alone.
+  The plane is kept with the shape and shown with its mark. Points picked on an
   open border → **Extend surface** adds a face beyond each border edge
   between them. Undo / Redo step through the cage changes. A shape that
   passes through itself shows red and is refused. With edges picked the line

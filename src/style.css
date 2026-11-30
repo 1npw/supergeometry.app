@@ -7315,8 +7315,10 @@ html[data-screen="phone"] #sentence {
   html[data-screen="phone"] body.sentence-ui.hint-shown #warn {
     bottom: calc(var(--sn-line, 48px) + var(--sn-sheet, 0px) + 70px + var(--hint-h, 40px) + 8px + var(--safe-b));
   }
+  /* (A tool's line on a phone held upright: every row of it in view, the bar as tall as it takes - up to 40% of the
+     screen. Two rows at most, the rest had to be slid to: Edit Freeform with faces picked takes four.) */
   html[data-screen="phone"] .sn-row.sn-wrap {
-    max-height: 94px;
+    max-height: 40vh;
   }
 }
 html[data-screen="phone"] .sn-sheet {

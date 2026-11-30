@@ -249,7 +249,7 @@ export class FreeformTool implements Tool {
    * the thickness along its normals (up, down, or half each way, as the body is made), their rims joined. (It showed
    * only once Done made the body, and Done ends the edit.)
    */
-  private thick = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ color: 0xb9c6dc, roughness: 0.5, metalness: 0.05, side: DoubleSide }));
+  private thick = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ color: 0xb9c6dc, roughness: 0.5, metalness: 0.05, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
   /** The smooth surface's rim (its edges on one triangle only), for the plan it was worked out for. */
   private rimFor: SubdivPlan | null = null;
   private rim: [number, number][] = [];
@@ -2108,18 +2108,24 @@ export class FreeformTool implements Tool {
     }
     g.computeBoundingSphere();
     this.pull.value = (g.boundingSphere?.radius || 10) * 0.1;
-    const sp = g.getAttribute("position").array as Float32Array;
-    const fe: number[] = new Array(this.faceEdgeIdx.length * 3);
-    this.faceEdgeIdx.forEach((v, k) => ((fe[k * 3] = sp[v * 3]), (fe[k * 3 + 1] = sp[v * 3 + 1]), (fe[k * 3 + 2] = sp[v * 3 + 2])));
-    setLines(this.faceEdges, fe);
-    // (While a new surface's plane is still being chosen: not shown yet.)
-    this.faceEdges.visible = this.surface.visible && fe.length > 0;
+    this.sheetLines();
     const edges = cageEdges(this.cage).flatMap(([a, b]) => [...this.cage.verts[a], ...this.cage.verts[b]]);
     setPositions(this.lines, edges);
     setPositions(this.dots, this.cage.verts.flat());
     this.drawThick();
     this.drawMarks();
     if (this.face) this.previewFace();
+  }
+
+  /** The cage faces' outlines on the smooth surface (each face's grid border). */
+  private sheetLines(): void {
+    const sp = this.surface.geometry.getAttribute("position")?.array as Float32Array | undefined;
+    if (!sp) return;
+    const fe: number[] = new Array(this.faceEdgeIdx.length * 3);
+    this.faceEdgeIdx.forEach((v, k) => ((fe[k * 3] = sp[v * 3]), (fe[k * 3 + 1] = sp[v * 3 + 1]), (fe[k * 3 + 2] = sp[v * 3 + 2])));
+    setLines(this.faceEdges, fe);
+    // (While a new surface's plane is still being chosen: not shown yet.)
+    this.faceEdges.visible = this.surface.visible && fe.length > 0;
   }
 
   /** The thickness on an open shape, drawn (nothing for a closed one, a Freeform Face, or no thickness). */
@@ -2133,7 +2139,9 @@ export class FreeformTool implements Tool {
     this.thick.visible = on;
     // (The thin surface in it hidden while the wall shows - its edge stood out of a rolled one. Still there to pick by.)
     (this.surface.material as MeshStandardMaterial).visible = !on;
-    if (!on) return this.app.view.requestRender();
+    // (The faces' outlines go where the wall is: on the thin surface they were inside it, or showed through it in
+    // dashes where they met its side.)
+    if (!on) return (this.sheetLines(), this.app.view.requestRender());
     // Rolled over: the closed cage the body is built from, smoothed - what Done makes, exactly.
     if (this.thickRound) {
       const sc = roundWallCage(this.cage, t, this.thickSide);
@@ -2145,6 +2153,11 @@ export class FreeformTool implements Tool {
       tg.setAttribute("normal", new BufferAttribute(smoothNormals(pos, tri), 3));
       tg.setIndex(new BufferAttribute(tri, 1));
       tg.computeBoundingSphere();
+      // The faces' outlines on it: both sides of the wall and round its edge (each face of the closed cage's grid border).
+      const fb = faceBorders(plan);
+      const fe: number[] = new Array(fb.length * 3);
+      fb.forEach((v, k) => ((fe[k * 3] = pos[v * 3]), (fe[k * 3 + 1] = pos[v * 3 + 1]), (fe[k * 3 + 2] = pos[v * 3 + 2])));
+      setLines(this.faceEdges, fe);
       return this.app.view.requestRender();
     }
     const P = pa!.array as Float32Array;
@@ -2192,6 +2205,11 @@ export class FreeformTool implements Tool {
     tg.setIndex(tri);
     tg.computeVertexNormals();
     tg.computeBoundingSphere();
+    // The faces' outlines on both sides of the wall.
+    const fe: number[] = [];
+    for (const k of [s0, s0 + t])
+      for (const v of this.faceEdgeIdx) fe.push(P[3 * v] + N[3 * v] * k, P[3 * v + 1] + N[3 * v + 1] * k, P[3 * v + 2] + N[3 * v + 2] * k);
+    setLines(this.faceEdges, fe);
     this.app.view.requestRender();
   }
 

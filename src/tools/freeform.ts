@@ -1016,10 +1016,23 @@ export class FreeformTool implements Tool {
 
   /** How far along the pointer's ray the smooth surface is (∞ if missed). */
   private surfaceDepth(p: ToolPointer): number {
+    return this.surfaceHit(p).d;
+  }
+
+  /**
+   * The smooth surface under the pointer: how far along its ray, and which cage face that part of it is made from
+   * (each cage face is one grid of the surface, in order) - null where that can't be told (off it; a Freeform Face).
+   */
+  private surfaceHit(p: ToolPointer): { d: number; face: number | null } {
     const view = this.app.view;
     const r = view.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2((p.x / r.width) * 2 - 1, -(p.y / r.height) * 2 + 1), view.cam.camera);
-    return this.ray.intersectObject(this.surface, false)[0]?.distance ?? Infinity;
+    const hit = this.ray.intersectObject(this.surface, false)[0];
+    if (!hit) return { d: Infinity, face: null };
+    const plan = this.shownPlan;
+    const per = plan ? 2 * plan.n * plan.n : 0;
+    const face = !this.face && plan && per && plan.grids.length === this.cage.faces.length && hit.faceIndex != null ? Math.floor(hit.faceIndex / per) : null;
+    return { d: hit.distance, face: face !== null && face < this.cage.faces.length ? face : null };
   }
   private ray = new Raycaster();
 
@@ -1053,7 +1066,11 @@ export class FreeformTool implements Tool {
     // generous reach, and one hidden behind the surface still counts (a point
     // in plain view nearby wins over it).
     const tol = Math.max(16, p.tol * 1.8);
-    const wall = this.surfaceDepth(p);
+    const under = this.surfaceHit(p);
+    const wall = under.d;
+    // (Over a face of the shape, a point's reach is less: the face in plain view is what is meant there, not a point
+    // of the cage beside it.)
+    const reachPt = under.face !== null ? Math.max(12, p.tol * 1.2) : tol;
     // How far along the pointer's own ray (where it starts and which way it goes, as the surface's depth was found):
     // measured from the camera's one position instead, in the flat view an edge away from the middle of the screen
     // was taken for behind the surface, and the face under it won - edges couldn't be picked.
@@ -1070,7 +1087,7 @@ export class FreeformTool implements Tool {
     scr.forEach((s, i) => {
       if (!s) return;
       const d = Math.hypot(s[0] - p.x, s[1] - p.y);
-      if (d >= tol) return;
+      if (d >= reachPt) return;
       const hidden = this.hiddenPoint(this.cage.verts[i]);
       // Behind the shape while the tap lands on it: that's a tap on the near
       // side - the spout's points showing through the can took taps meant for
@@ -1086,12 +1103,20 @@ export class FreeformTool implements Tool {
       if (!a || !b) continue;
       const { d, t } = segDist(p.x, p.y, a, b);
       const at = add(this.cage.verts[e[0]], scale(sub(this.cage.verts[e[1]], this.cage.verts[e[0]]), t));
-      // (A line a few pixels wide: a mouse's own reach was too little to land on it.)
-      if (d < Math.max(10, p.tol) && visible(at) && (!bestE || d < bestE.d)) bestE = { d, e };
+      // (A line a few pixels wide: a mouse's own reach was too little to land on it. Over a face of the shape, only
+      // right on it: the cage stands off the surface, and where it curves away its side edges lie over the faces
+      // beside them on the screen - with a wider reach they took the pointer off the face in plain view.)
+      if (d < (under.face !== null ? Math.max(6, p.tol * 0.6) : Math.max(10, p.tol)) && visible(at) && (!bestE || d < bestE.d)) bestE = { d, e };
     }
-    // Faces: inside the projected quad; nearest to the camera wins.
+    // Faces: the one the smooth surface under the pointer is made from - the face in plain view. Off the surface (a
+    // cage face standing out past it), inside the projected quad, the nearest to the camera. (Projected quads overlap
+    // where the cage curves away: the nearest of them was often a face beside the one under the pointer.)
     let bestF: { d: number; f: number; mid: number } | null = null;
-    this.cage.faces.forEach((f, fi) => {
+    if (under.face !== null) {
+      const f = this.cage.faces[under.face];
+      const m = view.toScreen(scale(f.reduce((s, i) => add(s, this.cage.verts[i]), [0, 0, 0] as Vec3), 0.25));
+      bestF = { d: wall, f: under.face, mid: m ? Math.hypot(m[0] - p.x, m[1] - p.y) : Infinity };
+    } else this.cage.faces.forEach((f, fi) => {
       const q = f.map((i) => scr[i]);
       if (q.some((s) => !s) || !inPoly(p.x, p.y, q as [number, number][])) return;
       const c = scale(f.reduce((s, i) => add(s, this.cage.verts[i]), [0, 0, 0] as Vec3), 0.25);

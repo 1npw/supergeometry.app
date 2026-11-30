@@ -418,9 +418,10 @@ sketch. A sketch stays in view until every region of it is used.
   Tap picks the closest point, edge or face, and each tap adds to what is
   picked, as on a body - a point, then an edge, then a face, moved together
   by the gimbal; tap a picked one to let it go (tap a face again where you
-  just did for the one behind it), empty space for all; press on empty space and drag a box to pick the points inside
-  (on a touch screen: switch on **Drag to select** on the line, and a finger
-  draws the box - the points behind are picked too, a whole slice from a side view).
+  just did for the one behind it), empty space for all; press on empty space and drag a box to pick the points, edges and faces
+  under it (to the right: what is wholly inside; to the left: all it touches;
+  those behind too - a whole slice from a side view). On a touch screen, switch
+  on **Drag to select** on the line, and a finger draws the box.
   The line chooses what the gimbal does: **Move**, **Turn** or **Scale**
   (an exact value goes in the gimbal's value box). With Move, drag
   the gimbal's middle dot onto a cage point, edge or face: it snaps there,

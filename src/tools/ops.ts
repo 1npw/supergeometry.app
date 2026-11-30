@@ -324,18 +324,17 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
       this.setHint();
       this.render();
     };
-    const items: ToolItem[] = (
-      out
-        ? [
-            { id: "join", label: "Add", icon: "union" },
-            { id: "new", label: "New body", icon: "newBody" },
-          ]
-        : [
-            { id: "cut", label: "Cut", icon: "subtract" },
-            { id: "intersect", label: "Intersect", icon: "intersect" },
-            { id: "new", label: "New body", icon: "newBody" },
-          ]
-    ).map((it) => ({ ...it, icon: it.icon as ToolItem["icon"], active: it.id === now, run: pick(it.id as Mode) }));
+    const all: Record<string, { id: string; label: string; icon: string }> = {
+      join: { id: "join", label: "Add", icon: "union" },
+      cut: { id: "cut", label: "Cut", icon: "subtract" },
+      intersect: { id: "intersect", label: "Intersect", icon: "intersect" },
+      new: { id: "new", label: "New body", icon: "newBody" },
+    };
+    const offered = out ? [all.join, all.new] : [all.cut, all.intersect, all.new];
+    // The one chosen is always there, lit - Add chosen on the line with it pulled back showed Cut, Intersect and New
+    // only, as if it would cut.
+    if (all[now] && !offered.includes(all[now])) offered.unshift(all[now]);
+    const items: ToolItem[] = offered.map((it) => ({ ...it, icon: it.icon as ToolItem["icon"], active: it.id === now, run: pick(it.id as Mode) }));
     const n = this.frame.normal;
     this.ops = QuickActions.of(this.app.view, items, this.frame.base, { facing: out ? n : [-n[0], -n[1], -n[2]], hideBack: false });
   }

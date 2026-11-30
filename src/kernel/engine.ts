@@ -4624,6 +4624,7 @@ const PINCHED_CUT = "This cut only just reaches the body's side: the body is lef
 /** Auto, drawn inside a body and reaching out of it: cut, not added. */
 export const AUTO_CUT_INSIDE = "Auto cut this out of the body it starts inside - what reaches past that body isn't added. To add it (a branch, a boss), pick Add.";
 const MISSED_CUT = "This cut doesn't reach the body, so nothing was cut - check which way it goes (Flip), or make it longer.";
+const TARGET_GONE = "The body it was made for is gone (a later step used it up), so it went on the body it meets instead.";
 
 /**
  * The solids of a new body that stand apart, each by itself, in the order of the shapes they were made from
@@ -4644,6 +4645,13 @@ function combine(id: string, mode: string, target: string | undefined, solid: Sh
   // (A mode that isn't one - a damaged file: the body was left as it was, and nothing said so.)
   if (typeof mode === "string" && !["auto", "new", "join", "cut", "intersect"].includes(mode)) throw new Error(DAMAGED_TEXT);
   const m = mode === "auto" ? (target ? (negative ? "cut" : "join") : "new") : mode;
+  // The body it was made for is gone - used up by a step after the sketch was drawn on it (a Subtract), or never
+  // made: it acts on what it runs into, as when none is named, and says so. (It was refused - "A body it uses no
+  // longer exists" - with the body it stands on right there: an Add of rings onto a bracelet's bar.)
+  if (target && !ctx.bodies.has(target) && m !== "new") {
+    editNotes.push(TARGET_GONE);
+    target = undefined;
+  }
   // Add or Cut picked, with no body named (drawn on the floor, not on a face):
   // it acts on what it runs into - Add on the body it touches, Cut on every
   // body it overlaps. (It used to make a separate body: a nave "added" to its

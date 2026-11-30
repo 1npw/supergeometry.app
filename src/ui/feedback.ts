@@ -120,7 +120,7 @@ export function showFeedback(opts: { project?: FeedbackProject; say?: (text: str
   const fileName = `${(project?.name || "Untitled").replace(/[\\/:*?"<>|]+/g, "-").trim() || "Untitled"}.super`;
   const attach = toggle("Attach this project", `${fileName}.zip - the problem can be seen and fixed on your own model`);
   // (Said once, plainly: what to do with it, and that it is public like the post.)
-  const attachNote = el("div", "dialog-note feedback-note", "Downloads as a zip to drag into your post. Public like the post - text and pictures on the model too.");
+  const attachNote = el("div", "dialog-note feedback-note", "Downloads as a zip to drag into your post. The file will be public, so please remove any personal info from it first.");
   const info = toggle("Add app version and browser", infoLine());
   let zipped: Promise<Blob> | null = null;
   const makeZip = () => (zipped ??= zip([{ name: fileName, data: new TextEncoder().encode(project!.text) }]));

@@ -2307,6 +2307,7 @@ export class TransformOp extends FeatureOp<TransformFeature> {
       o.rotate = { origin: this.center, axis, angle: total };
       this.boxAt(p, `${Math.round(total * 10) / 10}°`);
     }
+    this.unlinkMoved("op.translate", dr.t0, o.translate, "op.rotate.angle", dr.a0, o.rotate?.angle);
     this.app.ui.updatePanelValues([o.translate[0], o.translate[1], o.translate[2], o.rotate?.angle ?? 0]);
     this.update();
   }
@@ -2357,10 +2358,10 @@ export class TransformOp extends FeatureOp<TransformFeature> {
     const dragDir = norm(sub(o.translate, dr.t0));
     return {
       kind: part.kind === "ring" ? "angle" : "length",
-      apply: (v) => {
-        if (part.kind === "ring") o.rotate = { origin: this.center, axis: this.axes[part.i], angle: dr.a0 + v };
-        else if (part.kind === "axis") o.translate = add(dr.t0, scale(this.axes[part.i], v));
-        else if (len(dragDir) > 0.5) o.translate = add(dr.t0, scale(dragDir, v));
+      apply: (v, text) => {
+        if (part.kind === "ring") (o.rotate = { origin: this.center, axis: this.axes[part.i], angle: dr.a0 + v }), this.typedTurn("op.rotate.angle", dr.a0, text);
+        else if (part.kind === "axis") (o.translate = add(dr.t0, scale(this.axes[part.i], v))), this.typedMove("op.translate", dr.t0, this.axes[part.i], text);
+        else if (len(dragDir) > 0.5) (o.translate = add(dr.t0, scale(dragDir, v))), this.typedMove("op.translate", dr.t0, dragDir, text);
         refresh();
       },
       commit: () => ((this.dragging = null), this.gimbal?.setHot(null), this.done()),
@@ -2514,17 +2515,36 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
       this.update();
     };
     const target: DragTypingTarget = turned
-      ? { kind: "angle", apply: (v) => (f.rotate && (f.rotate.angle = v), refresh()), commit: () => this.done() }
+      ? { kind: "angle", apply: (v, text) => (f.rotate && (f.rotate.angle = v), this.typedTurn("rotate.angle", 0, text), refresh()), commit: () => this.done() }
       : {
           kind: "length",
-          apply: (v) => {
+          apply: (v, text) => {
             const now = len(f.translate);
-            f.translate = scale(now > 1e-9 ? scale(f.translate, 1 / now) : way, v);
+            const dir = now > 1e-9 ? scale(f.translate, 1 / now) : way;
+            f.translate = scale(dir, v);
+            this.typedMove("translate", [0, 0, 0], dir, text);
             refresh();
           },
           commit: () => this.done(),
         };
-    this.typing.box({ x: at[0], y: at[1] } as ToolPointer, turned ? `${Math.round(f.rotate!.angle * 100) / 100}°` : fmtLen(d), target);
+    this.typing.box({ x: at[0], y: at[1] } as ToolPointer, this.movedFormula(way, turned) ?? (turned ? `${Math.round(f.rotate!.angle * 100) / 100}°` : fmtLen(d)), target);
+  }
+
+  /** The formula the move follows, where it was typed into the box with one (each part "formula * how much that way"). */
+  private movedFormula(way: Vec3, turned: boolean): string | null {
+    const ex = this.feature.exprs;
+    if (!ex) return null;
+    if (turned) return ex["rotate.angle"] ?? null;
+    const leads = new Set<string>();
+    for (let i = 0; i < 3; i++) {
+      if (Math.abs(way[i]) < 1e-9) continue;
+      const e = ex[`translate.${i}`];
+      if (!e) return null;
+      const m = /^-?(.+?)(?: \* -?[\d.e-]+)?$/.exec(e);
+      if (!m || e.includes("mm + ")) return null;
+      leads.add(m[1].replace(/^\((.*)\)$/, "$1"));
+    }
+    return leads.size === 1 ? [...leads][0] : null;
   }
 
   exit(): void {
@@ -2736,6 +2756,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
       f.rotate = { origin: this.center, axis, angle: total };
       this.boxAt(p, `${Math.round(total * 10) / 10}°`);
     }
+    this.unlinkMoved("translate", dr.t0, f.translate, "rotate.angle", dr.a0, f.rotate?.angle);
     this.app.ui.updatePanelValues([f.translate[0], f.translate[1], f.translate[2], f.rotate?.angle ?? 0]);
     this.update();
   }
@@ -2782,10 +2803,10 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     const dragDir = norm(sub(f.translate, dr.t0));
     return {
       kind: part.kind === "ring" ? "angle" : "length",
-      apply: (v) => {
-        if (part.kind === "ring") f.rotate = { origin: this.center, axis: f.faces && f.axis ? norm(f.axis) : this.axes[part.i], angle: dr.a0 + v };
-        else if (part.kind === "axis") f.translate = add(dr.t0, scale(this.axes[part.i], v));
-        else if (len(dragDir) > 0.5) f.translate = add(dr.t0, scale(dragDir, v));
+      apply: (v, text) => {
+        if (part.kind === "ring") (f.rotate = { origin: this.center, axis: f.faces && f.axis ? norm(f.axis) : this.axes[part.i], angle: dr.a0 + v }), this.typedTurn("rotate.angle", dr.a0, text);
+        else if (part.kind === "axis") (f.translate = add(dr.t0, scale(this.axes[part.i], v))), this.typedMove("translate", dr.t0, this.axes[part.i], text);
+        else if (len(dragDir) > 0.5) (f.translate = add(dr.t0, scale(dragDir, v))), this.typedMove("translate", dr.t0, dragDir, text);
         refresh();
       },
       commit: () => ((this.dragging = null), this.gimbal.setHot(null), this.done()),

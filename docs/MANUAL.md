@@ -482,6 +482,10 @@ sketch. A sketch stays in view until every region of it is used.
   Type them into any field (`wall * 2`) or pick them from the **ƒx** menu
   next to a value. Change the variable later and everything using it updates.
   A size that follows a variable says so on the line (`od / 2 = 60 mm`).
+  A move or a turn takes them too: typed into the value box by the gimbal
+  (Move/Rotate of faces, an edge, a corner or a body), the move follows the
+  variable along the way it was going, and a step opened again shows it in
+  the box. Dragging the gimbal again makes what it changes a plain number.
   Formulas take `+ - * / ^`, brackets, units (`2 in + 5 mm`) and `sqrt`,
   `abs`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil`,
   `round`, `min`, `max` - `floor(length / pitch)` is how many fit. Changing

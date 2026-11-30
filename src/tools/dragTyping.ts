@@ -9,8 +9,8 @@ import type { AppContext } from "./tool";
 
 export interface DragTypingTarget {
   kind: "length" | "angle" | "number";
-  /** Apply a typed value (mm for lengths, degrees for angles). */
-  apply(v: number): void;
+  /** Apply a typed value (mm for lengths, degrees for angles), and the text it was typed as (a variable's name in it: keep following it). */
+  apply(v: number, text?: string): void;
   /** Enter: finish with the current value. */
   commit(): void;
   /** Esc: drop the typed text and go back to following the pointer. */
@@ -63,7 +63,7 @@ export class DragTyping {
         if (!t) return;
         const v = evaluate(input.value, t.kind);
         input.classList.toggle("invalid", v === null);
-        if (v !== null) mergingCommits(input, () => t.apply(v));
+        if (v !== null) mergingCommits(input, () => t.apply(v, input.value));
       });
       input.addEventListener("keydown", (e) => {
         e.stopPropagation();
@@ -153,7 +153,7 @@ export class DragTyping {
       this.text += e.key === "," ? "." : e.key;
     } else return false;
     const v = this.text ? evaluate(this.text, t.kind) : null;
-    if (v !== null) t.apply(v);
+    if (v !== null) t.apply(v, this.text);
     else if (!this.text) t.cancel?.();
     this.show(v === null && !!this.text);
     return true;

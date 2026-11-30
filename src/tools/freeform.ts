@@ -92,7 +92,7 @@ export function faceStepNormal(f: FaceFreeformFeature): Vec3 {
   return f.more?.length ? facesNormal([f.face.normal, ...f.more.map((m) => m.normal)]) : norm(f.face.normal);
 }
 
-/** "Pick in a box" (a finger draws the box): on until switched off. */
+/** "Drag to select" (a finger draws the box): on until switched off. */
 let boxByFinger = false;
 /** Soft: how far round the picked points a move reaches (0: not at all). Kept for the next shape. */
 let softRadius = 0;
@@ -468,7 +468,7 @@ export class FreeformTool implements Tool {
     if (isCoarse && !this.placing && (!this.live || this.live.kind === "shape" || this.live.kind === "sheet"))
       items.push({
         type: "toggle",
-        label: "Pick in a box",
+        label: "Drag to select",
         value: this.boxByFinger,
         onChange: (on) => {
           boxByFinger = on;

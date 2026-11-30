@@ -419,7 +419,7 @@ sketch. A sketch stays in view until every region of it is used.
   picked, as on a body - a point, then an edge, then a face, moved together
   by the gimbal; tap a picked one to let it go (tap a face again where you
   just did for the one behind it), empty space for all; press on empty space and drag a box to pick the points inside
-  (on a touch screen: switch on **Pick in a box** on the line, and a finger
+  (on a touch screen: switch on **Drag to select** on the line, and a finger
   draws the box - the points behind are picked too, a whole slice from a side view).
   The line chooses what the gimbal does: **Move**, **Turn** or **Scale**
   (an exact value goes in the gimbal's value box). With Move, drag

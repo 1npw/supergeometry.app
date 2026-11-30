@@ -101,7 +101,7 @@ check("the upper is cut back where it sits in the sole (the sole kept)", B.has("
 
 // ------------------------------------------------------ the shoe built by hand
 // On a phone-sized screen (tests/fixtures/shoe-hand.json): each slice of points
-// picked with a finger's box in a side view (Pick in a box), moved or scaled
+// picked with a finger's box in a side view (Drag to select), moved or scaled
 // by typed values; faces tapped and deleted; the surface's centre typed. Each
 // part comes out the same as above.
 {

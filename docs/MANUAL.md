@@ -152,8 +152,9 @@ runs between, a row or a ring of copies for a pattern.
 
 **Quick buttons** - round buttons beside a pick. A face has **More** first,
 then its likeliest tool (a flat face Sketch), then **Delete**;
-Move/Rotate Face is first under More. A round face has only **More** and
-**Delete**, with Thread then Move/Rotate Face first under More. An edge has only **More**
+Move/Rotate Face is first under More. A round face, or the side of an
+ellipse, has only **More** and **Delete**, with its tools under More (a round
+face's Thread first). An edge has only **More**
 and **Delete**, with Fillet, Chamfer and Move first under More. A whole
 body has only **More** and **Delete** too, with Move/Rotate Body, Fillet and
 Chamfer first under More. More opens
@@ -317,7 +318,10 @@ sketch. A sketch stays in view until every region of it is used.
   and pull, in one touch. Lifted without pulling, the press brings the list of
   what can be done with it, as a right-click does.
 - **Faces** - drag the arrow to push/pull a face: its neighbours follow,
-  curved ones included; fillets next to it are kept. **Move/Rotate Face**
+  curved ones included; fillets next to it are kept. The side of an ellipse
+  or a closed spline pulled straight (a boss, a pocket, a prism) has the
+  arrow too: it moves square to itself, the shape grown or shrunk all round
+  by that much, as long as its ends are flat. **Move/Rotate Face**
   (a gimbal on the face) moves it every way and turns it about its normal. A
   picked face lists only what works on the face; body tools (patterns,
   mirror, translate, move body) come with a picked body. Scale, Replace (onto

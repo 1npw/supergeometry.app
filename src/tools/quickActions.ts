@@ -175,7 +175,9 @@ export class QuickActions {
     // there, a body's Move, Fillet and Chamfer). A face: More first too, then its one tool (a flat face's Sketch), then
     // Delete.
     const moreFirst = kind === "edge" || kind === "body" || kind === "face";
-    if (kind === "edge" || kind === "body" || (kind === "face" && picked[0]?.id === "thread")) picked.length = 0;
+    // (A face keeps only a flat one's Sketch or a freeform one's Edit Freeform in the row: a round face's Thread, a
+    // curved side's Fillet go under More, the row then only More and Delete.)
+    if (kind === "edge" || kind === "body" || (kind === "face" && !["sketch", "editFreeform"].includes(picked[0]?.id ?? ""))) picked.length = 0;
     // On the model: Delete beside them, and a last button that opens every other tool the pick has. The few most likely
     // stay the row; the rest come up under it only when asked for, so nothing is crowded.
     const usable = (it: ToolItem | undefined): it is ToolItem => !!it && !it.disabled && !!it.run;

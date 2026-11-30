@@ -926,7 +926,7 @@ export class SelectTool implements Tool {
         const pair = this.picks.length === 2 && fs.length === 2 && fs[0].body !== fs[1].body;
         return { id: "joint", label: "Joint", icon: "assembly", disabled: !pair, why: "Needs a face on each of two parts", run: () => pair && app.setTool(new AssemblyTool(app, { a: fs[0], b: fs[1] })) } as ToolItem;
       })(),
-      { id: "offsetFace", label: "Offset Face", icon: "offsetFace", shortcut: "E", active: !editFree.length, disabled: !one || !offsettable(info?.type), why: "Needs one flat or round face", run: () => src && app.setTool(new ExtrudeOp(app, src)) },
+      { id: "offsetFace", label: "Offset Face", icon: "offsetFace", shortcut: "E", active: !editFree.length, disabled: !one || !offsettable(info?.type), why: "Needs one flat or round face, or the side of a shape pulled straight", run: () => src && app.setTool(new ExtrudeOp(app, src)) },
       // A line on this face, parallel to an edge (tapped next): Offset Edge started from the face.
       { id: "offsetFromEdge", label: "Offset from Edge", icon: "offsetEdge", ...needFlat, run: () => app.setTool(new OffsetEdgeOp(app, undefined, { body: s.body, face: s.face })) },
       { id: "fillet", label: "Fillet", icon: "fillet", shortcut: "F", run: () => this.edgesOfFaces("fillet") },
@@ -1627,7 +1627,9 @@ export function splitRegions(s: ExtrudeSource): ExtrudeSource[] {
 
 /** Faces Offset Face can push: flat ones and round (cylindrical) ones. */
 function offsettable(type: string | undefined): boolean {
-  return type === "PLANE" || type === "CYLINDRE";
+  // (And the side of a shape pulled straight - an ellipse's, a spline's, and such a side once moved: moved square to itself where its ends are flat
+  // and square to it, refused in words elsewhere.)
+  return type === "PLANE" || type === "CYLINDRE" || type === "EXTRUSION_SURFACE" || type === "OFFSET_SURFACE";
 }
 
 function flatten(items: ToolItem[]): ToolItem[] {

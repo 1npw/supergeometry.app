@@ -1173,6 +1173,80 @@ function offsetUpright(body: Shape3D, F: Face, d: number): Shape3D | null {
   }
 }
 
+/**
+ * The side of a shape pulled straight (an ellipse's, a closed spline's) moved square to itself by `d`: a skin of it
+ * `|d|` thick added (out) or taken away (in). Only a side that is the whole of it between two caps square to the way it
+ * was pulled - a boss's, a pocket's, a prism's - so the skin ends exactly on them; null for any other face (refused in
+ * words for such a side moved further in than it bends).
+ */
+function offsetPrismSide(body: Shape3D, F: Face, d: number): Shape3D | null {
+  if (F.geomType === "PLANE" || F.geomType === "CYLINDRE" || Math.abs(d) < 1e-9) return null;
+  const tol = sizeOf(body) * 1e-6;
+  // Which way it was pulled: square to its normal everywhere, and its lines that way straight.
+  const at = (u: number, v: number) => {
+    const p = tup(F.pointOnSurface(u, v));
+    return { p, n: norm(tup(F.normalAt(p))) };
+  };
+  const grid = [0.05, 0.3, 0.55, 0.8, 0.95].flatMap((u) => [0.1, 0.5, 0.9].map((v) => ({ u, v, ...at(u, v) })));
+  let a: Vec3 | null = null;
+  for (const x of grid)
+    for (const y of grid) {
+      const c = cross(x.n, y.n);
+      if (len(c) > 0.05) a = norm(c);
+    }
+  if (!a) return null;
+  const ax = a;
+  if (grid.some((x) => Math.abs(dot(x.n, ax)) > 1e-6)) return null;
+  // (Straight: along u or along v, points at one u (or one v) differ only along a.)
+  const straight = (k: "u" | "v") => [0.1, 0.5, 0.9].every((w) => {
+    const p0 = k === "v" ? at(w, 0).p : at(0, w).p;
+    const p1 = k === "v" ? at(w, 1).p : at(1, w).p;
+    const r = sub(p1, p0);
+    return len(sub(r, scale(ax, dot(r, ax)))) < tol * 10;
+  });
+  if (!straight("v") && !straight("u")) return null;
+  // Its neighbours: only caps, flat and square to a.
+  const ns = neighbours(body, F);
+  if (!ns.length || ns.some((g) => g.geomType !== "PLANE" || Math.abs(dot(planeOf(g).normal, ax)) < 1 - 1e-9)) return null;
+  const { p, n } = onFace(body, F);
+  // The skin, both ways (which way the kernel thickens is not told): the one out of the body when pushed out, into it when in.
+  const skin = (k: number): Shape3D | null => {
+    const oc = getOC();
+    const th = new oc.BRepOffsetAPI_MakeThickSolid();
+    try {
+      th.MakeThickSolidBySimple(F.wrapped, k);
+      if (!th.IsDone()) return null;
+      let out = cast(th.Shape()) as Shape3D;
+      if (quickVolume(out) < 0) out = cast(out.wrapped.Reversed()) as Shape3D;
+      return out;
+    } catch {
+      return null;
+    } finally {
+      th.delete();
+    }
+  };
+  const probe = add(p, scale(n, (Math.sign(d) * Math.abs(d)) / 2));
+  let slab: Shape3D | null = null;
+  for (const k of [Math.abs(d), -Math.abs(d)]) {
+    const s = skin(k);
+    if (!s || isEmpty(s)) continue;
+    // (The probe half way through the skin the way it goes: inside the skin that goes that way.)
+    const mid = s.clone().intersect(makeSphere(Math.abs(d) / 4).translate(probe) as Shape3D);
+    if (!isEmpty(mid) && measureVolume(mid) > 1e-6 * Math.abs(d) ** 3) {
+      slab = s;
+      break;
+    }
+  }
+  // (It is such a side: failing now, it is the distance - moved past where it bends tightest, it would cross itself.)
+  const tight = "Moved that far, the side would cross itself where it bends tightest - try a smaller distance";
+  if (!slab) throw new Error(tight);
+  const out = d > 0 ? body.fuse(slab) : body.cut(slab);
+  if (isEmpty(out) || subShapes(out, "SOLID").length !== subShapes(body, "SOLID").length) throw new Error(tight);
+  const done = sanity(body, out);
+  if (!shapeValid(done)) throw new Error(tight);
+  return done;
+}
+
 export function offsetFace(body: Shape3D, F: Face, d: number): Shape3D {
   const direct = offsetUpright(body, F, d);
   if (direct) return direct;
@@ -1209,8 +1283,10 @@ export function offsetFace(body: Shape3D, F: Face, d: number): Shape3D {
     const { origin, normal } = planeOf(F);
     return replaceFacePlane(body, F, { origin: add(origin, scale(normal, d)), normal, xDir: xDirFor(normal) });
   }
+  const prism = offsetPrismSide(body, F, d);
+  if (prism) return prism;
   const cy = cylinderOf(F);
-  if (!cy) throw new Error("Offset works on flat and cylindrical faces");
+  if (!cy) throw new Error(F.geomType === "CYLINDRE" ? "Offset works on flat and cylindrical faces" : "Offset works on flat and round faces, and on the side of a shape pulled straight between flat ends");
   const r2 = cy.r + cy.s * d;
   if (r2 <= 1e-6) throw new Error("That offset would remove the whole round face");
   const L = sizeOf(body) * 4;

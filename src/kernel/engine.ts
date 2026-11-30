@@ -421,6 +421,8 @@ const DAMAGED_TEXT = "This step's saved values are damaged or incomplete - open 
 
 /** A face pushed out past where its sides end (see the extrude of a face). */
 const PAST_SIDES = "past its sides";
+/** A face moved on its own that broke the body (said so if no straight push can be made instead). */
+const OFFSET_BROKE = "That edit would damage the body (the faces don't meet up) - try a different value";
 
 /** The faces round a face's outline (its outer one: a hole in it is not its walls). */
 function wallsOf(body: Shape3D, face: Face): Face[] {
@@ -448,6 +450,31 @@ function wallsRise(body: Shape3D, face: Face): number | null {
         top = Math.max(top, h);
       }
     low = Math.min(low, top);
+  }
+  return low > tol ? low : null;
+}
+
+/**
+ * How far a flat face's walls go down from it, each straight down (square to it): a boss's top, down to the
+ * shallowest of its walls' feet. Null: not such a top (a wall goes up from it, or leans).
+ */
+function wallsDrop(body: Shape3D, face: Face): number | null {
+  const n = norm(face.normalAt().toTuple() as Vec3);
+  const h0 = dot(face.center.toTuple() as Vec3, n);
+  const tol = sizeOf(body) * 1e-6;
+  const walls = wallsOf(body, face);
+  if (!walls.length) return null;
+  let low = Infinity;
+  for (const w of walls) {
+    if (Math.abs(dot(norm(w.normalAt().toTuple() as Vec3), n)) > 1e-6) return null;
+    let foot = Infinity;
+    for (const e of w.edges)
+      for (const q of [e.startPoint, e.endPoint]) {
+        const h = dot(q.toTuple() as Vec3, n) - h0;
+        if (h > tol) return null;
+        foot = Math.min(foot, h);
+      }
+    low = Math.min(low, -foot);
   }
   return low > tol ? low : null;
 }
@@ -1299,13 +1326,23 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
             const rise = wallsRise(body, face);
             if (rise !== null && d >= rise - sizeOf(body) * 1e-6) throw new Error(PAST_SIDES);
           }
+          // A boss's top with straight sides pushed back as far as its foot or further: a straight cut is what that
+          // makes, exactly (moved on its own, bits of its old side were left standing).
+          const drop = d < 0 && face.geomType === "PLANE" ? wallsDrop(body, face) : null;
+          if (drop !== null && -d >= drop - sizeOf(body) * 1e-6) throw new Error(OFFSET_BROKE);
           const out = staysClosed(body, offsetFace(body, face, d));
+          // Pushed back less than that, the top and its sides are all there is to change: more faces than before are
+          // bits of the old side left standing (thin strips at an ellipse's tip) - the straight cut again.
+          if (drop !== null && out.faces.length > body.faces.length) throw new Error(OFFSET_BROKE);
           // Hair-thin faces left behind (a face pushed over a fillet): a straight push is cleaner.
           if (face.geomType === "PLANE" && slivers(out) > slivers(body)) throw new Error("slivers");
           // Pulled out past where its sides end (a pocket's floor brought up out of the body, flush or beyond): the face
           // moved on its own comes apart or doesn't close. A straight push from it, added, is what was meant - as New
           // and then Union gave.
-          if (d > 0 && face.geomType === "PLANE" && (subShapes(out, "SOLID").length > subShapes(body, "SOLID").length || (shapeValid(body) && !shapeValid(out)))) throw new Error(PAST_SIDES);
+          // Moved on its own it broke the body (in pieces, or faces that don't meet - a thin ellipse boss's top pushed
+          // back, its side carried down): a pocket's floor pulled out is the pocket filled and a push added; any other
+          // flat face, a straight push or cut (below). Found here, not after the step: then it was only refused.
+          if (face.geomType === "PLANE" && (subShapes(out, "SOLID").length > subShapes(body, "SOLID").length || (shapeValid(body) && !shapeValid(out)))) throw new Error(d > 0 && wallsRise(body, face) !== null ? PAST_SIDES : OFFSET_BROKE);
           bodies.set(f.target, out);
           return;
         } catch (err) {
@@ -6046,6 +6083,8 @@ function resolveFace(body: Shape3D, ref: FaceRef, only?: (f: Face) => boolean): 
       if (!near || score < near.score) near = { face, score };
     }
     if (near) return near.face;
+    const twin = pushedTwin(faces, ref, size, only);
+    if (twin) return twin;
     throw new Error(FACE_GONE);
   }
   // The one made from the same sketch curve, if that can be told: wherever it
@@ -6068,8 +6107,31 @@ function resolveFace(body: Shape3D, ref: FaceRef, only?: (f: Face) => boolean): 
     const score = dist(fi.center, ref.center) / size + (1 - align) * 4 + Math.abs(Math.log((fi.area + 1e-9) / (ref.area + 1e-9)));
     if (!best || score < best.score) best = { face, score };
   }
-  if (!best) throw new Error(FACE_GONE);
+  if (!best) best = { face: pushedTwin(faces, ref, size, only)!, score: 0 };
+  if (!best.face) throw new Error(FACE_GONE);
   return best.face;
+}
+
+/**
+ * The face picked, pushed in or out since by a step put in before the pick was made (an Offset Face that failed
+ * then and works now): the same outline, facing the same way, moved only along the way it faces. That step made it
+ * anew, so it is not among its first step's faces any more.
+ */
+function pushedTwin(faces: Face[], ref: FaceRef, size: number, only?: (f: Face) => boolean): Face | null {
+  let near: { face: Face; score: number } | null = null;
+  for (const face of faces) {
+    if (only && !only(face)) continue;
+    const fi = faceInfo(face);
+    if (dot(fi.normal, ref.normal) < 0.999) continue;
+    const v = sub(fi.center, ref.center);
+    const along = dot(v, ref.normal);
+    const aside = Math.hypot(v[0] - along * ref.normal[0], v[1] - along * ref.normal[1], v[2] - along * ref.normal[2]) / size;
+    const grew = Math.abs(Math.log((fi.area + 1e-9) / (ref.area + 1e-9)));
+    if (aside > 0.02 || grew > 0.02) continue;
+    const score = aside + grew + Math.abs(along) / size / 100;
+    if (!near || score < near.score) near = { face, score };
+  }
+  return near?.face ?? null;
 }
 
 /** What a step says when what it was built on is gone (an earlier step was changed or switched off). */

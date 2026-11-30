@@ -28,6 +28,7 @@ export const UPDATES: Update[] = [
     ],
     fixed: [
       "A pocket's floor pulled back out of the body with Add (Offset Face): flush with the top, the pocket is gone; further, the pocket is filled and the floor's shape stands out as a boss, all one body. It was refused (only New and Union did it).",
+      "A boss's top pushed back with Offset Face: no thin strips of its old side are left at a thin ellipse's tip, and its top stays the size it was. A later step that picked that top before this one worked finds it where it is now.",
       "Rounds on the rims of freeform bodies: a rim whose flat side is kept as a freeform patch, or is in several flat pieces, is made plain first. Such rims refused 0.3 or never finished at 1.",
       "Two rounds or bevels on either side of a face too narrow for both (a thin wall's two rims) are refused at once, with what to do. One such round never finished.",
       "Replace Face that would leave the body joined to itself only along a line is refused, saying so.",

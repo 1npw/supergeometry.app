@@ -86,5 +86,37 @@ for (const [d, mode] of [[80, "auto"], [120, "join"]] as const) {
     check(`its top pushed back ${-d}: ${n === 6 ? "the plain block" : "a shorter boss"}, no slivers`, !r5.errors.length && f5.length === n && f5.every((f: any) => f.area > 1), { errors: r5.errors, faces: f5.map((f: any) => `${f.type} ${Math.round(f.area)}`) });
   }
 }
+// All of it on one block, then a thin tilted ellipse pocket on the right, its floor pulled out 80 (52 past the face)
+// and the new top pushed back 16. (Moved on its own, thin strips of the old side were left at the ellipse's tip, and
+// the top grew; and a step whose pick of that top was made while this one failed - the top still at 202 - took one of
+// those strips for it.)
+{
+  const tilted = (id: string, c: [number, number], rx: number, ry: number, rot: number) => [{ id, kind: "ellipse", center: c, rx, ry, rotation: rot } as unknown as SketchEntity];
+  const SIDE: PlaneDef = { origin: [-150, 0, 0], xDir: [0, -1, 0], normal: [-1, 0, 0] };
+  const FRONT: PlaneDef = { origin: [0, -150, 0], xDir: [1, 0, 0], normal: [0, -1, 0] };
+  const RIGHT: PlaneDef = { origin: [150, 0, 0], xDir: [0, 1, 0], normal: [1, 0, 0] };
+  const e1 = tilted("t", [-50, 35], 28.284271247461902, 21.213203435596427, -Math.PI / 4);
+  const e2 = tilted("f", [30, 50], 36.05551275463989, 12.480754415067654, -0.5880026035475675);
+  const e3 = tilted("r", [70, 45], 44.721359549995796, 8.944271909999157, -0.4636476090008061);
+  let all: Feature[] = [...feats, cut, offset("P", floor, 80, "auto")];
+  const step = async (more: Feature[], find: (f: any) => boolean) => {
+    all = [...all, ...more];
+    const r: any = await regenerate(all);
+    return { r, face: r.bodies[0]?.faces.find(find) };
+  };
+  const a = await step([sk("s2", SIDE, e1), ex("E", "s2", e1, -33, "auto")], (f) => Math.abs(f.center[0] + 117) < 1e-6);
+  const b = await step([offset("Q", a.face, 69, "auto"), sk("s3", FRONT, e2), ex("F", "s3", e2, -26, "auto")], (f) => Math.abs(f.center[1] + 124) < 1e-6);
+  const c = await step([offset("R", b.face, 72, "auto")], (f) => Math.abs(f.center[1] + 196) < 1e-6);
+  const d = await step([offset("S", c.face, -19, "auto"), sk("s4", RIGHT, e3), ex("G", "s4", e3, -28, "auto")], (f) => Math.abs(f.center[0] - 122) < 1e-6);
+  const e = await step([offset("T", d.face, 80, "auto")], (f) => Math.abs(f.center[0] - 202) < 1e-6);
+  check("right pocket's floor pulled 80: a boss, its top at 202", !e.r.errors.length && !!e.face, e.r.errors);
+  const before = e.r.bodies[0].faces.length;
+  const g = await step([offset("U", e.face, -16, "auto")], (f) => Math.abs(f.center[0] - 186) < 1e-6);
+  const fg = g.r.bodies[0]?.faces ?? [];
+  check("its top pushed back 16: the same faces, no strips, the top as big as it was", !g.r.errors.length && fg.length === before && fg.every((f: any) => f.area > 1) && Math.abs(g.face?.area - e.face.area) < 0.1, { errors: g.r.errors, faces: fg.map((f: any) => `${f.type} ${Math.round(f.area)}`) });
+  const h = await step([offset("V", e.face, -32, "auto")], (f) => Math.abs(f.center[0] - 154) < 1e-6);
+  const fh = h.r.bodies[0]?.faces ?? [];
+  check("then 32 more, picked while the top was still at 202: the top, at 154", !h.r.errors.length && !!h.face && fh.length === before && fh.every((f: any) => f.area > 1), { errors: h.r.errors, faces: fh.map((f: any) => `${f.type} ${Math.round(f.center[0])} ${Math.round(f.area)}`) });
+}
 console.log(failed ? `${failed} FAILED` : "all ok");
 process.exit(failed ? 1 : 0);

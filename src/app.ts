@@ -15,9 +15,10 @@ import { initAssistant } from "./ui/assistant";
 import { findAction, flatten, openCommandSearch, showShortcuts } from "./ui/commands";
 import { customKeys, KeyRunner, strokeOf, type KeyCommand } from "./ui/keymap";
 import { setKeySource, showKeys } from "./ui/keysWindow";
-import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, ImageFeature, LoftFeature, PathRef, PinDef, PinOf, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
+import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, FreeformEditFeature, FreeformFeature, ImageFeature, LoftFeature, PathRef, PinDef, PinOf, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
 import { emptyDoc } from "./doc/types";
-import { editedStep } from "./doc/freeformEdits";
+import { editedStep, retypeMove } from "./doc/freeformEdits";
+import { DragTyping } from "./tools/dragTyping";
 import { createVariable, insertFile, insertImage, acceptFor, MESH_MAX } from "./io/insert";
 import { saveFile } from "./io/save";
 import { RefImages } from "./ui/refImages";
@@ -57,13 +58,13 @@ import { keepSizes } from "./doc/unitChange";
 import { bodiesOf, edgeRefOf, edgesOfFace, faceRefOf, sameSel, sourceFrame, sourcesOf, type AppContext, type Sel, type Tool } from "./tools/tool";
 import { setupRightColumn } from "./ui/panels";
 import type { ToolItem } from "./ui/ui";
-import { el, UI } from "./ui/ui";
+import { el, isExpression, UI } from "./ui/ui";
 import { Timelapse } from "./ui/timelapse";
 import { fileFreshBodies } from "./doc/insertProject";
 import { Sentence } from "./ui/sentence";
 import { Ghost } from "./tools/ghost";
 import { arrangement, drawnRegions, materialRegions } from "./sketch/regions";
-import { evaluate, setUnits, setVariables, fmtLen } from "./units";
+import { evaluate, setUnits, setVariables, fmtLen, toDisplay, trim } from "./units";
 import { InputRouter } from "./view/input";
 import { pickTolerance } from "./device";
 import { ViewCube } from "./view/viewcube";
@@ -1337,8 +1338,42 @@ export class App implements AppContext {
         }),
       askName: async (title, current) => (await this.ui.dialog(title, [{ key: "name", label: "Name", value: current }]))?.name.trim() || null,
       breakAfter: (id) => this.breakAfter(id),
+      retype: (id, index, at) => this.retypeMove(id, index, at),
       merge: () => void this.mergeHistory(),
     }, warnings);
+  }
+
+  /** The value box a move in a freeform edit's list is typed again in (one at a time). */
+  private retyping: DragTyping | null = null;
+
+  /**
+   * A move in a freeform edit's list (History) typed again: its value box by that line, with ƒx - a number, or a
+   * variable or formula for it to follow from now on, as the gimbal's box takes. Its points move by the difference in
+   * that step and the edits after it (retypeMove); refused in words where a later change to the cage's points stands
+   * in the way.
+   */
+  private retypeMove(id: string, index: number, at: DOMRect): void {
+    const step = this.store.find<FreeformFeature | FreeformEditFeature>(id);
+    const entry = step?.log?.[index];
+    if (!entry || entry.d === undefined) return;
+    this.retyping?.hideBox();
+    const typing = (this.retyping = new DragTyping(this));
+    const r = this.view.canvas.getBoundingClientRect();
+    // (To the left of the History list, level with the line.)
+    const p = { x: at.left - r.left - 190, y: at.top - r.top - 8, tol: 8, type: "mouse" as const, shift: false, add: false };
+    typing.box(p, entry.expr ?? trim(toDisplay(entry.d)), {
+      kind: "length",
+      vars: true,
+      apply: (v, text) => {
+        const t = text?.trim() ?? "";
+        const expr = isExpression(t) ? t : undefined;
+        // (Tried on a copy first: refused, nothing is changed and nothing goes on Undo.)
+        const why = retypeMove(structuredClone(this.store.doc.features), id, index, v, expr);
+        if (why) return void this.ui.toast(why, "error");
+        this.store.commit((d) => void retypeMove(d.features, id, index, v, expr));
+      },
+      commit: () => (typing.hideBox(), (this.retyping = null)),
+    });
   }
 
   /**

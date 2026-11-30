@@ -614,8 +614,13 @@ export interface FreeformFeature extends FeatureBase {
   log?: FreeformLog;
 }
 
-/** What one Edit Freeform did, in order: each change, and how many times running. */
-export type FreeformLog = { op: string; n: number }[];
+/**
+ * What one Edit Freeform did, in order: each change, and how many times running. A move along one way keeps how far
+ * (`d`, mm), the points it moved by how much for one unit of it (`moves`: [point, x, y, z], as `follow`'s), the cage it
+ * was made on (`key`), and a variable or formula it follows (`expr`, with the `follow` entry `fid`): typed again from
+ * History, its points move by the difference.
+ */
+export type FreeformLog = { op: string; n: number; d?: number; moves?: [number, number, number, number][]; key?: string; expr?: string; fid?: string }[];
 
 /**
  * Cage points that follow a variable (`exprs` "follow.N.distance" on the freeform, "patch.follow.N.distance" on an
@@ -628,6 +633,8 @@ export interface FreeformFollow {
   distance: number;
   at: number;
   key: string;
+  /** Which move in an edit's list it is (that move typed again from History changes it). */
+  id?: string;
 }
 
 /**

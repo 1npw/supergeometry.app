@@ -151,6 +151,66 @@ export class FreeformTool implements Tool {
     } else this.log.push({ op, n: 1 });
   }
 
+  /** Which line of the list each drag made (a value typed after it changes that line). */
+  private logOf = new Map<Drag, number>();
+
+  /** The way a move drag goes (an arrow's, the faces' own, the way it was dragged), or null: a turn or a scale. */
+  private moveWay(dr: Drag): Vec3 | null {
+    if (dr.part.kind === "ring" || (this.xform === "scale" && (dr.part.kind === "axis" || dr.part.kind === "center"))) return null;
+    return dr.along ?? (dr.part.kind === "axis" ? this.axes[dr.part.i] : len(dr.d) > 1e-9 ? norm(dr.d) : null);
+  }
+
+  /**
+   * A drag let go, on the list. A move keeps how far along its way (mm) and what each point did for one unit of it -
+   * the same as a variable's moves (soft points their share, mirrored ones mirrored) - so it can be typed again from
+   * History; each is a line of its own (not counted with the one before).
+   */
+  private noteDrag(dr: Drag): void {
+    const u = this.moveWay(dr);
+    if (!u || this.face) return this.note(this.dragLabel(dr));
+    const d = dot(dr.d, u);
+    const moves = this.unitMoves(dr, u, d);
+    this.log.push({ op: this.dragLabel(dr), n: 1, d, moves, key: cageKey(this.cage) });
+    this.logOf.set(dr, this.log.length - 1);
+    this.syncLog(dr);
+  }
+
+  /** A drag's line after its value or its variable changed (typed in its box). */
+  private syncLog(dr: Drag): void {
+    const i = this.logOf.get(dr);
+    const entry = i !== undefined ? this.log[i] : undefined;
+    const u = this.moveWay(dr);
+    if (!entry || !u) return;
+    entry.d = dot(dr.d, u);
+    const f = this.follows.find((x) => x.drag === dr);
+    if (f) ((entry.expr = f.expr), (entry.fid = f.fo.id));
+    else (delete entry.expr, delete entry.fid);
+  }
+
+  /**
+   * What each point does for one unit of move `u` of drag `dr` (in the coordinates the cage is kept in), worked out by
+   * moving it one unit that way and putting it back at `back` along it.
+   */
+  private unitMoves(dr: Drag, u: Vec3, back: number): [number, number, number, number][] {
+    const was = this.dragging;
+    this.dragging = dr;
+    const moves: [number, number, number, number][] = [];
+    try {
+      this.apply(u, 0);
+      const inv = this.place.inv;
+      this.cage.verts.forEach((q, i) => {
+        const b = dr.base[i];
+        if (!b || len(sub(q, b)) < 1e-12) return;
+        const m = sub(inv(q), inv(b));
+        moves.push([i, m[0], m[1], m[2]]);
+      });
+      this.apply(scale(u, back), 0);
+    } finally {
+      this.dragging = was;
+    }
+    return moves;
+  }
+
   /** What a drag did, in words: Move, Push (faces by themselves), Turn or Scale, and what was picked. */
   private dragLabel(dr: Drag): string {
     const verb = dr.along ? "Push" : dr.part.kind === "ring" ? "Turn" : this.xform === "scale" && (dr.part.kind === "axis" || dr.part.kind === "center") ? "Scale" : "Move";
@@ -1724,7 +1784,7 @@ export class FreeformTool implements Tool {
     }
     // (A move carries the gimbal, put somewhere, along with the points.)
     if (moved && dr?.pivot0) this.pivot = this.pivotOf(dr);
-    if (moved && dr && !this.placing) this.note(this.dragLabel(dr));
+    if (moved && dr && !this.placing) this.noteDrag(dr);
     this.typing.reset();
     this.app.ui.setLabel(0, 0, null);
     // Let go after moving: the value box stays where it was, to type the exact value (or a variable) after all - it
@@ -1787,6 +1847,7 @@ export class FreeformTool implements Tool {
         if (!u) return;
         run(() => this.apply(scale(u, v), 0));
         this.linkMove(dr, u, v, text);
+        this.syncLog(dr);
       },
       commit,
       cancel: () => run(() => this.apply([0, 0, 0], 0)),
@@ -1809,24 +1870,10 @@ export class FreeformTool implements Tool {
     this.follows = this.follows.filter((x) => x.drag !== dr);
     const e = text?.trim() ?? "";
     if (this.face || !isExpression(e)) return;
-    const was = this.dragging;
-    this.dragging = dr;
-    const moves: [number, number, number, number][] = [];
-    try {
-      // (Moved one unit that way and back to the value: what each point did is its share.)
-      this.apply(u, 0);
-      const inv = this.place.inv;
-      this.cage.verts.forEach((q, i) => {
-        const b = dr.base[i];
-        if (!b || len(sub(q, b)) < 1e-12) return;
-        const m = sub(inv(q), inv(b));
-        moves.push([i, m[0], m[1], m[2]]);
-      });
-      this.apply(scale(u, v), 0);
-    } finally {
-      this.dragging = was;
-    }
-    if (moves.length) this.follows.push({ fo: { moves, distance: v, at: v, key: cageKey(this.cage) }, expr: e, drag: dr });
+    // (Moved one unit that way and back to the value: what each point did is its share.)
+    const moves = this.unitMoves(dr, u, v);
+    const id = `m${Date.now().toString(36)}${Math.round(Math.random() * 1e6).toString(36)}`;
+    if (moves.length) this.follows.push({ fo: { moves, distance: v, at: v, key: cageKey(this.cage), id }, expr: e, drag: dr });
   }
 
   dragKey(e: KeyboardEvent): boolean {

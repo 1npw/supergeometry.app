@@ -4,7 +4,7 @@
 // the shape is the last edit's; deleting or rolling back an edit gives the
 // shape as it was before it.
 
-import type { Feature, FreeformEditFeature, FreeformFeature, FreeformLog, Vec3 } from "./types";
+import type { Feature, FreeformEditFeature, FreeformFeature, FreeformFollow, FreeformLog, Vec3 } from "./types";
 
 /** A cage's points and faces counted: which cage a variable's moves were made for. */
 export function cageKey(c: { verts: Vec3[]; faces: number[][] }): string {
@@ -100,6 +100,67 @@ export function editSummary(features: readonly Feature[], id: string): FreeformL
   if (e.patch.symmetry && !before.symmetry) one("Symmetry");
   if ("thickness" in e.patch && (e.patch.thickness ?? 0) !== (before.thickness ?? 0)) one("Thickness");
   return out;
+}
+
+/**
+ * A move in an Edit Freeform's list (or a freeform's own, as it was made) typed again from History: `value` mm, or a
+ * variable or formula (`expr`) that came to it, for the move to follow from now on. Its points move by the
+ * difference in that step's cage and in every later edit's of the same freeform - none of which may have changed the
+ * cage's points (Add detail, an edge loop): then it is refused, with why. In place, on `features`; null when done.
+ */
+export function retypeMove(features: Feature[], stepId: string, index: number, value: number, expr?: string): string | null {
+  const step = features.find((f) => f.id === stepId) as (FreeformFeature | FreeformEditFeature) | undefined;
+  const entry = step?.log?.[index];
+  if (!step || !entry?.moves || entry.d === undefined || !entry.key) return "This change has no value to type";
+  if (!Number.isFinite(value)) return "Not a length";
+  const target = step.type === "freeform" ? step.id : step.target;
+  const at = features.indexOf(step);
+  // The cages that have the move in them: its own step's, and every later edit's of the same freeform.
+  const later = features.slice(at + 1).filter((f): f is FreeformEditFeature => f.type === "freeformEdit" && f.target === target && !f.rolledBack);
+  const cages = [step.type === "freeform" ? step.cage : step.patch.cage, ...later.map((e) => e.patch.cage)].filter((c): c is FreeformFeature["cage"] => !!c);
+  if (cages.some((c) => cageKey(c) !== entry.key)) return "The cage's points changed after this move (Add detail, an edge loop, faces added or deleted) - it can't be typed again now";
+  const k = value - entry.d;
+  if (Math.abs(k) > 1e-12)
+    for (const c of cages)
+      for (const [i, x, y, z] of entry.moves) {
+        const v = c.verts[i];
+        if (v) c.verts[i] = [v[0] + x * k, v[1] + y * k, v[2] + z * k];
+      }
+  entry.d = value;
+  // The list of moves that follow a variable is the one of the last step that has one (else the freeform's own): the
+  // move's entry there is changed, made or taken out.
+  const chain = [features.find((f) => f.id === target) as FreeformFeature | undefined, ...features.filter((f): f is FreeformEditFeature => f.type === "freeformEdit" && f.target === target && !f.rolledBack)].filter((f): f is FreeformFeature | FreeformEditFeature => !!f);
+  const holder = [...chain].reverse().find((f) => (f.type === "freeform" ? f.follow : f.patch.follow)) ?? chain[0];
+  if (!holder) return null;
+  const pre = holder.type === "freeform" ? "" : "patch.";
+  const list: FreeformFollow[] = (holder.type === "freeform" ? holder.follow : holder.patch.follow) ?? [];
+  const exprs: Record<string, string> = { ...(holder.exprs ?? {}) };
+  const fi = entry.fid ? list.findIndex((f) => f.id === entry.fid) : -1;
+  if (expr) {
+    const id = entry.fid ?? `m${Date.now().toString(36)}${Math.round(Math.random() * 1e6).toString(36)}`;
+    const fo: FreeformFollow = { moves: entry.moves, distance: value, at: value, key: entry.key, id };
+    const n = fi >= 0 ? fi : list.length;
+    list[n] = fo;
+    exprs[`${pre}follow.${n}.distance`] = expr;
+    entry.fid = id;
+    entry.expr = expr;
+  } else {
+    if (fi >= 0) {
+      // (Taken out: those after it move up one, their variables with them.)
+      list.splice(fi, 1);
+      for (let n = fi; n <= list.length; n++) {
+        const next = exprs[`${pre}follow.${n + 1}.distance`];
+        if (next !== undefined) exprs[`${pre}follow.${n}.distance`] = next;
+        else delete exprs[`${pre}follow.${n}.distance`];
+      }
+    }
+    delete entry.fid;
+    delete entry.expr;
+  }
+  if (holder.type === "freeform") holder.follow = list.length ? list : undefined;
+  else holder.patch.follow = list;
+  holder.exprs = Object.keys(exprs).length ? exprs : undefined;
+  return null;
 }
 
 /** One step as its edits leave it (up to and with the edit `upto`, when given). */

@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-11-30",
     added: [
+      "History: a move in an Edit Freeform's list shows how far it went (Move face 5 mm). Tap it and its value box opens, with ƒx: type another distance and its points move by the difference, in that edit and the ones after it, or a variable or formula for the move to follow. A later Add detail or edge loop stops it, and it says so.",
       "History: an Edit Freeform step keeps a list of what it did, as a sketch keeps its steps - Move face, Turn 2 faces, Push faces, Scale 3 points, Extrude face, Inset face, Add detail, Add edge loop, Sharp edge, Delete face, Symmetry and the rest, the same done again running counted (Move face ×2). It folds out from the ▸ beside the step; tap one to open the edit again. Undo in the edit takes its line off too. An Edit Freeform made before this has a list worked out from how it left the shape (Move 4 points, Add detail, Delete face, Sharp edge, Symmetry).",
       "Edit Freeform: with Move, drag the gimbal's middle dot onto a cage point, edge or face. It snaps there, and let go its arrows point that part's way (along an edge, square to a face or to the faces round a point), as Move/Rotate Faces' dot does. Turn then turns the picked points about it, and a move takes it along.",
       "Edit Freeform: let go of the gimbal and its value box stays where it was. Type the exact value there after all, or a variable or formula (or pick one with ƒx): the points moved along an arrow, or the faces pushed, follow it and move again when it changes.",

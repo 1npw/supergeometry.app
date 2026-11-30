@@ -179,6 +179,8 @@ export interface HistoryHandlers {
   askName(title: string, current: string): Promise<string | null>;
   /** The breakpoint after this step (the later ones off), or none (null). */
   breakAfter?(id: string | null): void;
+  /** A move in a freeform edit's list typed again: its value box, by that line of History. */
+  retype?(id: string, index: number, at: DOMRect): void;
   /** Flatten the history into the bodies as they are. */
   merge?(): void;
 }
@@ -2068,9 +2070,17 @@ export class UI {
         const sub = el("li", "history-steps");
         if (ffLog.length > shownSteps.length) sub.append(el("div", "history-step more", `… ${ffLog.length - shownSteps.length} earlier`));
         for (const s of shownSteps) {
-          const row = el("button", "history-step", `${s.op}${s.n > 1 ? ` ×${s.n}` : ""}`);
-          row.title = worked ? "Worked out from how this edit left the shape (it was made before edits kept their steps). Tap to open it again" : "Open this edit again";
-          row.addEventListener("click", () => h.edit(f.id));
+          // (A move: how far, or the variable it follows - tapped, its value box to type it again.)
+          const value = s.d !== undefined && s.moves ? ` ${s.expr ? `= ${s.expr}` : `${trim(toDisplay(s.d))} ${UNIT_LABEL[units()]}`}` : "";
+          const row = el("button", "history-step", `${s.op}${value}${s.n > 1 ? ` ×${s.n}` : ""}`);
+          const index = ffLog.indexOf(s);
+          if (value && h.retype) {
+            row.title = "Type how far it moved again (or a variable, with ƒx): its points move by the difference";
+            row.addEventListener("click", () => h.retype!(f.id, index, row.getBoundingClientRect()));
+          } else {
+            row.title = worked ? "Worked out from how this edit left the shape (it was made before edits kept their steps). Tap to open it again" : "Open this edit again";
+            row.addEventListener("click", () => h.edit(f.id));
+          }
           sub.append(row);
         }
         this.historyList.append(sub);

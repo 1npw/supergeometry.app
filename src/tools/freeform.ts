@@ -593,7 +593,7 @@ export class FreeformTool implements Tool {
       });
     if (this.face) return this.facePanel(items);
     // Edges picked (only edges): Move / Turn / Scale, Edges (all they can have done to them, one menu), Fill to a
-    // plane and Select all (every edge) - nothing more on the line.
+    // plane and Select - nothing more on the line.
     if (!this.live && !this.placing && this.picks.length && this.picks.every((x) => x.kind === "edge")) return this.edgePanel(items, n);
     // Symmetry: with nothing picked, only faces (the first side, or both), or everything (Select all) - not with
     // some of the points or edges.
@@ -753,12 +753,12 @@ export class FreeformTool implements Tool {
         } as PanelItem],
       );
     }
+    items.push(this.selectItem());
     const liveTitle = { shape: "New shape", sheet: "New surface", sweep: "Pulled out", inset: "Inset", bridge: "Bridge" };
     this.app.ui.showPanel({
       title: this.live ? `Freeform · ${liveTitle[this.live.kind]}` : `Freeform${n ? ` · ${n} point${n > 1 ? "s" : ""}` : ""}`,
       items,
       actions: [
-        { id: "all", label: "Select all", icon: "pointer", run: () => ((this.picks = this.cage.verts.map((_, i) => ({ kind: "vert" as const, i }))), this.selectionChanged()) },
         // Twice as many cage points everywhere, same shape (for finer shaping). (Not with a face or a cage point picked.)
         ...(facesPicked || pointPicked ? [] : [{ id: "refine", label: "Add detail", icon: "patternLinear" as const, run: () => this.addDetail() }]),
       ],
@@ -861,11 +861,10 @@ export class FreeformTool implements Tool {
         },
       });
     if (this.allPicked()) this.symItems(items);
+    items.push(this.selectItem());
     this.app.ui.showPanel({
       title: `Freeform${n ? ` · ${n} point${n > 1 ? "s" : ""}` : ""}`,
       items,
-      // (Every edge picked - edges were what was picked, not points.)
-      actions: [{ id: "all", label: "Select all", icon: "pointer", run: () => ((this.picks = cageEdges(this.cage).map((e) => ({ kind: "edge" as const, e }))), this.selectionChanged()) }],
       onDone: () => this.done(),
       // (No Cancel, its X: it closed the edit keeping what was done, as the tick does - the same button twice.)
       enterApplies: true,
@@ -2040,7 +2039,41 @@ export class FreeformTool implements Tool {
     }
   }
 
-  /** Everything picked (Select all): every cage point, or every cage edge. */
+  /**
+   * Select, a menu at the end of the line: every cage point, every edge, every face, or All of them. (It was Select
+   * all, which picked every point - or every edge, with edges picked.) The kind picked whole now is lit.
+   */
+  private selectItem(): PanelItem {
+    const allEdges = cageEdges(this.cage);
+    const pts = new Set(this.picks.flatMap((p) => (p.kind === "vert" ? [p.i] : [])));
+    const eds = new Set(this.picks.flatMap((p) => (p.kind === "edge" ? [cageEdgeKey(p.e[0], p.e[1])] : [])));
+    const fcs = new Set(this.picks.flatMap((p) => (p.kind === "face" ? [p.f] : [])));
+    const wholeP = pts.size > 0 && pts.size === this.cage.verts.length;
+    const wholeE = eds.size > 0 && eds.size === allEdges.length;
+    const wholeF = fcs.size > 0 && fcs.size === this.cage.faces.length;
+    const kinds = new Set(this.picks.map((p) => p.kind));
+    const value = wholeP && wholeE && wholeF ? "all" : kinds.size !== 1 ? "" : wholeP ? "points" : wholeE ? "edges" : wholeF ? "faces" : "";
+    const points = () => this.cage.verts.map((_, i) => ({ kind: "vert" as const, i }));
+    const edges = () => cageEdges(this.cage).map((e) => ({ kind: "edge" as const, e }));
+    const faces = () => this.cage.faces.map((_, f) => ({ kind: "face" as const, f }));
+    return {
+      type: "choice",
+      menu: "Select",
+      options: [
+        { id: "points", label: "Points" },
+        { id: "edges", label: "Edges" },
+        { id: "faces", label: "Faces" },
+        { id: "all", label: "All" },
+      ],
+      value,
+      onChange: (id) => {
+        this.picks = id === "points" ? points() : id === "edges" ? edges() : id === "faces" ? faces() : [...points(), ...edges(), ...faces()];
+        this.selectionChanged();
+      },
+    };
+  }
+
+  /** Everything picked (Select): every cage point, or every cage edge. */
   private allPicked(): boolean {
     const pts = new Set(this.picks.flatMap((p) => (p.kind === "vert" ? [p.i] : [])));
     if (this.cage.verts.length && pts.size === this.cage.verts.length) return true;

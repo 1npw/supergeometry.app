@@ -78,7 +78,8 @@ export interface QuickPlace {
  * Under More: one order for every pick - a face, an edge, a point, a body, a freeform's - in this order. One the pick
  * has no use for is left out and those after it move up; what is not named here comes after, as the pick lists it.
  * (Each line: the ids one name goes by on a face, an edge, a body.) Thread, Move, Fillet and Chamfer first: a round
- * face's Thread, a face's, an edge's, a body's or a point's Move, then rounding and bevelling.
+ * face's Thread, a face's, an edge's, a body's or a point's Move, then rounding and bevelling. Color and Fade always
+ * last, after the tools named here and those not (see `LAST`).
  */
 const MORE_ORDER: string[][] = [
   ["thread"],
@@ -108,10 +109,11 @@ const MORE_ORDER: string[][] = [
   ["snap"],
   ["axis"],
   ["connect"],
-  ["color"],
-  ["opacity"],
 ];
 const MORE_PLACE = new Map(MORE_ORDER.flatMap((ids, i) => ids.map((id) => [id, i] as const)));
+/** The very last under More, in this order: how a body looks, after all that changes it. (Named in the order above,
+ * a tool it did not name came after them.) */
+const LAST = ["color", "opacity"];
 
 /**
  * How often each tool has been started from these buttons, kept on this device only: the ones used most are
@@ -223,7 +225,7 @@ export class QuickActions {
       rest.splice(rest.indexOf(pats[1]), 1);
     }
     // Each in its place (a sort that keeps the order of those it has no place for).
-    const rankOf = (it: ToolItem) => MORE_PLACE.get(it.id === "patl" || it.id === "patc" ? "pattern" : it.id) ?? MORE_ORDER.length;
+    const rankOf = (it: ToolItem) => (LAST.includes(it.id) ? MORE_ORDER.length + 1 + LAST.indexOf(it.id) : (MORE_PLACE.get(it.id === "patl" || it.id === "patc" ? "pattern" : it.id) ?? MORE_ORDER.length));
     const sorted = rest.map((it, i) => ({ it, i })).sort((a, b) => rankOf(a.it) - rankOf(b.it) || a.i - b.i).map((x) => x.it);
     rest.splice(0, rest.length, ...sorted);
     // (Just one more: it is a button of the row, before Delete - a More that opens a single button is a tap wasted. Not

@@ -2292,13 +2292,21 @@ export class FreeformTool implements Tool {
       this.placeGimbal();
     };
     const commit = after ? () => this.closeBox() : () => this.up(undefined, false);
-    if (this.xform === "scale" && (part.kind === "axis" || part.kind === "center"))
+    if (this.xform === "scale" && (part.kind === "axis" || part.kind === "center")) {
+      const ks = (v: number): Vec3 => (part.kind === "axis" && !this.scaleUniform ? ([0, 1, 2].map((i) => (i === part.i ? v : 1)) as Vec3) : [v, v, v]);
+      // (ƒx as a move's box has: a variable or formula typed, the points follow it. It had none.)
       return {
         kind: "number",
-        apply: (v) => run(() => void (v > 0 && this.scaleBy(part.kind === "axis" && !this.scaleUniform ? ([0, 1, 2].map((i) => (i === part.i ? v : 1)) as Vec3) : [v, v, v]))),
+        vars: !this.face,
+        apply: (v, text) => {
+          if (!(v > 0)) return;
+          run(() => this.scaleBy(ks(v)));
+          this.linkScale(dr, ks, v, text);
+        },
         commit,
         cancel: () => run(() => this.scaleBy([1, 1, 1])),
       };
+    }
     if (part.kind === "ring") return { kind: "angle", apply: (v) => run(() => this.apply([0, 0, 0], v)), commit, cancel: () => run(() => this.apply([0, 0, 0], 0)) };
     // (Faces pushed by themselves go along their normal - typed, they went along the gimbal's third arrow instead.)
     const u = dr.along ?? (part.kind === "axis" ? this.axes[part.i] : len(dr.d) > 1e-9 ? norm(dr.d) : null);
@@ -2335,6 +2343,38 @@ export class FreeformTool implements Tool {
     // (Moved one unit that way and back to the value: what each point did is its share.)
     const moves = this.unitMoves(dr, u, v);
     const id = `m${Date.now().toString(36)}${Math.round(Math.random() * 1e6).toString(36)}`;
+    if (moves.length) this.follows.push({ fo: { moves, distance: v, at: v, key: cageKey(this.cage), id }, expr: e, drag: dr });
+  }
+
+  /**
+   * A scale typed with a variable or formula (`text`): the points it moves follow it from now on, as a move's do. A
+   * scale moves each point by its distance from the middle times the factor less one - so for each one more of the
+   * factor, by that distance: what each point does for one more is kept with the shape (mirrored ones mirrored). A plain
+   * number: they don't (a variable typed before for this drag is let go).
+   */
+  private linkScale(dr: Drag, ks: (v: number) => Vec3, v: number, text: string | undefined): void {
+    this.follows = this.follows.filter((x) => x.drag !== dr);
+    const e = text?.trim() ?? "";
+    if (this.face || !isExpression(e)) return;
+    const was = this.dragging;
+    this.dragging = dr;
+    const moves: [number, number, number, number][] = [];
+    try {
+      // (Scaled one more and back to the value: what each point did is its share.)
+      this.scaleBy(ks(v + 1));
+      const up = this.cage.verts.map((q) => [...q] as Vec3);
+      this.scaleBy(ks(v));
+      const inv = this.place.inv;
+      up.forEach((q, i) => {
+        const b = this.cage.verts[i];
+        if (!b || len(sub(q, b)) < 1e-12) return;
+        const m = sub(inv(q), inv(b));
+        moves.push([i, m[0], m[1], m[2]]);
+      });
+    } finally {
+      this.dragging = was;
+    }
+    const id = `s${Date.now().toString(36)}${Math.round(Math.random() * 1e6).toString(36)}`;
     if (moves.length) this.follows.push({ fo: { moves, distance: v, at: v, key: cageKey(this.cage), id }, expr: e, drag: dr });
   }
 

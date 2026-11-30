@@ -1362,6 +1362,13 @@ export class App implements AppContext {
       },
       commit: () => (typing.hideBox(), (this.retyping = null)),
     });
+    // (A press in the workspace - empty space or the model: the box goes, as after Enter. It stayed on the screen.)
+    const away = () => {
+      if (this.retyping !== typing) return;
+      typing.hideBox();
+      this.retyping = null;
+    };
+    this.view.canvas.addEventListener("pointerdown", away, { once: true });
   }
 
   /**

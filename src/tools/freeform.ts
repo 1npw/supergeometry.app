@@ -126,6 +126,8 @@ export class FreeformTool implements Tool {
   private typing: DragTyping;
   /** What the gimbal does to the picked points: Move, Turn or Scale ("place" is no longer offered). */
   private xform: "move" | "turn" | "scale" | "place" = "move";
+  /** Scale: Uniform - every handle (and the middle) scales all three ways alike; X Y Z - each handle its own way. */
+  private scaleUniform = true;
   /**
    * A finger drawing a box picks the points inside it (seen through: the
    * ones behind too) - a whole slice of a shape in one go from a side view.
@@ -579,7 +581,19 @@ export class FreeformTool implements Tool {
       // among what was picked, and the box picks points.)
       const one = n === 1;
       if (one && this.xform === "scale") ((this.xform = "move"), queueMicrotask(() => this.placeGimbal()));
-      items.push({ type: "choice", options: [{ id: "move", label: "Move" }, { id: "turn", label: "Turn" }, ...(one ? [] : [{ id: "scale", label: "Scale" }])], value: this.xform, onChange: (v) => ((this.xform = v as typeof this.xform), this.panel(), this.placeGimbal()) });
+      // (Scale asks which as it is chosen: Uniform or X Y Z - it was only X Y Z by its handles, the middle ball's
+      // uniform scale unsaid.)
+      items.push({
+        type: "choice",
+        options: [{ id: "move", label: "Move" }, { id: "turn", label: "Turn" }, ...(one ? [] : [{ id: "scaleU", label: "Scale: Uniform" }, { id: "scaleXYZ", label: "Scale: X Y Z" }])],
+        value: this.xform === "scale" ? (this.scaleUniform ? "scaleU" : "scaleXYZ") : this.xform,
+        onChange: (v) => {
+          if (v === "scaleU" || v === "scaleXYZ") ((this.xform = "scale"), (this.scaleUniform = v === "scaleU"));
+          else this.xform = v as typeof this.xform;
+          this.panel();
+          this.placeGimbal();
+        },
+      });
     }
     // A phone has no mouse to draw a box round the points: a finger draws it while this is on.
     if (isCoarse && !this.placing && (!this.live || this.live.kind === "shape" || this.live.kind === "sheet"))
@@ -1828,7 +1842,7 @@ export class FreeformTool implements Tool {
       if (!c) return;
       let f = part.kind === "axis" ? (dr.r0 + axisDrag(view, dr.center, this.axes[part.i], dr.from, p) / view.cam.worldPerPixel(view.height)) / dr.r0 : Math.hypot(p.x - c[0], p.y - c[1]) / dr.r0;
       f = Math.max(0.01, p.shift ? f : Math.round(f * 100) / 100);
-      this.scaleBy(part.kind === "axis" ? ([0, 1, 2].map((i) => (i === part.i ? f : 1)) as Vec3) : [f, f, f]);
+      this.scaleBy(part.kind === "axis" && !this.scaleUniform ? ([0, 1, 2].map((i) => (i === part.i ? f : 1)) as Vec3) : [f, f, f]);
       this.boxAt(p, `×${f.toFixed(2)}`);
       return;
     }
@@ -2281,7 +2295,7 @@ export class FreeformTool implements Tool {
     if (this.xform === "scale" && (part.kind === "axis" || part.kind === "center"))
       return {
         kind: "number",
-        apply: (v) => run(() => void (v > 0 && this.scaleBy(part.kind === "axis" ? ([0, 1, 2].map((i) => (i === part.i ? v : 1)) as Vec3) : [v, v, v]))),
+        apply: (v) => run(() => void (v > 0 && this.scaleBy(part.kind === "axis" && !this.scaleUniform ? ([0, 1, 2].map((i) => (i === part.i ? v : 1)) as Vec3) : [v, v, v]))),
         commit,
         cancel: () => run(() => this.scaleBy([1, 1, 1])),
       };
@@ -2846,6 +2860,9 @@ function setLines(o: LineSegments2, xyz: number[]): void {
   const g = o.geometry as LineSegmentsGeometry;
   // (No segments: an empty instanced line draws nothing.)
   g.setPositions(xyz.length ? xyz : [0, 0, 0, 0, 0, 0]);
+  // (three.js keeps how many segments a line had the first time it was drawn, till the line is thrown away: those
+  // added later were not drawn - a fifth edge picked had no highlight, nor did more sharp edges than there first were.)
+  delete (g as unknown as { _maxInstanceCount?: number })._maxInstanceCount;
   o.visible = xyz.length > 0;
 }
 

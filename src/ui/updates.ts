@@ -27,6 +27,7 @@ export const UPDATES: Update[] = [
       "Moves and turns take variables: type a variable or a formula into the value box by the gimbal, or tap the box's ƒx to pick one or make a new one from the value, while moving faces, an edge, a corner or a body. The move follows it from then on: change the variable and the faces or the body move with it. Dragging the gimbal again makes the parts it changes plain numbers. With Variables shown, such a variable has its tag on what it moved, and tapped it shows the move.",
     ],
     fixed: [
+      "A pocket's floor pulled back out of the body with Add (Offset Face): flush with the top, the pocket is gone; further, the pocket is filled and the floor's shape stands out as a boss, all one body. It was refused (only New and Union did it).",
       "Rounds on the rims of freeform bodies: a rim whose flat side is kept as a freeform patch, or is in several flat pieces, is made plain first. Such rims refused 0.3 or never finished at 1.",
       "Two rounds or bevels on either side of a face too narrow for both (a thin wall's two rims) are refused at once, with what to do. One such round never finished.",
       "Replace Face that would leave the body joined to itself only along a line is refused, saying so.",

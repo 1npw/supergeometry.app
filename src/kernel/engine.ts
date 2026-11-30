@@ -419,6 +419,9 @@ function damaged(v: unknown, key = "", depth = 0): boolean {
 }
 const DAMAGED_TEXT = "This step's saved values are damaged or incomplete - open it and set them again, or delete it";
 
+/** A face pushed out past where its sides end (see the extrude of a face). */
+const PAST_SIDES = "past its sides";
+
 // ------------------------------------------------------------------ public API
 
 /** Each body's volume, area, centre of mass and box, measured on the solid (for its mass, in BIM). */
@@ -1263,9 +1266,29 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           const out = staysClosed(body, offsetFace(body, face, d));
           // Hair-thin faces left behind (a face pushed over a fillet): a straight push is cleaner.
           if (face.geomType === "PLANE" && slivers(out) > slivers(body)) throw new Error("slivers");
+          // Pulled out past where its sides end (a pocket's floor brought up out of the body, flush or beyond): the face
+          // moved on its own comes apart or doesn't close. A straight push from it, added, is what was meant - as New
+          // and then Union gave.
+          if (d > 0 && face.geomType === "PLANE" && (subShapes(out, "SOLID").length > subShapes(body, "SOLID").length || (shapeValid(body) && !shapeValid(out)))) throw new Error(PAST_SIDES);
           bodies.set(f.target, out);
           return;
         } catch (err) {
+          if (err instanceof Error && err.message === PAST_SIDES) {
+            const solid = fuseAll(startFaces().map(({ face: s, normal }) => basicFaceExtrusion(s, new Vector(normal).multiply(d)) as Shape3D));
+            // The pocket filled first (its floor and walls taken out, as Delete Faces does): its walls, made by a face
+            // pushed in, need not lie exactly where the push's sides do - joined as they were, both stayed, a seam
+            // inside the body. Not possible: joined to the body as it is.
+            try {
+              const rim = face.clone().outerWire().edges;
+              const walls = body.faces.filter((g) => !g.isSame(face) && g.edges.some((e) => rim.some((x) => x.isSame(e))));
+              const filled = deleteBodyFaces(body, [face, ...walls]);
+              if (subShapes(filled, "SOLID").length === subShapes(body, "SOLID").length && shapeValid(filled)) bodies.set(f.target, filled);
+            } catch {
+              // (joined to the body as it is)
+            }
+            combine(f.id, "join", f.target, solid, false, ctx, apartFrom());
+            return;
+          }
           // Faces whose neighbours don't enclose them still get a straight push -
           // but not one with a fillet on it (the old fillet would stay standing).
           // (Nor one whose sides meet before it gets there: straight sides would be another shape.)

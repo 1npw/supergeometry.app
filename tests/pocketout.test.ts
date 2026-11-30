@@ -1,0 +1,54 @@
+// Run: npx tsx tests/pocketout.test.ts - a pocket's floor pulled back out of the body with Add (Offset Face, auto or
+// Add): flush with the top, the plain block again; past it, the pocket filled and a boss of the floor's shape standing
+// out, one body. (The floor moved on its own came apart past the walls' end: refused, only New and Union did it.)
+// The pocket is an ellipse boss's top pushed down through the boss into the block, so its walls are the boss's side
+// carried on - close to, not exactly, where a straight push from the floor puts its sides.
+import opencascade from "replicad-opencascadejs";
+import { measureVolume, setOC } from "replicad";
+import { debugBodies, regenerate, shapeValid } from "../src/kernel/engine";
+import { arrangement, regionRef } from "../src/sketch/regions";
+import type { Feature, PlaneDef, SketchEntity } from "../src/doc/types";
+
+setOC(await (opencascade as unknown as () => Promise<any>)());
+let failed = 0;
+const check = (name: string, ok: boolean, info: unknown = "") => {
+  if (!ok) failed++;
+  console.log(ok ? "ok  " : "FAIL", name, typeof info === "string" ? info : JSON.stringify(info));
+};
+
+const XY: PlaneDef = { origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, 0, 1] };
+const TOP: PlaneDef = { origin: [0, 0, 100], xDir: [1, 0, 0], normal: [0, 0, 1] };
+const sk = (id: string, plane: PlaneDef, es: SketchEntity[]) => ({ id, name: id, type: "sketch", plane, entities: es }) as Feature;
+const ex = (id: string, s: string, es: SketchEntity[], d: number, mode: string) =>
+  ({ id, name: id, type: "extrude", source: { kind: "profile", sketch: s, regions: arrangement(es as any).regions.map(regionRef) }, distance: d, mode, byDirection: true, separate: true, ...(mode === "new" ? {} : { target: "A" }) }) as unknown as Feature;
+const offset = (id: string, f: any, d: number, mode: string) =>
+  ({ id, name: id, type: "extrude", source: { kind: "face", face: { body: "A", center: f.center, normal: f.normal, area: f.area, step: f.step, curve: f.curve } }, distance: d, mode, byDirection: true, separate: true, target: "A" }) as unknown as Feature;
+const base: SketchEntity[] = [{ id: "b", kind: "rect", center: [0, 0], w: 300, h: 300, rotation: 0 }];
+const ell: SketchEntity[] = [{ id: "e", kind: "ellipse", center: [0, 0], rx: 80, ry: 30, rotation: 0 } as unknown as SketchEntity];
+const feats: Feature[] = [sk("s0", XY, base), ex("A", "s0", base, 100, "new"), sk("s1", TOP, ell), ex("B", "s1", ell, 36, "auto")];
+const r0: any = await regenerate(feats);
+const top = r0.bodies[0].faces.find((f: any) => Math.abs(f.center[2] - 136) < 1e-6);
+const cut = offset("O", top, -105, "auto");
+const r1: any = await regenerate([...feats, cut]);
+const floor = r1.bodies[0].faces.find((f: any) => Math.abs(f.center[2] - 31) < 1e-6);
+check("the boss's top pushed 105 into the block: a pocket, its floor at 31", !r1.errors.length && !!floor, r1.errors);
+
+const body = () => debugBodies().get("A")!;
+for (const [d, mode] of [[69, "auto"], [69, "join"]] as const) {
+  const r: any = await regenerate([...feats, cut, offset("P", floor, d, mode)]);
+  const v = Math.abs(measureVolume(body()));
+  check(`floor pulled ${d} (${mode}): flush, the plain block`, !r.errors.length && r.bodies.length === 1 && r.bodies[0].faces.length === 6 && Math.abs(v - 300 * 300 * 100) < 1, { errors: r.errors, faces: r.bodies[0]?.faces.length, v });
+}
+for (const [d, mode] of [[80, "auto"], [120, "join"]] as const) {
+  const r: any = await regenerate([...feats, cut, offset("P", floor, d, mode)]);
+  const fs = r.bodies[0]?.faces ?? [];
+  const tops = fs.filter((f: any) => f.type === "PLANE" && Math.abs(f.center[2] - (31 + d)) < 1e-6);
+  const side = fs.filter((f: any) => f.type !== "PLANE");
+  check(`floor pulled ${d} (${mode}): the pocket filled, a boss ${d - 69} tall on top, one body`, !r.errors.length && r.bodies.length === 1 && fs.length === 8 && tops.length === 1 && side.length === 1 && shapeValid(body()), { errors: r.errors, faces: fs.map((f: any) => f.type) });
+}
+{
+  const r: any = await regenerate([...feats, cut, offset("P", floor, 30, "auto")]);
+  check("floor pulled 30 (still inside): the pocket shallower, as before", !r.errors.length && r.bodies[0].faces.some((f: any) => Math.abs(f.center[2] - 61) < 1e-6), r.errors);
+}
+console.log(failed ? `${failed} FAILED` : "all ok");
+process.exit(failed ? 1 : 0);

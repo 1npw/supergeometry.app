@@ -16,7 +16,7 @@ import { cageKey } from "../doc/freeformEdits";
 import { isExpression } from "../ui/ui";
 import { faceCage, facesNormal, liftOnto, onCorners, toFaces } from "../freeform/faceGrid";
 import { carryCreases, edgeLoopOf, removeEdgeLoop, withCreases } from "../freeform/cage";
-import { applyPlan, archBridge, planeCage, borderChains, cachedPlan, planIndices, smoothNormals, type SubdivPlan, bridgeChains, bridgeFaces, moveTurnScale, shapeCage, sweepFace, type Chain, boundaryEdges, bridgeLoops, cageEdgeKey, extendBorder, cageEdges, deleteFaces, extrudeFaces, fillHole, holeLoops, insertEdgeLoop, insetFaces, isClosed, primitiveCage, refineCage, selfCrossings, subdivide, type Cage, type CagePrimitive } from "../freeform/cage";
+import { applyPlan, archBridge, planeCage, borderChains, cachedPlan, planIndices, smoothNormals, type SubdivPlan, bridgeChains, bridgeFaces, shapeCage, sweepFace, type Chain, boundaryEdges, bridgeLoops, cageEdgeKey, extendBorder, cageEdges, deleteFaces, extrudeFaces, fillHole, holeLoops, insertEdgeLoop, insetFaces, isClosed, primitiveCage, refineCage, selfCrossings, subdivide, type Cage, type CagePrimitive } from "../freeform/cage";
 import { add, cross, dot, len, niceStep, norm, scale, sub, xDirFor } from "../geom";
 import type { PanelItem } from "../ui/ui";
 import { fmtLen } from "../units";
@@ -123,7 +123,7 @@ export class FreeformTool implements Tool {
   /** What the gimbal up now is for (Move, Turn or Scale: its handles are that one's). */
   private gimbalFor = "";
   private typing: DragTyping;
-  /** The card's exact values: what they act on (Move, Turn, Scale), and the points as they were before typing. */
+  /** What the gimbal does to the picked points: Move, Turn or Scale ("place" is no longer offered). */
   private xform: "move" | "turn" | "scale" | "place" = "move";
   /**
    * A finger drawing a box picks the points inside it (seen through: the
@@ -133,8 +133,6 @@ export class FreeformTool implements Tool {
   get boxByFinger(): boolean {
     return boxByFinger;
   }
-  private fieldBase: Map<number, Vec3> | null = null;
-  private fieldVals = [0, 0, 0, 1];
   private live: Live | null = null;
   private primKind: CagePrimitive | null = null;
   /** The last tap that picked a face (tap there again: the face behind it). */
@@ -451,7 +449,7 @@ export class FreeformTool implements Tool {
     const more = isCoarse ? "Tap more to add; tap a face again for the one behind it" : "Click more to add; click a face again for the one behind it";
     this.app.ui.setHint(
       this.picks.length
-        ? `Drag the arrows, or type exact values; drag the middle dot onto a cage point, edge or face to put the gimbal there, pointing its way. ${more}. Tap empty space to let go.`
+        ? `Drag the arrows (their value box takes an exact value); drag the middle dot onto a cage point, edge or face to put the gimbal there, pointing its way. ${more}. Tap empty space to let go.`
         : `Tap the frame's points, edges or faces to pick them, then drag. Done makes it a body.`,
     );
   }
@@ -460,28 +458,12 @@ export class FreeformTool implements Tool {
     const n = this.selectedVerts().length;
     const items: PanelItem[] = this.liveItems();
     if (n && (!this.live || this.live.kind === "shape" || this.live.kind === "sheet")) {
-      // Exact values (a phone can't type while dragging), from where the points are now.
-      this.fieldBase = null;
-      // Nothing moved yet: no offset, no turn - and every scale factor 1 (0 flattened the points).
-      this.fieldVals = this.xform === "scale" ? [1, 1, 1, 1] : [0, 0, 0, 1];
-      items.push({ type: "choice", options: [{ id: "move", label: "Move" }, { id: "turn", label: "Turn" }, { id: "scale", label: "Scale" }, { id: "place", label: "Place at" }], value: this.xform, onChange: (v) => ((this.xform = v as typeof this.xform), this.panel(), this.placeGimbal()) });
-      if (this.xform === "place") {
-        // Where the picked points are (their middle), to type where they should be: X, Y and Z from the origin.
-        const at = this.centroid(this.selectedVerts());
-        for (const [k, a] of ["X", "Y", "Z"].entries()) items.push({ type: "number", label: a, value: Math.round(at[k] * 1000) / 1000, kind: "length", onInput: (v) => this.placeAt(k, v) });
-      } else if (this.xform === "scale") {
-        items.push({ type: "number", label: "All", value: 1, kind: "number", min: 0.01, onInput: (v) => this.setField(3, v) });
-        for (const [k, a] of ["X", "Y", "Z"].entries()) items.push({ type: "number", label: a, value: 1, kind: "number", min: 0.01, onInput: (v) => this.setField(k, v) });
-      } else if (this.xform === "turn") {
-        for (const [k, a] of ["X", "Y", "Z"].entries()) items.push({ type: "number", label: `${a}°`, value: 0, kind: "angle", onInput: (v) => this.setField(k, v) });
-      }
-      // (Move: no ΔX, ΔY, ΔZ - the gimbal moves them, and its value box, which stays after letting go, takes the exact
-      // value, a phone's too.)
+      // What the gimbal does: Move, Turn or Scale - nothing more on the line. (Its value box, which stays after letting
+      // go, takes the exact value, a phone's too: the X, Y, Z boxes of each, Soft and Place at are gone.)
+      if (this.xform === "place") this.xform = "move";
+      softRadius = 0;
+      items.push({ type: "choice", options: [{ id: "move", label: "Move" }, { id: "turn", label: "Turn" }, { id: "scale", label: "Scale" }], value: this.xform, onChange: (v) => ((this.xform = v as typeof this.xform), this.panel(), this.placeGimbal()) });
     }
-    // Soft: the points round the picked ones go along with a move, less the further off they are - a bump raised
-    // by one point, not a spike. (0: only what is picked moves.)
-    if (n && !this.face && (!this.live || this.live.kind === "shape" || this.live.kind === "sheet") && (this.xform === "move" || this.xform === "place"))
-      items.push({ type: "number", label: "Soft", value: softRadius, kind: "length", min: 0, onInput: (v) => this.setSoft(v) });
     // A phone has no mouse to draw a box round the points: a finger draws it while this is on.
     if (isCoarse && !this.placing && (!this.live || this.live.kind === "shape" || this.live.kind === "sheet"))
       items.push({
@@ -1426,7 +1408,6 @@ export class FreeformTool implements Tool {
     const ids = this.selectedVerts();
     const center = part.kind === "ring" && ids.length === 1 && !this.pivotNow() ? this.centroid(this.cage.verts.map((_, i) => i)) : this.gimbal.origin;
     this.remember();
-    this.fieldBase = null;
     // (Scale: the press's distance from the middle on screen is "as it is" for this drag.)
     const c = this.app.view.toScreen(this.gimbal.origin);
     const r0 = c ? Math.max(24, Math.hypot(p.x - c[0], p.y - c[1])) : 60;
@@ -1451,7 +1432,6 @@ export class FreeformTool implements Tool {
     if (len(n) < 0.5) return false;
     const ids = this.selectedVerts();
     this.remember();
-    this.fieldBase = null;
     const pivot0 = this.pivotNow();
     this.dragging = { part: { kind: "axis", i: 2 }, from: p, base: this.cage.verts.map((v) => [...v] as Vec3), center: this.centroid(ids), d: [0, 0, 0], ang: 0, k: [1, 1, 1], r0: 60, along: n, soft: this.softWeights(ids, this.cage.verts), pivot0 };
     this.after = null;
@@ -1723,7 +1703,7 @@ export class FreeformTool implements Tool {
       return;
     }
     this.placeGimbal();
-    // The card's exact values start again from where the drag left the points.
+    // (The line drawn again for where the drag left the points.)
     if (moved) this.panel();
   }
 
@@ -1772,35 +1752,6 @@ export class FreeformTool implements Tool {
       commit,
       cancel: () => run(() => this.apply([0, 0, 0], 0)),
     };
-  }
-
-  /**
-   * Soft changed: the points it takes along are shown, and the move just made (its value box still up) is made again
-   * with them - changing it after the drag did nothing to it, nor showed anything.
-   */
-  private setSoft(v: number): void {
-    softRadius = Math.max(0, v);
-    const dr = this.after;
-    if (dr && dr.part.kind !== "ring" && !(this.xform === "scale") && len(dr.d) > 1e-12) {
-      const ids = this.selectedVerts();
-      dr.soft = this.softWeights(ids, dr.base);
-      // (From where the drag began: points the old Soft took along, and the new one not, go back.)
-      this.cage.verts = dr.base.map((q) => [...q] as Vec3);
-      const was = this.dragging;
-      this.dragging = dr;
-      try {
-        this.apply(dr.d, 0);
-      } finally {
-        this.dragging = was;
-      }
-      const f = this.follows.find((x) => x.drag === dr);
-      if (f) {
-        const u = dr.along ?? (dr.part.kind === "axis" ? this.axes[dr.part.i] : norm(dr.d));
-        this.linkMove(dr, u, f.fo.distance, f.expr);
-      }
-      this.placeGimbal();
-    }
-    this.drawMarks();
   }
 
   /** The value box left by a drag let go: away (picked again, a new drag, Enter in it). */
@@ -1852,32 +1803,6 @@ export class FreeformTool implements Tool {
     if (t) this.typing.box(p, text, t);
   }
 
-  /**
-   * A typed Move, Turn or Scale of the picked points (see moveTurnScale),
-   * always from where they were when typing began.
-   */
-  private setField(k: number, v: number): void {
-    if (this.xform === "scale" && !(v > 0)) return;
-    const ids = this.selectedVerts();
-    if (!ids.length) return;
-    if (this.after) this.closeBox();
-    if (!this.fieldBase) {
-      this.remember();
-      this.fieldBase = new Map(ids.map((i) => [i, [...this.cage.verts[i]] as Vec3]));
-      this.fieldSoft = this.softWeights(ids, this.cage.verts);
-      this.fieldSoftBase = this.cage.verts.map((p) => [...p] as Vec3);
-    }
-    this.fieldVals[k] = v;
-    if (this.xform === "place") return;
-    const base = [...this.fieldBase];
-    const moved = moveTurnScale(base.map(([, p]) => p), this.xform, this.fieldVals as [number, number, number, number]);
-    base.forEach(([i], n) => (this.cage.verts[i] = moved[n]));
-    const soft = this.xform === "move" ? this.softened(this.fieldSoft, [this.fieldVals[0], this.fieldVals[1], this.fieldVals[2]]) : [];
-    this.mirrorMoved([...base.map(([i]) => i), ...soft]);
-    this.rebuild();
-    this.placeGimbal();
-  }
-
   /** The cage's sharp edges set to these (a step to undo). */
   private setCreases(list: [number, number][]): void {
     this.remember();
@@ -1885,10 +1810,6 @@ export class FreeformTool implements Tool {
     this.rebuild();
     this.panel();
   }
-
-  /** The points round the picked ones that go along with a move, each with how much of it (see Soft). */
-  private fieldSoft = new Map<number, number>();
-  private fieldSoftBase: Vec3[] = [];
 
   /** How much of a move each unpicked point within the Soft distance of a picked one takes: 1 beside it, 0 at that distance. */
   private softWeights(ids: number[], verts: Vec3[]): Map<number, number> {
@@ -1907,28 +1828,9 @@ export class FreeformTool implements Tool {
   }
 
   /** Move the soft points by their share of `d` from where they were; those moved. */
-  private softened(weights: Map<number, number>, d: Vec3, base: Vec3[] = this.fieldSoftBase): number[] {
+  private softened(weights: Map<number, number>, d: Vec3, base: Vec3[]): number[] {
     for (const [j, w] of weights) if (base[j]) this.cage.verts[j] = add(base[j], scale(d, w));
     return [...weights.keys()];
-  }
-
-  /** The picked points put where their middle is at `v` on axis `k` (X, Y or Z from the origin). */
-  private placeAt(k: number, v: number): void {
-    const ids = this.selectedVerts();
-    if (!ids.length || !Number.isFinite(v)) return;
-    if (this.after) this.closeBox();
-    if (!this.fieldBase) {
-      this.remember();
-      this.fieldBase = new Map(ids.map((i) => [i, [...this.cage.verts[i]] as Vec3]));
-    }
-    const d: Vec3 = [0, 0, 0];
-    d[k] = v - this.centroid(ids)[k];
-    for (const i of ids) this.cage.verts[i] = add(this.cage.verts[i], d);
-    const soft = this.softWeights(ids, this.cage.verts);
-    for (const [j, w] of soft) this.cage.verts[j] = add(this.cage.verts[j], scale(d, w));
-    this.mirrorMoved([...ids, ...soft.keys()]);
-    this.rebuild();
-    this.placeGimbal();
   }
 
   // ---------------------------------------------------------------- undo

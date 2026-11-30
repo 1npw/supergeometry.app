@@ -421,16 +421,12 @@ sketch. A sketch stays in view until every region of it is used.
   just did for the one behind it), empty space for all; press on empty space and drag a box to pick the points inside
   (on a touch screen: switch on **Pick in a box** on the line, and a finger
   draws the box - the points behind are picked too, a whole slice from a side view).
-  Turn / Scale take exact X, Y, Z values on the line (a move's exact value
-  goes in the gimbal's value box, there is no ΔX, ΔY, ΔZ). With Move, drag
+  The line chooses what the gimbal does: **Move**, **Turn** or **Scale**
+  (an exact value goes in the gimbal's value box). With Move, drag
   the gimbal's middle dot onto a cage point, edge or face: it snaps there,
   and let go its arrows point that part's way (along an edge, square to a
   face or to the faces round a point); Turn then turns about it, and a move
-  takes it along. **Soft** (mm,
-  with Move): the points within that distance of the picked ones go along
-  with a move, less the further off they are - a bump raised by one point,
-  not a spike. The points it takes show as pale dots before you move;
-  changed right after a move, the move is made again with it. Let go of the
+  takes it along. Let go of the
   gimbal and its value box stays where it was: type the exact value there
   after all (the same drag again, to that value), or a variable or formula
   (or pick one with **ƒx**): points moved along an arrow, or faces pushed,

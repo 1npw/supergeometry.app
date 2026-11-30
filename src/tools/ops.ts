@@ -2492,6 +2492,65 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
 
   protected onDraftChanged(): void {
     this.gimbal.setCenter(add(this.center, this.feature.translate));
+    const f = this.feature;
+    if (!f.faces) return;
+    const m = { t: [...f.translate] as Vec3, r: f.rotate ? { ...f.rotate } : undefined };
+    const last = this.recent[this.recent.length - 1];
+    if (last && JSON.stringify(last) === JSON.stringify(m)) return;
+    this.recent.push(m);
+    if (this.recent.length > 8) this.recent.shift();
+  }
+
+  /** A group's last few moves while it is dragged (newest last): the body shown may be from one a little behind. */
+  private recent: { t: Vec3; r?: MoveFaceFeature["rotate"] }[] = [];
+
+  protected render(): void {
+    super.render();
+    this.showGroup();
+  }
+
+  /** (A rebuild shown: the faces moved are lit again where they are now.) */
+  refresh(): void {
+    this.showGroup();
+  }
+
+  /**
+   * The faces being moved stay picked while they are dragged, so it shows what is moved: found in the body shown
+   * where the picked ones went - moved and turned as the step moves them, a wall stretched along the group's way as
+   * far as it was moved along it (its foot stays in its face).
+   */
+  private showGroup(): void {
+    const f = this.feature;
+    const refs = f.faces;
+    const b = refs?.length ? this.app.view.body(refs[0].body) : undefined;
+    if (!refs?.length || !b) return;
+    const a = norm(this.axes[2]);
+    const steps = new Set([f.id, ...refs.flatMap((r) => (r.step ? [r.step] : []))]);
+    const byStep = refs.every((r) => r.step);
+    let best: number[] = [];
+    for (const m of [...this.recent].reverse().concat([{ t: f.translate, r: f.rotate }])) {
+      const r = m.r && Math.abs(m.r.angle) > 1e-9 ? m.r : null;
+      const k = r ? norm(r.axis) : a;
+      const th = r ? (r.angle * Math.PI) / 180 : 0;
+      // (Rodrigues: v turned by th about k.)
+      const turn = (v: Vec3): Vec3 => (r ? add(add(scale(v, Math.cos(th)), scale(cross(k, v), Math.sin(th))), scale(k, dot(k, v) * (1 - Math.cos(th)))) : v);
+      const at = (q: Vec3): Vec3 => add(r ? add(r.origin, turn(sub(q, r.origin))) : q, m.t);
+      const stretch = Math.abs(dot(m.t, a)) / 2;
+      const hit: number[] = [];
+      b.faces.forEach((g, i) => {
+        if (byStep && !(g.step && steps.has(g.step))) return;
+        const near = refs.some((ref) => {
+          const d = sub(g.center, at(ref.center));
+          const along = dot(d, a);
+          if (len(sub(d, scale(a, along))) > 1e-3 || Math.abs(along) > stretch + 1e-3) return false;
+          return !g.plane || dot(norm(g.normal), norm(turn(ref.normal))) > 0.999;
+        });
+        if (near) hit.push(i);
+      });
+      if (hit.length > best.length) best = hit;
+      if (best.length >= refs.length) break;
+    }
+    this.app.setSelection(best.map((face) => ({ kind: "face" as const, body: refs[0].body, face })));
   }
 
   hover(p: ToolPointer | null): void {

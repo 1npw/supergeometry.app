@@ -323,7 +323,9 @@ sketch. A sketch stays in view until every region of it is used.
 - **A pocket, hole or boss as one piece** - pick all its faces (a pocket's
   walls and floor, a boss's sides and top, a hole's round wall) and choose
   **Move/Rotate Faces**: the gimbal moves it every way and its ring turns it
-  about its own direction. The place it left becomes plain face again; it keeps
+  about its own direction. Drag the gimbal's middle dot to a corner, an edge or
+  a face to put the gimbal there: the arrows turn to point that part's way and
+  the faces stay where they are. The place it left becomes plain face again; it keeps
   its size where it goes. Moved straight into or out of its face, it stays
   standing in that face: a pocket goes deeper or shallower, a boss taller or
   shorter. Moved part off the body, what is off it is gone (a pocket becomes a

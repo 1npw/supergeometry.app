@@ -1694,6 +1694,34 @@ export function faceGroup(app: AppContext, fs: Extract<Sel, { kind: "face" }>[])
     const d = wallDir(app, x.body, x.face);
     return d ? [{ d, flat: false }] : [];
   });
+  // The faces' areas added up as arrows (each triangle of their mesh, out of the body): a pocket's, a boss's or a
+  // blind hole's faces leave open only the mouth where it stands in its face, so they add up to an arrow square to
+  // that face, out of it - drafted, tilted or curved walls too. Square to X, Y or Z: that way exactly.
+  const sum: Vec3 = [0, 0, 0];
+  let area = 0;
+  for (const x of fs) {
+    const g = b.faceGroups.find((q) => q.face === x.face);
+    if (!g) continue;
+    const P = b.positions;
+    const N = b.normals;
+    const I = b.indices;
+    const at = (i: number): Vec3 => [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
+    for (let k = g.start; k + 2 < g.start + g.count; k += 3) {
+      const p0 = at(I[k]);
+      let c = scale(cross(sub(at(I[k + 1]), p0), sub(at(I[k + 2]), p0)), 0.5);
+      const n: Vec3 = [N[3 * I[k]], N[3 * I[k] + 1], N[3 * I[k] + 2]];
+      if (dot(c, n) < 0) c = scale(c, -1);
+      for (let j = 0; j < 3; j++) sum[j] += c[j];
+      area += len(c);
+    }
+  }
+  if (area > 0 && len(sum) > area * 0.02) {
+    const d = norm(sum);
+    const w = d.findIndex((v) => Math.abs(v) > 1 - 1e-4);
+    const axis: Vec3 = w >= 0 ? ([0, 1, 2].map((j) => (j === w ? Math.sign(d[w]) : 0)) as Vec3) : d;
+    return { faces, center: groupCentre(faces), axis };
+  }
+  // (Nothing left open but its ends - a hole through: the way its walls run.)
   // Each way: how many faces run along it (flat faces square to it, round ones round it), then how many face it.
   let best: Vec3 = [0, 0, 1];
   let most = -1;

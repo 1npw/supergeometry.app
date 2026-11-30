@@ -2421,11 +2421,12 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     );
     if (isGroup) {
       // A pocket, a hole, a boss moved as one piece: along any way, turned about its own direction (tilted it would
-      // no longer stand in its face).
+      // no longer stand in its face). Standing square to X, Y or Z: the arrows are X, Y and Z.
       const n = norm(target.axis);
       const x = xDirFor(n);
-      this.axes = [x, cross(n, x), n];
-      this.gimbal = new Gimbal(app.view, { axes: this.axes, parts: (p) => p.kind !== "ring" || p.i === 2 });
+      const own = [x, cross(n, x), n];
+      this.axes = own.every((a) => a.some((c) => Math.abs(Math.abs(c) - 1) < 1e-9)) ? GIMBAL_AXES : own;
+      this.gimbal = this.groupGimbal();
       this.center = this.feature.rotate?.origin ?? center;
       return;
     }
@@ -2461,7 +2462,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
   }
 
   protected hint(): string {
-    if (this.feature.faces) return "Drag an arrow to move the faces as one piece, or the ring to turn them. You can type a value while dragging.";
+    if (this.feature.faces) return "Drag an arrow to move the faces as one piece, or the ring to turn them. Drag the middle dot to a corner, edge or face to put the gimbal there and point it that part's way. You can type a value while dragging.";
     return "Drag an arrow to move the face, or an arc to tilt it. You can type a value while dragging.";
   }
 
@@ -2473,7 +2474,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     if (f.faces)
       return [
         ...xyz,
-        f.rotate ? this.num("Turn", "rotate.angle", "angle") : { type: "number", label: "Turn", value: 0, kind: "angle", onExpr: (e) => this.setExpr("rotate.angle", e), onInput: (v) => ((f.rotate = { origin: this.center, axis: this.axes[2], angle: v }), this.update()) },
+        f.rotate ? this.num("Turn", "rotate.angle", "angle") : { type: "number", label: "Turn", value: 0, kind: "angle", onExpr: (e) => this.setExpr("rotate.angle", e), onInput: (v) => ((f.rotate = { origin: this.center, axis: norm(f.axis ?? this.axes[2]), angle: v }), this.update()) },
       ];
     return [
       ...xyz,
@@ -2524,7 +2525,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     const refs = f.faces;
     const b = refs?.length ? this.app.view.body(refs[0].body) : undefined;
     if (!refs?.length || !b) return;
-    const a = norm(this.axes[2]);
+    const a = norm(f.axis ?? this.axes[2]);
     const steps = new Set([f.id, ...refs.flatMap((r) => (r.step ? [r.step] : []))]);
     const byStep = refs.every((r) => r.step);
     let best: number[] = [];
@@ -2541,9 +2542,14 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
         if (byStep && !(g.step && steps.has(g.step))) return;
         const near = refs.some((ref) => {
           const d = sub(g.center, at(ref.center));
+          // A flat face: in the plane the picked one was moved to, no farther off than it went along the group's
+          // way (a drafted wall made longer or shorter moves its middle sideways too).
+          if (g.plane) {
+            const n = norm(turn(ref.normal));
+            return dot(norm(g.normal), n) > 0.999 && Math.abs(dot(d, n)) < 1e-3 && len(d) <= 2 * stretch + 1e-3;
+          }
           const along = dot(d, a);
-          if (len(sub(d, scale(a, along))) > 1e-3 || Math.abs(along) > stretch + 1e-3) return false;
-          return !g.plane || dot(norm(g.normal), norm(turn(ref.normal))) > 0.999;
+          return len(sub(d, scale(a, along))) <= 1e-3 && Math.abs(along) <= stretch + 1e-3;
         });
         if (near) hit.push(i);
       });
@@ -2557,11 +2563,28 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     this.gimbal.setHot(p && !this.dragging ? this.gimbal.hit(p) : (this.dragging?.part ?? null));
   }
 
+  /** A group's gimbal: its ring only about the group's own way (an arrow along it), where it has one. */
+  private groupGimbal(): Gimbal {
+    const n = norm(this.feature.axis ?? [0, 0, 1]);
+    return new Gimbal(this.app.view, { axes: this.axes, parts: (p) => p.kind !== "ring" || Math.abs(dot(this.axes[p.i], n)) > 1 - 1e-6 });
+  }
+
+  /** A group's middle dot is being moved (where the gimbal stands, the point it turns about), not the faces. */
+  private pivotDrag = false;
+  /** What the middle dot is over while it is dragged (the gimbal points that part's way when it is let go). */
+  private pivotOn: PickHit | null = null;
+
   down(p: ToolPointer): boolean {
     const part = this.gimbal.hit(p);
     if (!part) return false;
+    // A group's middle dot: moved to a corner, onto an edge or a face (it snaps there), or anywhere - the faces stay.
+    if (this.feature.faces && part.kind === "center") {
+      this.pivotDrag = true;
+      this.gimbal.setHot(part);
+      return true;
+    }
     const r = this.feature.rotate;
-    if (part.kind === "ring" && r && r.angle && dot(r.axis, this.axes[part.i]) < 0.999) {
+    if (part.kind === "ring" && r && r.angle && !this.feature.faces && dot(r.axis, this.axes[part.i]) < 0.999) {
       this.app.ui.toast("One tilt axis per move - press Done, then tilt around the next axis");
       return true;
     }
@@ -2572,6 +2595,24 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
 
   drag(p: ToolPointer): void {
     const f = this.feature;
+    if (this.pivotDrag) {
+      const view = this.app.view;
+      const hit = view.pick(p.x, p.y, { profiles: false, planes: false, axes: false, edgeTolPx: Math.max(10, p.tol) });
+      const now = add(this.center, f.translate);
+      const n = view.cam.viewDir().toArray() as Vec3;
+      const at: Vec3 | null =
+        hit?.kind === "vertex" ? (view.vertexOf(hit.body, hit.vertex) ?? hit.point) : hit?.kind === "edge" || hit?.kind === "face" ? hit.point : view.rayToPlane(p.x, p.y, { origin: now, normal: n, xDir: xDirFor(n) });
+      if (!at) return;
+      this.app.setHover(hit?.kind === "vertex" ? { kind: "vertex", body: hit.body, vertex: hit.vertex } : hit?.kind === "edge" ? { kind: "edge", body: hit.body, edge: hit.edge } : null);
+      this.pivotOn = hit && (hit.kind === "vertex" || hit.kind === "edge" || hit.kind === "face") ? hit : null;
+      // (Where the dot is shown is the centre moved with the faces so far.)
+      this.center = sub(at, f.translate);
+      if (f.rotate) f.rotate.origin = this.center;
+      this.gimbal.setCenter(at);
+      this.app.ui.setLabel(p.x, p.y, hit?.kind === "vertex" ? "Centre: on the corner" : hit?.kind === "edge" ? "Centre: on the edge" : hit?.kind === "face" ? "Centre: on the face" : "Centre");
+      if (f.rotate?.angle) this.update();
+      return;
+    }
     const dr = this.dragging;
     if (!dr) return;
     this.typing.track(p);
@@ -2604,7 +2645,8 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
       f.translate = add(dr.t0, [snap(d[0]), snap(d[1]), snap(d[2])]);
       this.boxAt(p, `${fmtLen(len(sub(f.translate, dr.t0)))}`);
     } else if (part.kind === "ring") {
-      const axis = this.axes[part.i];
+      // (A group turns about its own way, whichever way round the arrow along it points.)
+      const axis = f.faces && f.axis ? norm(f.axis) : this.axes[part.i];
       const c = view.toScreen(dr.center);
       if (!c) return;
       const ang = (q: { x: number; y: number }) => Math.atan2(q.y - c[1], q.x - c[0]);
@@ -2620,6 +2662,24 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
   }
 
   up(): void {
+    if (this.pivotDrag) {
+      this.pivotDrag = false;
+      this.app.setHover(null);
+      this.app.ui.setLabel(0, 0, null);
+      this.gimbal.setHot(null);
+      // Put on an edge, a corner or a flat face: the arrows turn to point its way.
+      const frame = this.pivotOn ? frameAt(this.app, this.pivotOn, this.gimbal.origin) : null;
+      this.pivotOn = null;
+      if (frame && !frame.every((a, i) => dot(a, this.axes[i]) > 1 - 1e-9)) {
+        this.axes = frame;
+        const c = this.gimbal.origin;
+        this.gimbal.dispose();
+        this.gimbal = this.groupGimbal();
+        this.gimbal.setCenter(c);
+        this.app.ui.toast(frame === GIMBAL_AXES ? "The arrows point along X, Y and Z again" : "The arrows now point the way that part does");
+      }
+      return;
+    }
     this.dragging = null;
     this.typing.reset();
     this.app.ui.setLabel(0, 0, null);
@@ -2643,7 +2703,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     return {
       kind: part.kind === "ring" ? "angle" : "length",
       apply: (v) => {
-        if (part.kind === "ring") f.rotate = { origin: this.center, axis: this.axes[part.i], angle: dr.a0 + v };
+        if (part.kind === "ring") f.rotate = { origin: this.center, axis: f.faces && f.axis ? norm(f.axis) : this.axes[part.i], angle: dr.a0 + v };
         else if (part.kind === "axis") f.translate = add(dr.t0, scale(this.axes[part.i], v));
         else if (len(dragDir) > 0.5) f.translate = add(dr.t0, scale(dragDir, v));
         refresh();

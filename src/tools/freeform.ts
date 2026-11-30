@@ -730,8 +730,9 @@ export class FreeformTool implements Tool {
             this.panel();
           },
         },
-        // Its edge rounded over (as drawn), or cut square.
-        {
+        // Its edge rounded over (as drawn), or cut square. (Not with a face or a cage point picked: shaping those, it
+        // is not what is asked about.)
+        ...(this.picks.some((x) => x.kind === "face" || x.kind === "vert") ? [] : [{
           type: "toggle",
           label: "Round edge",
           value: this.thickRound,
@@ -740,7 +741,7 @@ export class FreeformTool implements Tool {
             this.note(on ? "Round edge" : "Square edge", false);
             this.drawThick();
           },
-        } as PanelItem,
+        } as PanelItem]),
         // Or solid down to a plane (no thickness): finish the surface, then pick the plane. (A hole's rim picked: its
         // own Fill to a plane, above.)
         ...(loops.length === 1 ? [] : [{

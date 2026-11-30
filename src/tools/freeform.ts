@@ -22,7 +22,7 @@ import type { PanelItem } from "../ui/ui";
 import { fmtLen } from "../units";
 import type { ToolPointer } from "../view/input";
 import { dotMaterial, planeMarkMaterial, PLANE_MARK_SIZE } from "../view/viewport";
-import { isCoarse, screenClass } from "../device";
+import { isCoarse } from "../device";
 import { DragTyping, type DragTypingTarget } from "./dragTyping";
 import { Gimbal, GIMBAL_AXES, SCALE_PARTS, type GimbalPart } from "./gimbal";
 import { axisDrag } from "./handles";
@@ -428,8 +428,9 @@ export class FreeformTool implements Tool {
     // A face: the body itself shows the shape (previewed), not a surface of the cage's own on top of it.
     if (this.face) this.surface.visible = false;
     this.app.setSelection([]);
-    // Cancel is in the card (on a phone the card is one row without it: there it's in the column).
-    this.app.ui.setTools(screenClass() === "phone" ? [{ id: "cancel", label: "Cancel", icon: "close", shortcut: "Esc", run: () => this.cancel() }] : []);
+    // No Cancel: the tick ends the edit, keeping it, and Cancel did the same. (On a phone it stood in the column, and
+    // the line showed it as an X beside the tick. Choosing a plane for a new surface has its own Cancel on its line.)
+    this.app.ui.setTools([]);
     this.app.ui.setBottom([]);
     if (this.choosingPlane) {
       // Nothing shown yet: the origin planes (and flat faces) to put it on.
@@ -760,7 +761,7 @@ export class FreeformTool implements Tool {
         ...(detailBeside || pointPicked ? [] : [{ id: "refine", label: "Add detail", icon: "patternLinear" as const, run: () => this.addDetail() }]),
       ],
       onDone: () => this.done(),
-      onCancel: () => this.cancel(),
+      // (No Cancel, its X: it closed the edit keeping what was done, as the tick does - the same button twice.)
       enterApplies: true,
     });
   }
@@ -864,7 +865,7 @@ export class FreeformTool implements Tool {
       // (Every edge picked - edges were what was picked, not points.)
       actions: [{ id: "all", label: "Select all", icon: "pointer", run: () => ((this.picks = cageEdges(this.cage).map((e) => ({ kind: "edge" as const, e }))), this.selectionChanged()) }],
       onDone: () => this.done(),
-      onCancel: () => this.cancel(),
+      // (No Cancel, its X: it closed the edit keeping what was done, as the tick does - the same button twice.)
       enterApplies: true,
     });
   }
@@ -900,7 +901,7 @@ export class FreeformTool implements Tool {
         { id: "refine", label: "Add detail", icon: "patternLinear", run: () => this.addDetail() },
       ],
       onDone: () => this.done(),
-      onCancel: () => this.cancel(),
+      // (No Cancel, its X: it closed the edit keeping what was done, as the tick does - the same button twice.)
       enterApplies: true,
     });
   }

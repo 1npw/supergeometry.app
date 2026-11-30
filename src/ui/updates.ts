@@ -40,6 +40,7 @@ export const UPDATES: Update[] = [
       "Moves and turns take variables: type a variable or a formula into the value box by the gimbal, or tap the box's ƒx to pick one or make a new one from the value, while moving faces, an edge, a corner or a body. The move follows it from then on: change the variable and the faces or the body move with it. Dragging the gimbal again makes the parts it changes plain numbers. With Variables shown, such a variable has its tag on what it moved, and tapped it shows the move.",
     ],
     fixed: [
+      "Edit Freeform's line has no X (Cancel) beside the tick any more: it closed the edit keeping what was done, just as the tick does.",
       "Edit Freeform: the line no longer says \"1 edge\" in front of it - that was what was picked before it opened, not what is picked in it. And Sharp edge is offered only for edges inside the shape: on an open edge (a hole's rim) it did nothing.",
       "Edit Freeform on a touch screen: Pick in a box is now called Drag to select. Switched on, a finger dragged over empty space draws a box and selects the cage points in it (those behind too); off, it turns the view.",
       "On a phone held upright, a tool's line at the bottom shows every row of its buttons, the bar as tall as it takes (up to 40% of the screen): it held two rows, and the rest had to be slid to. Exit and the tick stand in the last row's corner, the rows running the whole width over them (they had a column of their own, empty above them): Edit Freeform with faces picked takes three rows.",

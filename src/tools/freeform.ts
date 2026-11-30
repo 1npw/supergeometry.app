@@ -243,6 +243,15 @@ export class FreeformTool implements Tool {
   // Scene objects.
   private surface = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ color: 0xb9c6dc, roughness: 0.5, metalness: 0.05, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
   /**
+   * An open shape given a Thickness: the solid it makes, drawn while it is shaped - the surface and the same moved
+   * the thickness along its normals (up, down, or half each way, as the body is made), their rims joined. (It showed
+   * only once Done made the body, and Done ends the edit.)
+   */
+  private thick = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ color: 0xb9c6dc, roughness: 0.5, metalness: 0.05, side: DoubleSide }));
+  /** The smooth surface's rim (its edges on one triangle only), for the plan it was worked out for. */
+  private rimFor: SubdivPlan | null = null;
+  private rim: [number, number][] = [];
+  /**
    * Where one face meets the next, drawn on the smooth surface itself:
    * without them the faces of a smooth shape all ran together, hard to tell
    * apart while picking. Hidden behind the surface where it turns away.
@@ -408,7 +417,7 @@ export class FreeformTool implements Tool {
     this.symMark.renderOrder = 72;
     this.symMark.visible = false;
     view.overlay.add(this.creaseLines);
-    view.overlay.add(this.symPlane, this.symMark, this.surface, this.faceEdges, this.backLines, this.backDots, this.lines, this.dots, this.hoverFill, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots);
+    view.overlay.add(this.symPlane, this.symMark, this.surface, this.faceEdges, this.backLines, this.backDots, this.lines, this.dots, this.hoverFill, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots, this.thick);
     // Editing an existing freeform: hide its finished body while the cage is out.
     if (this.existing) view.setHidden(new Set([...this.app.store.doc.hidden, this.existing.id]));
     // A face: the body itself shows the shape (previewed), not a surface of the cage's own on top of it.
@@ -500,7 +509,7 @@ export class FreeformTool implements Tool {
     view.overlay.remove(this.creaseLines);
     // (They share the front pass's points and lines: disposed with those.)
     view.overlay.remove(this.backLines, this.backDots);
-    for (const o of [this.symPlane, this.surface, this.lines, this.dots, this.hoverFill, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots]) {
+    for (const o of [this.symPlane, this.surface, this.lines, this.dots, this.hoverFill, this.markFill, this.marks, this.markDots, this.hoverMarks, this.hoverDots, this.softDots, this.thick]) {
       view.overlay.remove(o);
       o.geometry.dispose();
     }
@@ -531,6 +540,7 @@ export class FreeformTool implements Tool {
               : "Tap the frame's points, edges or faces to pick them, then drag. Its border stays on the face's edge.",
       );
     }
+    if (this.fillLoop) return this.app.ui.setHint("Tap a plane or a flat face: walls go straight down to it from the hole's edge, with a flat bottom there. Esc to let go.");
     if (this.placing) return this.app.ui.setHint("First drag the arrows to put it in place. Then tap its points, edges or faces to shape it.");
     if (this.live && this.live.kind !== "shape" && this.live.kind !== "sheet") return this.app.ui.setHint("Shape it with its values on the line at the bottom. Tap the model to keep it.");
     if (this.live) return this.app.ui.setHint("Set the size and rows on the line at the bottom, then tap faces to shape it.");
@@ -682,6 +692,19 @@ export class FreeformTool implements Tool {
     // (Not while the whole shape is being placed: then every point is picked.)
     const loops = this.placing ? [] : this.pickedLoops();
     if (loops.length === 1) items.push({ type: "button", label: "Fill hole", icon: "fill", onClick: () => this.fillHoles(loops) });
+    // A hole's rim picked: walls straight down from it to a plane tapped next, and a flat bottom there - only from
+    // these edges (the whole surface's Fill to a plane below takes all of it, and ends the edit).
+    if (loops.length === 1 && !this.face)
+      items.push({
+        type: "button",
+        label: "Fill to a plane…",
+        icon: "fill",
+        onClick: () => {
+          this.fillLoop = loops[0];
+          this.app.view.setOriginPlanesVisible(true);
+          this.hint();
+        },
+      });
     if (loops.length === 2) items.push({ type: "button", label: "Bridge holes", icon: "loft", onClick: () => this.fillHoles(loops) });
     // Two runs of border edges (two edges, two rows): a strip of faces between them.
     {
@@ -691,16 +714,18 @@ export class FreeformTool implements Tool {
     // An open shape can be given a thickness to become a solid.
     if (!isClosed(this.cage)) {
       items.push(
-        { type: "number", label: "Thickness", value: this.thickness, kind: "length", min: 0, onInput: (v) => ((this.thickness = Math.max(0, v)), this.note("Thickness", false), this.panelHint()) },
+        { type: "number", label: "Thickness", value: this.thickness, kind: "length", min: 0, onInput: (v) => ((this.thickness = Math.max(0, v)), this.note("Thickness", false), this.drawThick(), this.panelHint()) },
         { type: "choice", options: [{ id: "up", label: "Up" }, { id: "down", label: "Down" }, { id: "both", label: "Symmetric" }], value: this.thickSide, onChange: (v) => {
             this.thickSide = v as typeof this.thickSide;
             // A side picked with no thickness yet makes it solid (2 thick), not nothing.
             if (!(this.thickness > 0)) this.thickness = 2;
+            this.drawThick();
             this.panel();
           },
         },
-        // Or solid down to a plane (no thickness): finish the surface, then pick the plane.
-        {
+        // Or solid down to a plane (no thickness): finish the surface, then pick the plane. (A hole's rim picked: its
+        // own Fill to a plane, above.)
+        ...(loops.length === 1 ? [] : [{
           type: "button",
           label: "Fill to a plane…",
           icon: "fill",
@@ -709,7 +734,7 @@ export class FreeformTool implements Tool {
             const id = this.done();
             if (id) this.app.setTool(new FillToPlaneOp(this.app, id));
           },
-        },
+        } as PanelItem]),
       );
     }
     const liveTitle = { shape: "New shape", sheet: "New surface", sweep: "Pulled out", inset: "Inset", bridge: "Bridge" };
@@ -1249,6 +1274,46 @@ export class FreeformTool implements Tool {
     return out.sort((a, b) => a.d - b.d).map((x) => x.f);
   }
 
+  /** A hole's rim waiting for the plane its walls go down to (Fill to a plane), or null. */
+  private fillLoop: number[] | null = null;
+
+  /** Fill to a plane chosen, or let go: the planes hidden again. */
+  private endFillPick(): void {
+    this.fillLoop = null;
+    this.app.setHover(null);
+    this.app.view.setOriginPlanesVisible(false);
+    this.hint();
+  }
+
+  /**
+   * A hole's rim taken straight down to a plane: a point on the plane under each of its points (along the plane's
+   * normal), a wall face between each rim edge and the one under it, the edges on the plane made sharp, and the hole
+   * there closed - flat, as its points all lie on the plane. A cage still: it rounds off where the rim was, and is
+   * shaped on as any other.
+   */
+  private fillRimToPlane(loop: number[], plane: PlaneDef): void {
+    const n = norm(plane.normal);
+    const V = this.cage.verts;
+    const ds = loop.map((i) => dot(sub(V[i], plane.origin), n));
+    const tol = this.edgeSize() * 1e-3;
+    if (ds.some((d) => Math.abs(d) < tol) || !(ds.every((d) => d > 0) || ds.every((d) => d < 0)))
+      return this.app.ui.toast("The hole's edge has to be all on one side of the plane, clear of it - pick a plane under it");
+    const base = V.length;
+    const m = loop.length;
+    const q = loop.map((_, k) => base + k);
+    // (The rim's order runs against its faces' edges: a wall face along it the other way round, as its neighbour.)
+    const walls = loop.map((a, k) => [a, loop[(k + 1) % m], q[(k + 1) % m], q[k]] as [number, number, number, number]);
+    const next: Cage = withCreases(
+      { faces: [...this.cage.faces, ...walls], verts: [...V, ...loop.map((i, k) => sub(V[i], scale(n, ds[k])))] },
+      [...(this.cage.creases ?? []), ...q.map((a, k) => [a, q[(k + 1) % m]] as [number, number])],
+    );
+    const filled = fillHole(next, q);
+    if (!filled) return this.app.ui.toast("That hole can't be filled down to the plane");
+    this.endFillPick();
+    this.changeCage(carryCreases(next, filled.cage), [], "Fill to a plane");
+    if (filled.refined) this.app.ui.toast("The cage got twice as fine so the bottom could be closed - the shape stays the same");
+  }
+
   /** Which plane / flat face is under the pointer (choosing where a new surface goes). */
   private planeAt(p: ToolPointer): { plane: PlaneDef; at: Vec3; sel: Sel } | null {
     const hit = this.app.view.pick(p.x, p.y, { edges: false, vertices: false, planes: true, planesFirst: true, profiles: false, edgeTolPx: 0 });
@@ -1265,7 +1330,7 @@ export class FreeformTool implements Tool {
   }
 
   hover(p: ToolPointer | null): void {
-    if (this.choosingPlane) {
+    if (this.choosingPlane || this.fillLoop) {
       this.app.setHover(p ? (this.planeAt(p)?.sel ?? null) : null);
       return;
     }
@@ -1286,6 +1351,11 @@ export class FreeformTool implements Tool {
         return;
       }
       return this.app.ui.toast("Tap a cage edge (the mirror goes across its middle), or pick X / Y / Z under Symmetry on the line at the bottom");
+    }
+    if (this.fillLoop) {
+      const at = this.planeAt(p);
+      if (!at) return this.app.ui.toast("Tap a plane or a flat face for the walls to go down to");
+      return this.fillRimToPlane(this.fillLoop, at.plane);
     }
     if (this.choosingPlane) {
       const at = this.planeAt(p);
@@ -2026,8 +2096,56 @@ export class FreeformTool implements Tool {
     const edges = cageEdges(this.cage).flatMap(([a, b]) => [...this.cage.verts[a], ...this.cage.verts[b]]);
     setPositions(this.lines, edges);
     setPositions(this.dots, this.cage.verts.flat());
+    this.drawThick();
     this.drawMarks();
     if (this.face) this.previewFace();
+  }
+
+  /** The thickness on an open shape, drawn (nothing for a closed one, a Freeform Face, or no thickness). */
+  private drawThick(): void {
+    const t = this.thickness;
+    const g = this.surface.geometry;
+    const pa = g.getAttribute("position") as BufferAttribute | undefined;
+    const na = g.getAttribute("normal") as BufferAttribute | undefined;
+    const idx = g.getIndex();
+    const on = !this.face && t > 0 && !!pa && !!na && !!idx && !isClosed(this.cage) && this.surface.visible;
+    this.thick.visible = on;
+    if (!on) return this.app.view.requestRender();
+    const P = pa!.array as Float32Array;
+    const N = na!.array as Float32Array;
+    const I = idx!.array as ArrayLike<number>;
+    const n = P.length / 3;
+    if (this.rimFor !== this.shownPlan) {
+      this.rimFor = this.shownPlan;
+      const count = new Map<string, [number, number, number]>();
+      for (let k = 0; k < I.length; k += 3)
+        for (let j = 0; j < 3; j++) {
+          const a = I[k + j];
+          const b = I[k + ((j + 1) % 3)];
+          const key = a < b ? `${a},${b}` : `${b},${a}`;
+          const was = count.get(key);
+          if (was) was[2]++;
+          else count.set(key, [a, b, 1]);
+        }
+      this.rim = [...count.values()].filter((e) => e[2] === 1).map(([a, b]) => [a, b] as [number, number]);
+    }
+    // (As the body is made: along the normals up, against them down, half each way both.)
+    const s0 = this.thickSide === "up" ? 0 : this.thickSide === "down" ? -t : -t / 2;
+    const pos = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++)
+      for (let c = 0; c < 3; c++) {
+        pos[3 * i + c] = P[3 * i + c] + N[3 * i + c] * s0;
+        pos[3 * (n + i) + c] = P[3 * i + c] + N[3 * i + c] * (s0 + t);
+      }
+    const tri: number[] = [];
+    for (let k = 0; k < I.length; k += 3) tri.push(I[k], I[k + 2], I[k + 1], n + I[k], n + I[k + 1], n + I[k + 2]);
+    for (const [a, b] of this.rim) tri.push(a, b, n + b, a, n + b, n + a);
+    const tg = this.thick.geometry;
+    tg.setAttribute("position", new BufferAttribute(pos, 3));
+    tg.setIndex(tri);
+    tg.computeVertexNormals();
+    tg.computeBoundingSphere();
+    this.app.view.requestRender();
   }
 
   private drawMarks(): void {
@@ -2088,6 +2206,7 @@ export class FreeformTool implements Tool {
 
   key(e: KeyboardEvent): boolean {
     if (e.key === "Escape") {
+      if (this.fillLoop) return (this.endFillPick(), true);
       if (this.picks.length) ((this.picks = []), this.selectionChanged());
       else this.cancel();
       return true;

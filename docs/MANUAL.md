@@ -440,8 +440,11 @@ sketch. A sketch stays in view until every region of it is used.
   open border → **Extend surface** adds a face beyond each border edge
   between them. Undo / Redo step through the cage changes. A shape that
   passes through itself shows red and is refused. Delete faces to open it up; tap
-  an edge of a hole → **Fill hole** to close it again, or **Thickness…** to
-  turn the open shape into a solid wall. A hole with an odd number of edges
+  an edge of a hole → **Fill hole** to close it again, **Fill to a plane…**
+  (then tap a plane or a flat face: walls go straight down from the hole's
+  edge to it, with a flat bottom there - a stand under a shape), or
+  **Thickness…** to turn the open shape into a solid wall - drawn on the
+  shape as you set it, Up, Down or Symmetric. A hole with an odd number of edges
   is closed by making the cage twice as fine first (the shape doesn't change).
   **Connect**: pick border edges (each tap adds) on one surface or on two - two
   edges get a face between them, two rows a strip, two hole rims a tube; two

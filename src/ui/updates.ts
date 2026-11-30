@@ -49,6 +49,7 @@ export const UPDATES: Update[] = [
       "Edit Freeform: Scale is on the gimbal's menu again with several points picked, after a box, or with Select's Points or All. It went whenever a point was among what was picked. One point alone has Move and Turn only.",
       "Edit Freeform: the gimbal's menu has Scale: Uniform and Scale: X Y Z. Uniform scales all three ways alike from any handle; X Y Z each handle its own way, as before. The typed value does the same.",
       "Edit Freeform: every picked edge is lit. After the first few, more edges picked were picked but not drawn lit; so were more sharp edges, faces and hovers than were first shown.",
+      "Show variables is a switch at the end of Settings: the variables' tags on the model, on or off. The Vars button that stood under Settings while they were shown is gone. More > Variables still opens their list (New Variable, All Variables, Rename).",
       "Edit Freeform's line has no X (Cancel) beside the tick any more: it closed the edit keeping what was done, just as the tick does.",
       "Edit Freeform: the line no longer says \"1 edge\" in front of it - that was what was picked before it opened, not what is picked in it. And Sharp edge is offered only for edges inside the shape: on an open edge (a hole's rim) it did nothing.",
       "Edit Freeform on a touch screen: Pick in a box is now called Drag to select. Switched on, a finger dragged over empty space draws a box and picks what is under it (points, edges and faces, those behind too); off, it turns the view.",

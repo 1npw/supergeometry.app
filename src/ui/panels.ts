@@ -15,7 +15,7 @@ import type { UI } from "./ui";
 import { el } from "./ui";
 import { textField } from "./textField";
 
-export function setupRightColumn(ui: UI, view: Viewport, store: DocStore, onUnits: (u: Units) => void, isolatedNames: () => string[] = () => []): void {
+export function setupRightColumn(ui: UI, view: Viewport, store: DocStore, onUnits: (u: Units) => void, isolatedNames: () => string[] = () => [], vars?: { on: () => boolean; set: (on: boolean) => void }): void {
   ui.addRight("fit", "fit", "Zoom to fit (F)", () => view.fitAll(), () => "Fit");
   // (Kept by id, with no button in the column: opened from Settings.)
   const stash = { host: el("div", ""), className: "right-btn" };
@@ -261,6 +261,12 @@ export function setupRightColumn(ui: UI, view: Viewport, store: DocStore, onUnit
       const quick = toggleRow("Quick buttons", s.quickButtons, (v) => settings.set("quickButtons", v));
       quick.title = "The round buttons beside what you pick";
       host.append(toggleRow("Number pad on screen", s.numpad, (v) => settings.set("numpad", v)), quick);
+      // Last: the variables' tags on the model, on or off (More > Variables opens their list).
+      if (vars) {
+        const show = toggleRow("Show variables", vars.on(), vars.set);
+        show.title = "A tag on the model where each variable acts - tap one to change it";
+        host.append(show);
+      }
     },
     () => UNIT_LABEL[units()],
   );

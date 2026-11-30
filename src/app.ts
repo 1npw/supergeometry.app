@@ -211,11 +211,9 @@ export class App implements AppContext {
         const b = this.view.bodyList.find((x) => x.id === id);
         return b ? [this.store.doc.names?.[id] ?? b.name ?? "Body"] : [];
       });
-    setupRightColumn(this.ui, this.view, this.store, (u) => this.setUnits(u), isolatedNames);
-    // Under them, only while the variables' tags are shown: a button that puts them away again.
-    this.varsButton = this.ui.addRight("variables-off", "variable", "Variables are shown: tap to hide them", () => this.variablesOff(), () => "Vars");
-    this.varsButton.classList.add("on", "vars-off");
-    this.markVars();
+    // (Settings ends with Show variables: the tags on the model on or off. The Vars button that stood under Settings
+    // while they were shown is gone; More > Variables opens their list.)
+    setupRightColumn(this.ui, this.view, this.store, (u) => this.setUnits(u), isolatedNames, { on: () => this.varsOn, set: (on) => this.showVariables(on) });
     // VR only in a headset's own browser (never on a computer, headset connected or not). A viewer: the model as a real thing in your room.
     // On a phone or tablet it's AR: the model in the room through the camera.
     const handheld = isTouchDevice && !isHeadset;
@@ -1007,17 +1005,9 @@ export class App implements AppContext {
     if (this.varsOn && this.result) this.varTags.set(variableTags(this.store.doc.variables, this.store.doc.features, this.result));
   }
 
-  /** The Variables button: on (tags and their card), or off. */
-  private varsButton: HTMLElement | null = null;
-  /** The right column's Variables button is there only while they are shown. */
-  private markVars(): void {
-    if (this.varsButton) this.varsButton.style.display = this.varsOn ? "" : "none";
-  }
-
   private toggleVariables(): void {
     if (this.varsOn) return this.variablesOff();
     this.varsOn = true;
-    this.markVars();
     this.showVariableTags();
     this.varTags.setVisible(true);
     this.setTool(new VariablesTool(this));
@@ -1026,7 +1016,6 @@ export class App implements AppContext {
   /** The tags on or off, the card staying (its On switch). */
   showVariables(on: boolean): void {
     this.varsOn = on;
-    this.markVars();
     if (on) this.showVariableTags();
     this.varTags.setVisible(on);
     this.refreshTools();
@@ -1034,7 +1023,6 @@ export class App implements AppContext {
 
   variablesOff(): void {
     this.varsOn = false;
-    this.markVars();
     this.varTags.setVisible(false);
     if (this.tool instanceof VariablesTool) this.setTool(null);
     this.refreshTools();

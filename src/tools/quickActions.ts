@@ -20,6 +20,23 @@ import type { ToolItem } from "../ui/ui";
 import type { Viewport } from "../view/viewport";
 import { clampToFree } from "./annotate";
 
+/**
+ * Where the last press on the page was (not one on these buttons), and when: the press that made the pick. The buttons
+ * stand beside the middle of what was picked - a face's, an edge's, a body's - which can be right where it was clicked:
+ * the second click of a double click (the whole body) or the next pick then landed on a button.
+ */
+let lastPress: { x: number; y: number; t: number } | null = null;
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!(e.target instanceof Element && e.target.closest(".quick-actions"))) lastPress = { x: e.clientX, y: e.clientY, t: performance.now() };
+    },
+    true,
+  );
+/** How far the buttons keep from that press, on every side (a cursor, a finger, a double click's small slip). */
+const CLEAR_OF_PRESS = 44;
+
 /** By kind of pick: the tools to offer, best first (the first two there are and can be used now). */
 export const QUICK = {
   // (A freeform surface's face: Edit Freeform first - shaping it again is what it is for.)
@@ -195,6 +212,7 @@ export class QuickActions {
   }
 
   private readonly facing?: Vec3;
+  private press?: [number, number];
   private more?: HTMLButtonElement;
 
   private constructor(
@@ -205,6 +223,8 @@ export class QuickActions {
     rest: ToolItem[] = [],
   ) {
     this.facing = place.facing;
+    // (The press that made this pick: a second ago or less. Kept as it was - the buttons never run from the cursor.)
+    if (lastPress && performance.now() - lastPress.t < 1000) this.press = [lastPress.x, lastPress.y];
     this.box.className = "quick-actions";
     const button = (it: ToolItem) => {
       const b = document.createElement("button");
@@ -348,17 +368,21 @@ export class QuickActions {
       }
     }
     const g = this.place.gap ?? 46;
-    const spots: [number, number][] = [
-      ...first,
+    const around = (g: number): [number, number][] => [
       [s[0], s[1] + g + hh],
       [s[0], s[1] - g - hh],
       [s[0] - g - hw, s[1]],
       [s[0] + g + hw, s[1]],
-    ].map((p) => clampToFree(p as [number, number], hw, hh));
+    ];
+    // (Further out last: the near ones all over where it was clicked.)
+    const spots: [number, number][] = [...first, ...around(g), ...around(g + 2 * CLEAR_OF_PRESS + 2 * hh)].map((p) => clampToFree(p as [number, number], hw, hh));
     // (Nor under a value box on the model - an extrude's distance, beside its arrow.)
     const boxes = [...document.querySelectorAll<HTMLElement>(".dim-widget")].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
     const clear = ([x, y]: [number, number]) => !boxes.some((r) => x + hw + 6 > r.left && x - hw - 6 < r.right && y + hh + 6 > r.top && y - hh - 6 < r.bottom);
-    const [x, y] = spots.find(clear) ?? spots[0];
+    // Nor where it was clicked: the next click there is on the model, not on a button.
+    const p = this.press;
+    const offPress = ([x, y]: [number, number]) => !p || Math.abs(p[0] - x) > hw + CLEAR_OF_PRESS || Math.abs(p[1] - y) > hh + CLEAR_OF_PRESS;
+    const [x, y] = spots.find((q) => clear(q) && offPress(q)) ?? spots.find(offPress) ?? spots.find(clear) ?? spots[0];
     this.box.style.transform = `translate(${Math.round(x - hw)}px, ${Math.round(y - hh)}px)`;
   }
 

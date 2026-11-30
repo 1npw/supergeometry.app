@@ -708,6 +708,13 @@ three.js view. Units are millimetres internally; the display unit is a setting.
   `polygon {center,radius,sides,angle}`, `spline {points,closed,mode}`,
   `polyline {points,closed}`; `construction: true` marks helper geometry.
   Sketch coordinates are 2D in the sketch plane (`xDir`, and `normal × xDir`).
+- A distance constraint (`type: "distance"`, `value`) ties: two points
+  (`pts`, each `{e, p}`: a curve's id and `a`, `b`, `c` for a centre, `k0`,
+  `k1`... for corners); a point and a line (`pts` one, `curves` the line); two
+  lines; a line and a closed shape (`curves: [line, shape]`, the gap square
+  across); or, with `prop: "x"` or `"y"`, a shape's centre from a side of the
+  shape round it (`pts`: the side's two ends, then the centre), measured along
+  X or Y only, the side kept square to that axis.
 - A region reference `{c, a}` is the region's centroid and area in sketch
   coordinates (it survives small edits).
 - Feature types: `sketch`, `extrude`, `revolve` (`axis`, `angle`, `travel`),

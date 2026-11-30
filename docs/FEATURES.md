@@ -25,6 +25,7 @@ Legend: ✅ done · 🚧 partial · ⬜ planned
 | Overlapping shapes split into selectable regions (with holes) | ✅ |
 | Live dimensions + type exact values while drawing | ✅ |
 | Edit size of a selected curve (length, W/H, radius, sides…) | ✅ |
+| A closed shape's distances from the face's edges (or the shape round it), typed and held | ✅ |
 | Snapping: grid, guide points (end/mid/center), guide lines (H/V alignment), 3D points, distant edges | ✅ |
 | Constraints (parallel, tangent, coincident…) + driving dimensions | ⬜ next (PlaneGCS) |
 

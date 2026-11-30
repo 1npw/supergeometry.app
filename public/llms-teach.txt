@@ -202,7 +202,7 @@ Needs: a block. Teaches: a sketch on a face, exact sizes, constraints, and cutti
 A block to work on, if there is none: a new project, **Draw**, **Rectangle**, two corners about 40 by 30 apart, **Exit**, type `20`, Enter.
 
 1. Tap the top face, then **Sketch** (the round button beside it, or on the line). The view turns to face it.
-2. **Draw**, **Circle**: click a centre on the face, move out, type `8` and Enter.
+2. **Draw**, **Circle**: click a centre on the face, move out, type `8` and Enter. Tap the tick to put the tool down, then tap the circle: two boxes show how far its centre is from the face's edges, along X and along Y. Type `10` in one and Enter: the circle moves to 10 from that edge, and stays there if the block is made bigger later.
 3. **Draw**, **Line**: draw a few lines; each click is a point, and clicking the first point again closes the shape and ends the line. To stop early, tap the tick: it ends the line and puts the tool down.
 4. Tap one of the lines. The line now shows its size on the line at the bottom: tap **Length**, type a number, Enter. That size is now a dimension: it is drawn on the sketch with arrows, and it holds. Click a dimension on the drawing to change it.
 5. Pick two lines (Shift + click the second), then **Constraints** on the line: its list has the ones that fit, such as Parallel, Perpendicular and Equal. Tap one. A small mark appears on both lines; point at a mark to see what it ties together.

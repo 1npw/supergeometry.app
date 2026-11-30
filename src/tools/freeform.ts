@@ -701,7 +701,9 @@ export class FreeformTool implements Tool {
     if (loops.length === 1) items.push({ type: "button", label: "Fill hole", icon: "fill", onClick: () => this.fillHoles(loops) });
     // A hole's rim picked: walls straight down from it to a plane tapped next, and a flat bottom there - only from
     // these edges (the whole surface's Fill to a plane below takes all of it, and ends the edit).
-    if (loops.length === 1 && !this.face)
+    // (Neither Fill to a plane with a cage point picked: shaping a point, it is not what is asked about.)
+    const pointPicked = this.picks.some((x) => x.kind === "vert");
+    if (loops.length === 1 && !this.face && !pointPicked)
       items.push({
         type: "button",
         label: "Fill to a plane…",
@@ -744,7 +746,7 @@ export class FreeformTool implements Tool {
         } as PanelItem]),
         // Or solid down to a plane (no thickness): finish the surface, then pick the plane. (A hole's rim picked: its
         // own Fill to a plane, above.)
-        ...(loops.length === 1 ? [] : [{
+        ...(loops.length === 1 || pointPicked ? [] : [{
           type: "button",
           label: "Fill to a plane…",
           icon: "fill",

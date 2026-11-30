@@ -4,7 +4,7 @@
 // the shape is the last edit's; deleting or rolling back an edit gives the
 // shape as it was before it.
 
-import type { Feature, FreeformEditFeature, FreeformFeature, Vec3 } from "./types";
+import type { Feature, FreeformEditFeature, FreeformFeature, FreeformLog, Vec3 } from "./types";
 
 /** A cage's points and faces counted: which cage a variable's moves were made for. */
 export function cageKey(c: { verts: Vec3[]; faces: number[][] }): string {
@@ -59,6 +59,47 @@ export function applyFreeformEdits<T extends Feature>(features: readonly T[]): T
     if (m?.p.follow) out = { ...out, exprs: { ...withoutFollow(f.exprs), ...m.exprs } };
     return withFollows(out);
   });
+}
+
+/**
+ * What an Edit Freeform made before edits kept their own list did, worked out from how it left the cage: Add detail
+ * (each one makes four faces of each), faces added or deleted, points moved, edges made sharp or smooth, Symmetry,
+ * Thickness. (Not how: a move and a turn of the same points read alike.)
+ */
+export function editSummary(features: readonly Feature[], id: string): FreeformLog {
+  const at = features.findIndex((f) => f.id === id);
+  const e = features[at] as FreeformEditFeature | undefined;
+  if (!e || e.type !== "freeformEdit") return [];
+  const before = applyFreeformEdits(features.slice(0, at)).find((f) => f.id === e.target) as FreeformFeature | undefined;
+  if (!before || before.type !== "freeform" || !before.cage) return [];
+  const out: FreeformLog = [];
+  const one = (op: string) => out.push({ op, n: 1 });
+  const a = before.cage;
+  const b = e.patch.cage;
+  if (b) {
+    let k = 0;
+    while (k < 4 && a.faces.length * 4 ** (k + 1) <= b.faces.length) k++;
+    if (k && a.faces.length * 4 ** k === b.faces.length) out.push({ op: "Add detail", n: k });
+    else if (b.faces.length > a.faces.length) one(`Add ${b.faces.length - a.faces.length} faces`);
+    else if (b.faces.length < a.faces.length) one(a.faces.length - b.faces.length > 1 ? `Delete ${a.faces.length - b.faces.length} faces` : "Delete face");
+    else if (b.verts.length === a.verts.length) {
+      const size = Math.max(1e-9, ...[0, 1, 2].map((i) => Math.max(...a.verts.map((v) => v[i])) - Math.min(...a.verts.map((v) => v[i]))));
+      const moved = b.verts.filter((v, i) => Math.hypot(v[0] - a.verts[i][0], v[1] - a.verts[i][1], v[2] - a.verts[i][2]) > size * 1e-6).length;
+      if (moved) one(moved > 1 ? `Move ${moved} points` : "Move point");
+    }
+    const key = (c: { creases?: [number, number][] }) => new Set((c.creases ?? []).map(([x, y]) => (x < y ? `${x},${y}` : `${y},${x}`)));
+    if (b.faces.length === a.faces.length) {
+      const ka = key(a);
+      const kb = key(b);
+      const sharp = [...kb].filter((x) => !ka.has(x)).length;
+      const smooth = [...ka].filter((x) => !kb.has(x)).length;
+      if (sharp) one(sharp > 1 ? `Sharp ${sharp} edges` : "Sharp edge");
+      if (smooth) one(smooth > 1 ? `Smooth ${smooth} edges` : "Smooth edge");
+    }
+  }
+  if (e.patch.symmetry && !before.symmetry) one("Symmetry");
+  if ("thickness" in e.patch && (e.patch.thickness ?? 0) !== (before.thickness ?? 0)) one("Thickness");
+  return out;
 }
 
 /** One step as its edits leave it (up to and with the edit `upto`, when given). */

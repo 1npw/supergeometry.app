@@ -1,5 +1,6 @@
 import { BETA_TYPES, mergingCommits } from "../doc/store";
 import { ungroupedSteps } from "../doc/historyGroups";
+import { editSummary } from "../doc/freeformEdits";
 import type { Feature, HistoryGroup } from "../doc/types";
 import { screenClass, watchScreenClass } from "../device";
 import type { FeatureError } from "../kernel/protocol";
@@ -1997,7 +1998,9 @@ export class UI {
       const del = iconButton("trash", "Delete", () => undefined);
       twoTap(del, `history:${f.id}`, () => h.remove(f.id));
       // A sketch's own steps fold out under it (closed by default) - and what a freeform, or an Edit Freeform, did.
-      const ffLog = f.type === "freeform" || f.type === "freeformEdit" ? (f.log ?? []) : [];
+      // (An Edit Freeform made before edits kept their list: one worked out from how it left the cage.)
+      const worked = f.type === "freeformEdit" && !f.log;
+      const ffLog = f.type === "freeform" ? (f.log ?? []) : f.type === "freeformEdit" ? (f.log ?? editSummary(features, f.id)) : [];
       const steps = f.type === "sketch" ? (f.log ?? []) : ffLog;
       if (steps.length) {
         const open = this.openSteps.has(f.id);
@@ -2066,7 +2069,7 @@ export class UI {
         if (ffLog.length > shownSteps.length) sub.append(el("div", "history-step more", `… ${ffLog.length - shownSteps.length} earlier`));
         for (const s of shownSteps) {
           const row = el("button", "history-step", `${s.op}${s.n > 1 ? ` ×${s.n}` : ""}`);
-          row.title = "Open this edit again";
+          row.title = worked ? "Worked out from how this edit left the shape (it was made before edits kept their steps). Tap to open it again" : "Open this edit again";
           row.addEventListener("click", () => h.edit(f.id));
           sub.append(row);
         }

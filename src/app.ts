@@ -45,7 +45,7 @@ import { add, dist, scale, xDirFor } from "./geom";
 import { entityWorldPolylines } from "./sketch/curves";
 import { FreeformTool } from "./tools/freeform";
 import { sectionPlane, SectionTool, type SectionState } from "./tools/section";
-import { SelectTool } from "./tools/select";
+import { groupCentre, SelectTool } from "./tools/select";
 import { BooleanOp } from "./tools/booleanOp";
 import { FeatureOp, sketchesUsed } from "./tools/featureOp";
 import { Vector3 } from "three";
@@ -1558,7 +1558,8 @@ export class App implements AppContext {
       case "faceFreeform":
         return this.setTool(faceFreeformTool(this, null, f, { inPlace: true }));
       case "moveFace": {
-        const target = f.face ? { face: f.face, plane: { origin: f.face.center, normal: f.face.normal, xDir: xDirFor(f.face.normal) } } : f.edge ? { edge: f.edge } : f.vertex ? { vertex: f.vertex } : null;
+        const group = f.faces?.length ? { faces: f.faces, axis: f.axis ?? ([0, 0, 1] as Vec3), center: groupCentre(f.faces) } : null;
+        const target = group ?? (f.face ? { face: f.face, plane: { origin: f.face.center, normal: f.face.normal, xDir: xDirFor(f.face.normal) } } : f.edge ? { edge: f.edge } : f.vertex ? { vertex: f.vertex } : null);
         if (target) return this.setTool(new MoveFaceOp(this, target, f));
         break;
       }

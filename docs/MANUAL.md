@@ -320,6 +320,15 @@ sketch. A sketch stays in view until every region of it is used.
   another face's plane) or **Delete** a face, fillet or chamfer: the
   neighbours carry on along their own surfaces until they meet, as if it was
   never there.
+- **A pocket, hole or boss as one piece** - pick all its faces (a pocket's
+  walls and floor, a boss's sides and top, a hole's round wall) and choose
+  **Move/Rotate Faces**: the gimbal moves it every way and its ring turns it
+  about its own direction. The place it left becomes plain face again; it keeps
+  its size where it goes. Moved straight into or out of its face, it stays
+  standing in that face: a pocket goes deeper or shallower, a boss taller or
+  shorter. Moved part off the body, what is off it is gone (a pocket becomes a
+  notch). **Delete Faces** with the same faces picked takes it away and leaves
+  the plain face, as if it was never made.
 - **Edges and corners** - a straight edge picked shows its Move/Rotate
   gimbal; the faces around it tilt to follow (Fillet / Chamfer are in the
   list). Every edit is checked: one that would tear the body open stops with a

@@ -888,6 +888,12 @@ export class SelectTool implements Tool {
     })();
     // A round face: its axis (from its mesh).
     const axis = info?.round && one ? roundAxis(app, s.body, s.face) : null;
+    // Faces to move as one piece: several of one body, or one round face (a hole's wall, a pin).
+    const group = (() => {
+      const fs = sel.filter((x): x is Extract<Sel, { kind: "face" }> => x.kind === "face");
+      if (fs.length !== sel.length || fs.some((x) => x.body !== s.body) || (one && (flat || !info?.round))) return null;
+      return faceGroup(app, fs);
+    })();
     // A face a Freeform Face step made: that step opens again to reshape it.
     const shaped = info?.step ? app.store.find(info.step) : undefined;
     const editFree: ToolItem[] = shaped?.type === "faceFreeform" && one ? [{ id: "editFreeform", label: "Edit Freeform", icon: "editFreeform", active: true, beta: true, run: () => {
@@ -902,8 +908,11 @@ export class SelectTool implements Tool {
     return [
       ...editFree,
       { id: "sketch", label: "Sketch", icon: "sketch", shortcut: "S", ...needFlat, run: () => this.sketchOnFace() },
-      // Moves just this face; the rest of the body stretches to follow.
-      { id: "move", label: "Move/Rotate Face", icon: "moveFace", shortcut: "M", ...needFlat, run: () => ref && info?.plane && app.setTool(new MoveFaceOp(app, { face: ref, plane: info.plane })) },
+      // One flat face: moves just it; the rest of the body stretches to follow. Several faces of one body (a pocket's
+      // walls and floor, a boss's sides and top), or a hole's round wall: moved as one piece, the old place closed up.
+      group
+        ? { id: "move", label: "Move/Rotate Faces", icon: "moveFace", shortcut: "M", run: () => app.setTool(new MoveFaceOp(app, group)) }
+        : { id: "move", label: "Move/Rotate Face", icon: "moveFace", shortcut: "M", ...needFlat, run: () => ref && info?.plane && app.setTool(new MoveFaceOp(app, { face: ref, plane: info.plane })) },
       // Scales just this face, within its plane; the sides tilt to follow.
       { id: "scale", label: "Scale Face", icon: "scale", ...needFlat, run: () => ref && info?.plane && app.setTool(new ScaleFaceOp(app, ref, info.plane)) },
       { id: "hole", label: "Hole", icon: "hole", ...needFlat, run: () => app.startHole() },
@@ -949,7 +958,7 @@ export class SelectTool implements Tool {
       { id: "replace", label: "Replace Face", icon: "replaceFace", ...needFlat, run: () => ref && app.setTool(new ReplaceFaceOp(app, ref)) },
       { id: "projs", label: "Project as Sketch", icon: "project", ...needFlat, run: () => this.projectFace("select") },
       // The neighbours extend to close the gap (fillets, chamfers, holes).
-      { id: "delete", label: "Delete Face", icon: "trash", shortcut: "Del", run: () => this.deleteGeom(s.body, { faces: faceRefs.filter((f) => f.body === s.body) }) },
+      { id: "delete", label: one ? "Delete Face" : "Delete Faces", icon: "trash", shortcut: "Del", run: () => this.deleteGeom(s.body, { faces: faceRefs.filter((f) => f.body === s.body) }) },
     ].filter((t) => flat || !flatOnly.has(t.id)) as ToolItem[];
   }
 
@@ -1671,6 +1680,44 @@ function withGroups(items: ToolItem[]): ToolItem[] {
 }
 
 /** A round face's axis, from its mesh: square to every normal on it, its radius in from its surface (out of a hole). */
+/**
+ * Faces of one body to move as one piece, and the way it stands: the direction most of them run along (a pocket's or
+ * a boss's walls run along it, its floor or top faces it; a hole's wall runs round it) - its gimbal's main axis.
+ */
+export function faceGroup(app: AppContext, fs: Extract<Sel, { kind: "face" }>[]): { faces: FaceRef[]; center: Vec3; axis: Vec3 } | null {
+  const b = app.view.body(fs[0]?.body ?? "");
+  const faces = fs.flatMap((x) => faceRefOf(app, x) ?? []);
+  if (!b || faces.length !== fs.length) return null;
+  const dirs = fs.flatMap((x): { d: Vec3; flat: boolean }[] => {
+    const info = b.faces[x.face];
+    if (info?.plane) return [{ d: norm(info.plane.normal), flat: true }];
+    const r = info?.round ? roundAxis(app, x.body, x.face) : null;
+    return r ? [{ d: norm(r.dir), flat: false }] : [];
+  });
+  // Each way: how many faces run along it (flat faces square to it, round ones round it), then how many face it.
+  let best: Vec3 = [0, 0, 1];
+  let most = -1;
+  for (const { d } of dirs) {
+    const along = dirs.filter((o) => (o.flat ? Math.abs(dot(o.d, d)) < 1e-3 : Math.abs(dot(o.d, d)) > 0.999)).length;
+    const facing = dirs.filter((o) => o.flat && Math.abs(dot(o.d, d)) > 0.999).length;
+    const score = along * 10 + facing;
+    if (score > most) (most = score), (best = d);
+  }
+  return { faces, center: groupCentre(faces), axis: best };
+}
+
+/** The middle of some faces, by their areas. */
+export function groupCentre(faces: FaceRef[]): Vec3 {
+  let a = 0;
+  const c: Vec3 = [0, 0, 0];
+  for (const f of faces) {
+    const w = f.area || 1;
+    a += w;
+    for (let k = 0; k < 3; k++) c[k] += f.center[k] * w;
+  }
+  return a ? (c.map((v) => v / a) as Vec3) : c;
+}
+
 export function roundAxis(app: AppContext, body: string, face: number): { origin: Vec3; dir: Vec3 } | null {
   const b = app.view.body(body);
   const info = b?.faces[face];

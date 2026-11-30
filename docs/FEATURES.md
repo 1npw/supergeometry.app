@@ -34,7 +34,7 @@ Legend: ✅ done · 🚧 partial · ⬜ planned
 |---|---|---|
 | Profile | Sketch, Move/Rotate, Scale Sketch, Patterns, **Extrude**, Axis ⊥, Plane offset, Text, Rotate, Mirror, Loft, Split, Revolve, Sweep, Offset Edge, Delete | ✅ |
 | Profile | Fill, Project as Sketch/Edge, Wrap & Emboss | ⬜ |
-| Face | Sketch, Move/Rotate, Scale, **Offset Face**, Fillet/Chamfer (face edges), Extrude, Shell, Axis ⊥, Plane offset, Patterns, Translate, Rotate, Mirror, Loft, Split, Revolve, Sweep, Project as Sketch, Offset Edge, Text, Delete | ✅ |
+| Face | Sketch, Move/Rotate (several faces: a pocket, hole or boss moved as one piece), Scale, **Offset Face**, Fillet/Chamfer (face edges), Extrude, Shell, Axis ⊥, Plane offset, Patterns, Translate, Rotate, Mirror, Loft, Split, Revolve, Sweep, Project as Sketch, Offset Edge, Text, Delete | ✅ |
 | Face | Align, Fill, Replace Face, Project as Edge | ⬜ |
 | Edge | **Fillet**, Chamfer, Move/Rotate, Axis along edge, Plane ⊥ edge, Translate, Rotate | ✅ |
 | Body | Move/Rotate, Scale, Translate, Patterns, Rotate, Mirror, Union/Subtract/Intersect, Split, Shell, Delete | ✅ |

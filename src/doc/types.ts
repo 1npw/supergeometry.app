@@ -582,6 +582,13 @@ export interface MoveFaceFeature extends FeatureBase {
   edge?: EdgeRef;
   /** One corner moves; the flat faces meeting there turn about their far edge to follow. */
   vertex?: { body: string; at: Vec3 };
+  /**
+   * A group of faces moved as one piece: a pocket's walls and floor, a hole's wall, a boss's sides and top. Taken out
+   * of the body (as Delete would), and what they made - the material they took away or added - put back moved.
+   */
+  faces?: FaceRef[];
+  /** The group's main direction (out of the face it stands in): its gimbal's third axis, the one it turns about. */
+  axis?: Vec3;
   translate: Vec3;
   rotate?: { origin: Vec3; axis: Vec3; angle: number };
 }

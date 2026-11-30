@@ -21,6 +21,8 @@ export const UPDATES: Update[] = [
     added: [
       "Sketch on a face: tap a closed shape (rectangle, circle, polygon, ellipse) and two boxes show how far its centre is from the face's edges, along X and along Y, to the nearest edge each way (a closed outline: from its nearest side). They follow it as you drag it. Type a value and press Enter to move it that far from that edge. It stays that far from that edge when the face is made bigger or smaller later.",
       "Sketch on a plane: a closed shape drawn inside a bigger closed shape shows the same boxes, measured to the bigger shape's sides, and stays that far from them when the bigger shape changes size.",
+      "Move a pocket, hole or boss: pick all its faces and choose Move/Rotate Faces. The gimbal moves it as one piece and turns it; the place it left becomes plain face again. Moved into or out of its face, it goes deeper or stands taller.",
+      "Delete Faces with all the faces of a pocket, hole or boss picked takes it away and leaves the plain face, as if it was never made.",
     ],
     fixed: [
       "Rounds on the rims of freeform bodies: a rim whose flat side is kept as a freeform patch, or is in several flat pieces, is made plain first. Such rims refused 0.3 or never finished at 1.",

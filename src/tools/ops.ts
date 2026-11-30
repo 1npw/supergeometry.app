@@ -2400,20 +2400,35 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
   private center: Vec3;
   private dragging: { from: ToolPointer; part: GimbalPart; t0: Vec3; a0: number; center: Vec3 } | null = null;
 
-  constructor(app: AppContext, target: { face: FaceRef; plane: PlaneDef } | { edge: EdgeRef } | { vertex: { body: string; at: Vec3 } }, existing?: MoveFaceFeature) {
+  constructor(
+    app: AppContext,
+    target: { face: FaceRef; plane: PlaneDef } | { edge: EdgeRef } | { vertex: { body: string; at: Vec3 } } | { faces: FaceRef[]; center: Vec3; axis: Vec3 },
+    existing?: MoveFaceFeature,
+  ) {
     const isFace = "face" in target;
     const isVertex = "vertex" in target;
-    const center = isFace ? target.face.center : isVertex ? target.vertex.at : target.edge.mid;
+    const isGroup = "faces" in target;
+    const center = isGroup ? target.center : isFace ? target.face.center : isVertex ? target.vertex.at : target.edge.mid;
     super(
       app,
       {
-        ...app.store.newIdentity("moveFace", isFace ? "Move Face" : isVertex ? "Move Vertex" : "Move Edge"),
+        ...app.store.newIdentity("moveFace", isGroup ? "Move Faces" : isFace ? "Move Face" : isVertex ? "Move Vertex" : "Move Edge"),
         type: "moveFace",
-        ...(isFace ? { face: target.face } : isVertex ? { vertex: target.vertex } : { edge: target.edge }),
+        ...(isGroup ? { faces: target.faces, axis: target.axis } : isFace ? { face: target.face } : isVertex ? { vertex: target.vertex } : { edge: target.edge }),
         translate: [0, 0, 0],
       },
       existing,
     );
+    if (isGroup) {
+      // A pocket, a hole, a boss moved as one piece: along any way, turned about its own direction (tilted it would
+      // no longer stand in its face).
+      const n = norm(target.axis);
+      const x = xDirFor(n);
+      this.axes = [x, cross(n, x), n];
+      this.gimbal = new Gimbal(app.view, { axes: this.axes, parts: (p) => p.kind !== "ring" || p.i === 2 });
+      this.center = this.feature.rotate?.origin ?? center;
+      return;
+    }
     if (isVertex) {
       // A point just moves (turning it about itself would do nothing).
       this.axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -2446,6 +2461,7 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
   }
 
   protected hint(): string {
+    if (this.feature.faces) return "Drag an arrow to move the faces as one piece, or the ring to turn them. You can type a value while dragging.";
     return "Drag an arrow to move the face, or an arc to tilt it. You can type a value while dragging.";
   }
 
@@ -2454,6 +2470,11 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
     // ΔX ΔY ΔZ only when changing a step opened from History.
     const xyz = this.existing ? (["X", "Y", "Z"] as const).map((l, i): PanelItem => this.num(`Δ${l}`, `translate.${i}`, "length")) : [];
     if (f.vertex) return xyz;
+    if (f.faces)
+      return [
+        ...xyz,
+        f.rotate ? this.num("Turn", "rotate.angle", "angle") : { type: "number", label: "Turn", value: 0, kind: "angle", onExpr: (e) => this.setExpr("rotate.angle", e), onInput: (v) => ((f.rotate = { origin: this.center, axis: this.axes[2], angle: v }), this.update()) },
+      ];
     return [
       ...xyz,
       f.rotate ? this.num("Tilt", "rotate.angle", "angle") : { type: "number", label: "Tilt", value: 0, kind: "angle", onExpr: (e) => this.setExpr("rotate.angle", e), onInput: (v) => ((f.rotate = { origin: this.center, axis: this.axes[0], angle: v }), this.update()) },

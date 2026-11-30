@@ -2566,6 +2566,12 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       let translate = f.translate;
       const move = (p: Vec3) => add(r ? rotateAbout(p, r.origin, r.axis, r.angle) : p, translate);
       const turn = (n: Vec3) => (r ? norm(sub(rotateAbout(add(r.origin, n), r.origin, r.axis, r.angle), r.origin)) : n);
+      if (f.faces?.length) {
+        const id = f.faces[0].body;
+        const body = need(bodies, id);
+        bodies.set(id, staysClosed(body, moveFaceGroup(body, f.faces.map((x) => resolveFace(body, x)), translate, r)));
+        return;
+      }
       if (f.face) {
         const body = need(bodies, f.face.body);
         const face = resolveFace(body, f.face);
@@ -6603,6 +6609,91 @@ function guardEdit(before: Shape3D | undefined, after: Shape3D, mayPart: boolean
     return fixOr("That edit would leave hair-thin faces - try a slightly different value");
   }
   return after;
+}
+
+/**
+ * Faces moved as one piece (a pocket, a hole, a boss): taken out of the body as Delete takes them, the gap closed by
+ * their neighbours; what they made - the material the feature took away, and the material it added - is the
+ * difference between the two, and it goes back in moved (and turned).
+ */
+function moveFaceGroup(body: Shape3D, faces: Face[], translate: Vec3, r?: { origin: Vec3; axis: Vec3; angle: number }): Shape3D {
+  if (len(translate) < 1e-12 && !r) return body;
+  let plain: Shape3D;
+  try {
+    plain = deleteBodyFaces(body, faces);
+  } catch {
+    // (One by one, as Delete does when they won't go together.)
+    plain = body;
+    try {
+      for (const g of faces) plain = deleteFace(plain, resolveSame(plain, g));
+    } catch {
+      throw new Error("These faces can't be taken out of the body to be moved - pick all the faces of one pocket, hole or boss");
+    }
+  }
+  const size = sizeOf(body);
+  const solids = (x: Shape3D): Shape3D[] => (isEmpty(x) ? [] : subShapes(x, "SOLID").map((s: any) => cast(s) as Shape3D).filter((s) => Math.abs(quickVolume(s)) > size ** 3 * 1e-9));
+  const added = solids(body.cut(plain));
+  const removed = solids(plain.cut(body));
+  if (!added.length && !removed.length) throw new Error("Those faces don't make a pocket, hole or boss of their own to move - pick all of its faces");
+  const moved = (s: Shape3D): Shape3D => {
+    let out = s.clone() as Shape3D;
+    if (r) out = out.rotate(r.angle, r.origin, r.axis) as Shape3D;
+    if (len(translate) > 1e-12) out = out.translate(translate) as Shape3D;
+    return out;
+  };
+  // Its foot - where it meets the face it stands in (a pocket's mouth, a boss's base): a move square to that face
+  // keeps it standing in it. A pocket pushed in goes deeper and stays open; a boss pulled out grows from its face
+  // (moved whole, the pocket was sealed inside the body, the boss left floating).
+  const tol = size * 1e-6;
+  const onPicked = (q: Vec3) => faces.some((g) => pointToShape(g, q) < tol);
+  const rooted = (piece: Shape3D): Shape3D => {
+    let out = moved(piece);
+    for (const g of piece.faces) {
+      if (g.geomType !== "PLANE") continue;
+      const { p } = pointOnFace(piece, g);
+      if (onPicked(p)) continue;
+      const n = norm(planeOf(g).normal);
+      const d = dot(translate, n);
+      if (Math.abs(d) < tol) continue;
+      const foot = moved(g as unknown as Shape3D) as unknown as Face;
+      const back = basicFaceExtrusion(foot, new Vector(scale(n, -d))) as Shape3D;
+      out = out.fuse(back) as Shape3D;
+    }
+    return out;
+  };
+  let out = plain;
+  for (const a of added) out = checkedBoolean("fuse", out, rooted(a));
+  for (const c of removed) out = checkedBoolean("cut", out, rooted(c));
+  // (The feature's foot back in its face: one face again, not a seam round it.)
+  try {
+    out = unify(out, size);
+  } catch {
+    /* as it is */
+  }
+  return out;
+}
+
+/** How far a point is from a shape (a face, an edge). */
+function pointToShape(shape: { wrapped: any }, q: Vec3): number {
+  const oc = getOC();
+  const d = new oc.BRepExtrema_DistShapeShape();
+  try {
+    d.LoadS1(shape.wrapped);
+    d.LoadS2(makeVertex(q).wrapped);
+    d.Perform();
+    return d.IsDone() ? d.Value() : Infinity;
+  } finally {
+    d.delete();
+  }
+}
+
+/** A face of one body, found again in a body made from it (where it is the same face, untouched). */
+function resolveSame(body: Shape3D, F: Face): Face {
+  const c = F.center.toTuple() as Vec3;
+  const a = trueArea(F);
+  const g = body.faces.find((x) => dist(x.center.toTuple() as Vec3, c) < sizeOf(body) * 1e-6 && Math.abs(trueArea(x) - a) <= a * 1e-6);
+  if (!g) throw new Error("gone");
+  return g;
 }
 
 function staysClosed(before: Shape3D, after: Shape3D): Shape3D {

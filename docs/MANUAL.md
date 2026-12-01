@@ -206,7 +206,9 @@ the body, in any sketch, and onto the body's corners - lit yellow under the poin
 line goes on). A line lying on a flat face is also a curve of the sketch: with that face's edges it makes closed
 shapes (a line from one corner of the face to another: two), which light up and extrude like any drawn shape, onto
 the body - one in the open beside the face (the triangle above a step, from its top corner to the far corner of the
-low part) extruded in, with Auto, fills it. The sketch's plane is the flat face its first line lies in. Either way, tap the first point again, or **Close**, to close it. The open
+low part) extruded in, with Auto, fills it. The sketch's plane comes from its first line, as a plane through 3 points would (none is made): through
+its first three points not in a line - a triangle between three corners, on a face or across the open, is a closed
+shape - or, for a single straight piece, the flat face it lies in. Either way, tap the first point again, or **Close**, to close it. The open
 end of a line drawn before lights up green under the pointer: a tap starts a line there, or joins the one under way to
 it, so a shape left open can be closed. A closed line cuts the
 body's faces along it, so the patch inside is a face of its own to push, pull, colour or delete. The line is a spline

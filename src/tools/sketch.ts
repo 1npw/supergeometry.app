@@ -2758,14 +2758,16 @@ export class SketchTool implements Tool {
     bd.straight.push(straight);
     bd.last = here;
     if (this.planeLoose) {
-      this.planeLoose = false;
-      if (bd.marks.length === 2) this.planeOfPiece(bd.pts[0], bd.pts[bd.pts.length - 1], bd.body);
+      const taps = bd.marks.map((i) => bd.pts[i]);
+      if (taps.length === 2) this.planeOfPiece(taps[0], taps[1], bd.body);
+      else if (taps.length >= 3 && this.planeThrough(taps)) this.planeLoose = false;
     }
     this.bdPreview = null;
     this.commitBodyLine(false);
     // Joined to a line drawn before: this one ends there (and if that closes a loop, the faces are cut along it).
     // (Snapped to a point or a vertex, it goes on.)
     if (end) {
+      this.planeLoose = false;
       this.bd = null;
       this.endLit = null;
       this.clearBodyLine();
@@ -2949,6 +2951,7 @@ export class SketchTool implements Tool {
   private closeBodyLine(): void {
     const bd = this.bd;
     if (!bd) return;
+    this.planeLoose = false;
     const way = this.wayToStart();
     if (way) bd.pts.push(...way.slice(1));
     // (Its last point exactly on the first.)
@@ -3006,6 +3009,7 @@ export class SketchTool implements Tool {
 
   /** The line under way left as it is: the next press starts another. */
   private endBodyLine(): void {
+    this.planeLoose = false;
     this.bdPreview = null;
     if (this.bd?.frame) cancelAnimationFrame(this.bd.frame);
     if (this.bd?.pressing) this.commitBodyLine(false);
@@ -4094,8 +4098,49 @@ export class SketchTool implements Tool {
     this.app.view.grid.setPlane(this.plane);
   }
 
-  /** The sketch's plane, from the first tap, may yet be taken from the face the line's first piece lies in. */
+  /**
+   * The sketch's plane, from the first tap, may yet be taken from the line: from the face its first piece lies in, and
+   * from the first three of its points not in line, while the first line is drawn.
+   */
   private planeLoose = false;
+
+  /**
+   * The plane through the first three of the points not in one line - the sketch's plane from then on (through the first,
+   * facing the eye, x the screen's right). A triangle from a corner down an edge two faces share and along one of them
+   * kept the other face's plane, the first piece being in both; one through the open between three corners (a slanted
+   * plane no face has) kept the plane of the face under its first tap - its lines off the plane, they made no shape.
+   * False if they are all in one line.
+   */
+  private planeThrough(pts: Vec3[]): boolean {
+    const a = pts[0];
+    const ab = sub3(pts[1], a);
+    const L = Math.hypot(...ab);
+    if (!(L > 1e-9)) return false;
+    let n: Vec3 | null = null;
+    for (let k = 2; k < pts.length && !n; k++) {
+      const ac = sub3(pts[k], a);
+      const c: Vec3 = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
+      const m = Math.hypot(...c);
+      // (Out of line by more than half a degree: nearer in line than that, the plane round it would be anyone's.)
+      if (m > L * Math.hypot(...ac) * 0.01) n = scale3(c, 1 / m);
+    }
+    if (!n) return false;
+    const cam = this.app.view.cam.camera;
+    const fwd = new Vector3();
+    cam.getWorldDirection(fwd);
+    if (n[0] * fwd.x + n[1] * fwd.y + n[2] * fwd.z > 0) n = scale3(n, -1);
+    const r = new Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+    let x: Vec3 = sub3([r.x, r.y, r.z], scale3(n, dot([r.x, r.y, r.z], n)));
+    if (Math.hypot(...x) < 1e-6) x = Math.abs(n[0]) < 0.9 ? sub3([1, 0, 0], scale3(n, n[0])) : sub3([0, 1, 0], scale3(n, n[1]));
+    x = scale3(x, 1 / Math.hypot(...x));
+    this.plane = { origin: a, normal: n, xDir: x };
+    this.replaned = true;
+    this.app.view.grid.setPlane(this.plane);
+    return true;
+  }
+
+  /** The plane was taken again while the first line was drawn: the next save of the sketch carries it. */
+  private replaned = false;
 
   /**
    * The first piece of a new sketch's first line: the flat face of the body whose plane both its ends lie in - the
@@ -4133,6 +4178,7 @@ export class SketchTool implements Tool {
     if (Math.hypot(...x) < 1e-6) x = Math.abs(n[0]) < 0.9 ? sub3([1, 0, 0], scale3(n, n[0])) : sub3([0, 1, 0], scale3(n, n[1]));
     x = scale3(x, 1 / Math.hypot(...x));
     this.plane = { origin: a, normal: n, xDir: x };
+    this.replaned = true;
     this.app.view.grid.setPlane(this.plane);
   }
 
@@ -5870,7 +5916,10 @@ export class SketchTool implements Tool {
     const wasNow = new Map(this.entities.map((e) => [e.id, e]));
     const refs = [...(this.sketch?.refs ?? []).filter((r) => wasNow.get(r.id) === entities.find((e) => e.id === r.id) || JSON.stringify(wasNow.get(r.id)) === JSON.stringify(entities.find((e) => e.id === r.id))), ...this.newRefs].filter((r) => entities.some((e) => e.id === r.id));
     this.newRefs = [];
-    const patch = { entities, constraints: cs.length ? cs : undefined, log, links: links.length ? links : undefined, fills: fills?.length ? fills : undefined, repeats: repeats?.length ? repeats : undefined, refs: refs.length ? refs : undefined };
+    // (Its plane taken again from the line under way - see planeThrough: saved with the curves now on it, in one step.)
+    const replaned = this.replaned && this.plane ? { plane: this.plane } : {};
+    this.replaned = false;
+    const patch = { ...replaned, entities, constraints: cs.length ? cs : undefined, log, links: links.length ? links : undefined, fills: fills?.length ? fills : undefined, repeats: repeats?.length ? repeats : undefined, refs: refs.length ? refs : undefined };
     // Lines drawn on a body (Body draw): a Body draw step for each body, in the same step as the lines - it lays them
     // onto the faces and splits them; one whose lines are all gone goes with them.
     const withDraws = (fs: Feature[], sid: string): Feature[] => {

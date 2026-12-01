@@ -199,9 +199,10 @@ to close, which ends the line), Arc (two ends, then the bend - or by centre; an 
 is cleaned up into a few lines, arcs and smooth curves, corners kept, so an extrusion
 gets a handful of faces, not hundreds; end where you began to close it), **3D Sketch** (also offered when a sketch
 starts, beside XY, XZ, YZ and Plane, with no plane to pick: straight lines between points on a body, a wireframe -
-the body itself is left as it is. Tap points on the body, turning the view between taps to reach any side: from each
+the body itself is left as it is. Tap points on the body - or go on to another body, a wireframe between them - turning
+the view between taps to reach any side: from each
 to the next the line is straight, through space. Each point snaps onto the body's corners and onto the points of 3D
-Sketch lines already drawn on it, in any sketch - lit yellow under the pointer. The sketch's plane comes from its
+Sketch lines already drawn, in any sketch and on any body - lit yellow under the pointer. The sketch's plane comes from its
 first line, as a plane through 3 points would (none is made): through its first three points not in a line - or, for
 a single straight piece, the flat face it lies in. Lines lying on that plane are curves of the sketch like any other: a
 loop of them is a closed shape, and so is a line from one corner of a flat face there to another, with the face's

@@ -48,6 +48,19 @@ const tetra = (d: Vec3) => {
   check("a wireframe cube with a diagonal across a side: a solid of 1000, six faces, sound", !errors.length && !!h && h.healthy && Math.abs(h.volume - 1000) < 1e-3 && g!.faces.length === 6, { errors, v: h?.volume, faces: g?.faces.length });
 }
 {
+  // Between two bodies: a second block 20 off to the right (x 60 to 100); the corners of the facing sides joined -
+  // each side's square drawn on its own body, four lines across the gap. A solid of 20 x 30 x 20 = 12000 between them.
+  const side = (x: number, on: string) => {
+    const q: Vec3[] = [[x, 0, 0], [x, 30, 0], [x, 30, 20], [x, 0, 20]];
+    return q.map((p, i) => ({ ...straight(p, q[(i + 1) % 4]), on }) as SketchEntity);
+  };
+  const across = ([[0, 0], [30, 0], [30, 20], [0, 20]] as const).map(([y, z]) => straight([40, y, z], [60, y, z]));
+  const { errors } = await after([...block("b", 40, 30, 20), ...block("c", 40, 30, 20, [60, 0, 0]), sk([...side(40, "b"), ...side(60, "c"), ...across]), gen], "b");
+  const g = bodies().get("g");
+  const h = g && health(g);
+  check("between two blocks: their facing sides' corners joined - a solid of 12000 across the gap, sound", !errors.length && !!h && h.healthy && Math.abs(h.volume - 12000) < 1e-3 && g!.faces.length === 6, { errors, v: h?.volume, faces: g?.faces.length });
+}
+{
   const { errors } = await after([...block("b", 40, 30, 20), sk([straight([0, 0, 20], [40, 0, 20]), straight([40, 0, 20], [40, 30, 20])]), gen], "b");
   check("lines that close nothing: the step says so", errors.some((e) => /no closed shapes/.test(e)), { errors });
 }

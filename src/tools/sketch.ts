@@ -117,7 +117,7 @@ const HINTS: Record<Kind, string> = {
   line: "Tap to place points. Closing a shape ends the line; a double tap ends it sooner.",
   arc: isCoarse ? "Drag from one end of the arc to the other, then drag to bend it." : "Click where the arc starts and ends, then a third point to bend it.",
   spline: "Tap points for the curve to pass through. Tap the first point to close it, or double-tap to stop.",
-  bodyDraw: "Tap points on a body: from each to the next the line is straight, through space. A point snaps onto the body's corners and the points of lines drawn before (lit yellow). Tap the first point again (or Close) to close it; tap the open end of a line drawn before and it joins it; a double tap ends it. Drag to turn the view.",
+  bodyDraw: "Tap points on a body, or on another to go on to it: from each to the next the line is straight, through space. A point snaps onto the body's corners and the points of lines drawn before (lit yellow). Tap the first point again (or Close) to close it; tap the open end of a line drawn before and it joins it; a double tap ends it. Drag to turn the view.",
   rect: "Tap one corner, then the opposite corner.",
   circle: "Tap the centre, then tap again to set the size.",
   ellipse: "Tap the centre, then the end of the long side, then tap to set the width.",
@@ -2614,9 +2614,10 @@ export class SketchTool implements Tool {
    * curves in the sketch are made again at each tap.
    */
   private bd: {
-    body: string;
-    /** The points tapped, in order. */
+    /** The points tapped, in order, and the body each is on (a line goes on from one body to another: a wireframe
+     * between them). */
     pts: Vec3[];
+    bodies: string[];
     /** Its curves in the sketch so far (replaced at the next tap). */
     ids: string[];
     /** The pointer is on the first point (the line closes there): it is lit, and the way to it shown. */
@@ -2628,8 +2629,8 @@ export class SketchTool implements Tool {
   private bdMat: LineMaterial | null = null;
 
   /**
-   * 3D Sketch: a tap on the body places a point, and the line goes to it straight from the last one. The first point
-   * tapped again closes it; a double tap ends it there.
+   * 3D Sketch: a tap on a body places a point, and the line goes to it straight from the last one - on the same body
+   * or another. The first point tapped again closes it; a double tap ends it there.
    */
   private tapBodyPoint(p: ToolPointer, count: number): void {
     if (count >= 2) {
@@ -2640,15 +2641,15 @@ export class SketchTool implements Tool {
     if (!hit) return;
     const mesh = this.app.view.body(hit.body);
     if (!mesh) return;
-    if (this.bd && (this.bd.ids.some((id) => !this.entities.some((e) => e.id === id)) || this.bd.body !== hit.body)) this.endBodyLine();
+    if (this.bd && this.bd.ids.some((id) => !this.entities.some((e) => e.id === id))) this.endBodyLine();
     // On an end of a line drawn before (one nothing goes on from): exactly there - started from it, or joined to it.
-    // Else on a point of a 3D Sketch line already drawn on the body (any sketch's), or one of the body's corners.
+    // Else on a point of a 3D Sketch line already drawn (any sketch's, on any body), or one of the body's corners.
     const end = this.endNear(p.x, p.y, p.tol, hit);
     const here = end ?? this.snapNear(p.x, p.y, p.tol, hit) ?? hit.point;
     const bd = this.bd;
     if (!bd) {
       this.planeFromFirst(here, hit.tri, mesh);
-      this.bd = { body: hit.body, pts: [here], ids: [], near: false };
+      this.bd = { pts: [here], bodies: [hit.body], ids: [], near: false };
       this.endLit = null;
       this.snapLit = null;
       this.drawBodyLine();
@@ -2660,8 +2661,10 @@ export class SketchTool implements Tool {
     const last = bd.pts[bd.pts.length - 1];
     if (Math.hypot(here[0] - last[0], here[1] - last[1], here[2] - last[2]) < this.app.view.cam.worldPerPixel(this.app.view.height) * 0.5) return;
     bd.pts.push(here);
+    bd.bodies.push(hit.body);
     if (this.planeLoose) {
-      if (bd.pts.length === 2) this.planeOfPiece(bd.pts[0], bd.pts[1], bd.body);
+      // (A flat face holding both ends: of the first body, else of the second.)
+      if (bd.pts.length === 2) for (const b of new Set(bd.bodies)) if (this.planeLoose && this.planeOfPiece(bd.pts[0], bd.pts[1], b)) break;
       else if (bd.pts.length >= 3 && this.planeThrough(bd.pts)) this.planeLoose = false;
     }
     this.bdPreview = null;
@@ -2679,16 +2682,16 @@ export class SketchTool implements Tool {
   }
 
   /**
-   * The ends of the sketch's lines on the body, drawn before, that nothing goes on from (the line under way's own
+   * The ends of the sketch's 3D lines drawn before (on any body) that nothing goes on from (the line under way's own
    * not counted): where a tap starts a line, or joins the one under way to them - to close a shape left open.
    */
-  private bodyEnds(body: string): Vec3[] {
+  private bodyEnds(): Vec3[] {
     const plane = this.plane;
     if (!plane) return [];
     const own = new Set(this.bd?.ids ?? []);
     const ends: { p: Vec3; own: boolean }[] = [];
     for (const e of this.entities) {
-      if (e.kind !== "spline" || e.on !== body || e.closed || e.points.length < 2) continue;
+      if (e.kind !== "spline" || !e.on || e.closed || e.points.length < 2) continue;
       for (const k of [0, e.points.length - 1]) {
         const w = toWorld(plane, e.points[k]);
         const z = e.z?.[k] ?? 0;
@@ -2706,7 +2709,7 @@ export class SketchTool implements Tool {
    * over - not one round the back that only lines up with it on the screen.
    */
   private endNear(x: number, y: number, tol: number, hit: { body: string; point: Vec3 }): Vec3 | null {
-    return this.nearestOf(x, y, tol, hit, this.bodyEnds(hit.body));
+    return this.nearestOf(x, y, tol, hit, this.bodyEnds());
   }
 
   /**
@@ -2720,7 +2723,11 @@ export class SketchTool implements Tool {
     return this.nearestOf(x, y, tol, hit, pts);
   }
 
-  /** What Line snaps to on the body (kept while nothing they come from changes: worked out once, not each frame). */
+  /**
+   * What a point snaps to: the ends of every 3D Sketch line's pieces (any sketch's, on any body - a wireframe goes on
+   * from one body to the next) and the corners of the body under the pointer. (Kept while nothing they come from
+   * changes: worked out once, not each frame.)
+   */
   private snapTargets(body: string): Vec3[] {
     const mesh = this.app.view.body(body);
     const key = [body, this.entities, this.app.store.features, mesh, this.plane];
@@ -2733,7 +2740,7 @@ export class SketchTool implements Tool {
     const ends = (entities: SketchEntity[], plane: PlaneDef | null | undefined) => {
       if (!plane) return;
       for (const e of entities) {
-        if (e.kind !== "spline" || e.on !== body || e.points.length < 2) continue;
+        if (e.kind !== "spline" || !e.on || e.points.length < 2) continue;
         for (const k of e.closed ? [0] : [0, e.points.length - 1]) {
           const w = toWorld(plane, e.points[k]);
           const z = e.z?.[k] ?? 0;
@@ -2824,7 +2831,7 @@ export class SketchTool implements Tool {
         return this.drawBodyLine();
       }
       const hit = at && this.app.view.surfaceAt(at.x, at.y);
-      const on = !!hit && hit.body === bd.body;
+      const on = !!hit;
       // On an open end of another line: the way goes onto it, and it lights up - a tap joins the line to it. (On a
       // point or corner it snaps to, the same - lit yellow.)
       const end = on ? this.endNear(at!.x, at!.y, tol, hit!) : null;
@@ -2855,7 +2862,7 @@ export class SketchTool implements Tool {
     const plane = this.plane;
     const flat = (q: Vec3) => q[0] * plane.normal[0] + q[1] * plane.normal[1] + q[2] * plane.normal[2] - (plane.origin[0] * plane.normal[0] + plane.origin[1] * plane.normal[1] + plane.origin[2] * plane.normal[2]);
     // (A spline through two points is straight. One point and the next made the same way: exactly end to end.)
-    const es: SketchEntity[] = bd.pts.slice(1).map((b, k) => ({ id: uid(), kind: "spline", points: [toPlane(plane, bd.pts[k]), toPlane(plane, b)], z: [flat(bd.pts[k]), flat(b)], closed: false, mode: "fit", on: bd.body }));
+    const es: SketchEntity[] = bd.pts.slice(1).map((b, k) => ({ id: uid(), kind: "spline", points: [toPlane(plane, bd.pts[k]), toPlane(plane, b)], z: [flat(bd.pts[k]), flat(b)], closed: false, mode: "fit", on: bd.bodies[k] }));
     const cs: SketchConstraint[] = [];
     const end = (e: SketchEntity): PointRef => ({ e: e.id, p: `k${e.kind === "spline" ? e.points.length - 1 : 0}` });
     const start = (e: SketchEntity): PointRef => ({ e: e.id, p: "k0" });
@@ -4032,14 +4039,14 @@ export class SketchTool implements Tool {
    * made no shape with the back face's edges. Several faces' planes have both ends (the piece along an edge): the one
    * it is on now stays, else the one facing the eye most.
    */
-  private planeOfPiece(a: Vec3, b: Vec3, body: string): void {
+  private planeOfPiece(a: Vec3, b: Vec3, body: string): boolean {
     const plane = this.plane;
     const mesh = this.app.view.body(body);
-    if (!plane || !mesh) return;
+    if (!plane || !mesh) return false;
     const size = Math.max(1e-9, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
     const tol = Math.max(1e-6, size * 1e-6);
     const off = (n: Vec3, o: Vec3, p: Vec3) => Math.abs(dot(sub3(p, o), n));
-    if (off(plane.normal, plane.origin, b) < tol) return;
+    if (off(plane.normal, plane.origin, b) < tol) return true;
     const fwd = new Vector3();
     this.app.view.cam.camera.getWorldDirection(fwd);
     let best: Vec3 | null = null;
@@ -4051,7 +4058,7 @@ export class SketchTool implements Tool {
       const toEye = -(n[0] * fwd.x + n[1] * fwd.y + n[2] * fwd.z);
       if (Math.abs(toEye) > facing) (facing = Math.abs(toEye)), (best = n);
     }
-    if (!best) return;
+    if (!best) return false;
     let n: Vec3 = best[0] * fwd.x + best[1] * fwd.y + best[2] * fwd.z > 0 ? scale3(best, -1) : best;
     const ln = Math.hypot(...n);
     n = scale3(n, 1 / ln);
@@ -4062,6 +4069,7 @@ export class SketchTool implements Tool {
     this.plane = { origin: a, normal: n, xDir: x };
     this.replaned = true;
     this.app.view.grid.setPlane(this.plane);
+    return true;
   }
 
   // -------------------------------------------------------------- snapping

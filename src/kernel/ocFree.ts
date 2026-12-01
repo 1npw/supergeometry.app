@@ -184,7 +184,8 @@ function sweptFace(f: Face): boolean {
  * on those calls (0.77 µs a point, the point itself 0.38 µs on a plain surface). Read from memory, they are the very
  * same numbers. Null where the kernel's objects can't be read so (another build of it): then they are asked.
  */
-type Heap = { f64(): Float64Array; index(obj: object): number };
+/** `f64(top)`: the memory as numbers, reaching at least to number `top`. */
+type Heap = { f64(top: number): Float64Array; index(obj: object): number };
 let heapOf: { oc: object; heap: Heap | null } | null = null;
 function kernelHeap(): Heap | null {
   const oc = getOC() as any;
@@ -194,8 +195,9 @@ function kernelHeap(): Heap | null {
     const mem = oc.wasmMemory as WebAssembly.Memory | undefined;
     if (mem) {
       let h = new Float64Array(mem.buffer);
-      // (Memory grown since, the old view is empty: a new one.)
-      const f64 = () => (h.length ? h : (h = new Float64Array(mem.buffer)));
+      // (Memory grown since: a new view. The old one is empty - or, where the memory is shared between threads,
+      // as long as it was, short of what was made since.)
+      const f64 = (top: number) => (h.length > top ? h : (h = new Float64Array(mem.buffer)));
       // Where an object's address is kept: found on a point made for it, and checked on each kind read so.
       const probe = [new oc.gp_Pnt(1.25, -2.5, 3.75), new oc.gp_Vec(-4.5, 5.25, 6.125), new oc.gp_Pnt2d(7.5, -8.25), new oc.gp_Vec2d(-9.75, 10.5)];
       try {
@@ -206,7 +208,7 @@ function kernelHeap(): Heap | null {
           probe.every((o, i) => {
             const r = o[own[0]];
             const at = r && typeof r[k] === "number" && r[k] % 8 === 0 ? r[k] / 8 : -1;
-            return at > 0 && want[i].every((x, j) => f64()[at + j] === x);
+            return at > 0 && want[i].every((x, j) => f64(at + j)[at + j] === x);
           });
         const field = rec ? Object.keys(rec).find(fits) : undefined;
         if (field) {
@@ -251,10 +253,11 @@ function faceSums(f: Face, R: Vec3, size: number): Sums {
   // (Their coordinates read from the kernel's memory where that can be done: see kernelHeap.)
   const heap = kernelHeap();
   const [ip, iN, iq, id] = heap ? [p, n, q, d].map((o) => heap.index(o)) : [-1, -1, -1, -1];
-  const qX = heap ? () => heap.f64()[iq] : () => q.X();
-  const qY = heap ? () => heap.f64()[iq + 1] : () => q.Y();
-  const dX = heap ? () => heap.f64()[id] : () => d.X();
-  const dY = heap ? () => heap.f64()[id + 1] : () => d.Y();
+  const top = Math.max(ip, iN, iq, id) + 2;
+  const qX = heap ? () => heap.f64(top)[iq] : () => q.X();
+  const qY = heap ? () => heap.f64(top)[iq + 1] : () => q.Y();
+  const dX = heap ? () => heap.f64(top)[id] : () => d.X();
+  const dY = heap ? () => heap.f64(top)[id + 1] : () => d.Y();
   const ex = new oc.TopExp_Explorer(f.wrapped, oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
   const intervals = (count: number, fill: (arr: InstanceType<typeof oc.NCollection_Array1_double>) => void) => {
     const arr = new oc.NCollection_Array1_double(1, count + 1);
@@ -357,7 +360,7 @@ function faceSums(f: Face, R: Vec3, size: number): Sums {
         else g.Normal(c + h * x, o, p, n);
         let nx: number, ny: number, nz: number, X: number, Y: number, Z: number;
         if (heap) {
-          const H = heap.f64();
+          const H = heap.f64(top);
           nx = H[iN];
           ny = H[iN + 1];
           nz = H[iN + 2];

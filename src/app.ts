@@ -522,6 +522,7 @@ export class App implements AppContext {
     // A tool picked while History is playing: the playing ends (the project is shown again as it is).
     if (tool) this.timelapse.exit();
     this.tool.exit?.();
+    this.light(null);
     this.tool = next;
     this.input.handler = next;
     // The pointer's shape was the last tool's (a hand over a picked body that can be dragged): it stayed a hand
@@ -1259,7 +1260,16 @@ export class App implements AppContext {
   }
 
   private refreshHighlights(): void {
-    this.view.setHighlights(this.selection, this.hover);
+    this.view.setHighlights(this.selection, this.lit.length ? [...(this.hover ? [this.hover] : []), ...this.lit] : this.hover);
+  }
+
+  /** Lit as the pointer is on the model is: a word of the bottom line the pointer is over (XY, Body draw). */
+  private lit: Sel[] = [];
+
+  light(sels: Sel[] | null): void {
+    if (!sels?.length && !this.lit.length) return;
+    this.lit = sels ?? [];
+    this.refreshHighlights();
   }
 
   // ------------------------------------------------------------ history

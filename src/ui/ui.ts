@@ -61,6 +61,8 @@ export interface ToolItem {
    * of points, flat) drawn dashed on the model while the pointer is over it.
    */
   peek?: () => number[];
+  /** The pointer over it (true) and off it: what it is for lit on the model (XY's plane, Body draw's bodies). */
+  hover?(on: boolean): void;
   /** On the wheel, a tap opens a box by it to type a number into (`run` is what a column or menu does instead). */
   value?: { now: string; put(v: number): void; /** Whole numbers only (a drag steps by 1). */ int?: boolean; /** The least and most it can be. */ min?: number; max?: number };
   /** Its kinds go round the wheel in the order listed (Solid, 25%, 50%, 75%), not most used first. */

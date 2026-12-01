@@ -1231,6 +1231,7 @@ export class SketchTool implements Tool {
 
   private beginDrawing(): void {
     this.phase = "draw";
+    this.app.light(null);
     this.app.view.setOriginPlanesVisible(false);
     const p = this.plane!;
     this.app.view.grid.setPlane(p);
@@ -1298,13 +1299,17 @@ export class SketchTool implements Tool {
       // Where to draw: the origin planes, the project's own planes (all of them, in a list), or on a body's faces
       // (Body draw needs no plane). A plane or a flat face can be tapped in the view as well.
       const planes = app.store.features.filter((f) => f.type === "plane" && !f.suppressed && !f.rolledBack && app.view.planeOf(f.id));
+      // The pointer over one: what it is lit in the view - the plane in its colour with a yellow frame (the project's
+      // planes, all of them, over Plane), the bodies over Body draw.
+      const light = (sels: () => Sel[]) => (on: boolean) => app.light(on && this.phase === "plane" ? sels() : null);
+      const plane = (id: string) => light(() => [{ kind: "plane", id }]);
       app.ui.setTools([
         exit,
-        { id: "where-XY", label: "XY", sub: "Floor", icon: "plane", run: () => this.usePlane("XY") },
-        { id: "where-XZ", label: "XZ", sub: "Front", icon: "plane", run: () => this.usePlane("XZ") },
-        { id: "where-YZ", label: "YZ", sub: "Side", icon: "plane", run: () => this.usePlane("YZ") },
-        ...(planes.length ? [{ id: "where-plane", label: "Plane", icon: "planeOffset", children: planes.map((f) => ({ id: `where-${f.id}`, label: f.name, icon: "plane", run: () => this.usePlane(f.id) }) as ToolItem) } as ToolItem] : []),
-        { id: "where-body", label: "Body draw", sub: "on a body's faces", icon: "bodyDraw", run: () => this.startBodyDraw() },
+        { id: "where-XY", label: "XY", sub: "Floor", icon: "plane", hover: plane("XY"), run: () => this.usePlane("XY") },
+        { id: "where-XZ", label: "XZ", sub: "Front", icon: "plane", hover: plane("XZ"), run: () => this.usePlane("XZ") },
+        { id: "where-YZ", label: "YZ", sub: "Side", icon: "plane", hover: plane("YZ"), run: () => this.usePlane("YZ") },
+        ...(planes.length ? [{ id: "where-plane", label: "Plane", icon: "planeOffset", hover: light(() => planes.map((f) => ({ kind: "plane", id: f.id }) as Sel)), children: planes.map((f) => ({ id: `where-${f.id}`, label: f.name, icon: "plane", hover: plane(f.id), run: () => this.usePlane(f.id) }) as ToolItem) } as ToolItem] : []),
+        { id: "where-body", label: "Body draw", sub: "on a body's faces", icon: "bodyDraw", hover: light(() => app.view.shownBodies.map((body) => ({ kind: "body", body }) as Sel)), run: () => this.startBodyDraw() },
       ]);
       app.ui.setBottom([]);
       return;
@@ -3885,6 +3890,7 @@ export class SketchTool implements Tool {
     this.plane = GROUND;
     this.planeFromBody = true;
     this.phase = "draw";
+    this.app.light(null);
     this.app.view.setOriginPlanesVisible(false);
     this.app.ui.showPanel(null);
     this.setKind("bodyDraw");

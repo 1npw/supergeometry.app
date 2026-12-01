@@ -66,6 +66,8 @@ interface Word {
   key: string;
   /** What it would do to the pick, as dashed lines on the model, shown while the pointer is over it. */
   peek?: () => number[];
+  /** The pointer over it and off it (the tool's own `hover`). */
+  hover?: (on: boolean) => void;
   /** A group with something picked: its other tools - not for this pick as it is, each asks for its own as it starts - under the pick's own in its list. */
   rest?: Word[];
   /** In a row of its own in the list it is in, under the first, with this name over it. */
@@ -446,6 +448,7 @@ export class Sentence {
       kids: kids.length ? kids : undefined,
       soon: it.soon,
       peek: it.peek,
+      hover: it.hover,
       first: !!it.variantsWhenActive && !!it.run,
       value: v ? { now: Number(v.now) || 0, text: v.now, kind: v.int ? "int" : "number", put: (n) => v.put(n), min: v.min, max: v.max } : undefined,
     };
@@ -991,10 +994,15 @@ export class Sentence {
       if (e.pointerType === "touch") return;
       const segs = word().peek?.();
       this.host.peek(segs?.length ? segs : null);
+      word().hover?.(true);
     });
-    d.addEventListener("pointerleave", () => this.host.peek(null));
+    d.addEventListener("pointerleave", () => {
+      this.host.peek(null);
+      word().hover?.(false);
+    });
     d.addEventListener("pointerdown", (e) => {
       this.host.peek(null);
+      word().hover?.(false);
       const now = word();
       down = { x: e.clientX, y: e.clientY, t: performance.now(), v: now.value?.now ?? 0, scrub: false, id: e.pointerId };
       clearTimeout(held);

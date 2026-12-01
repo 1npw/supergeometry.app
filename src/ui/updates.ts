@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     added: [
+      "Offset from Edge (a face picked) and Offset Edge have Single and Chain. Single: tap one edge or several, a line beside each, all at the distance. Chain: no edge to tap - the face's whole outline is brought in (out with a negative distance), and follows the face when it changes.",
       "More > Feedback posts a bug report on GitHub's issues (a suggestion or a discussion still goes to Reddit). Attach this project downloads it as a zip to drag into your post, so the problem can be seen and fixed on your own model. Like the post, the file is public: it says so.",
     ],
     fixed: [

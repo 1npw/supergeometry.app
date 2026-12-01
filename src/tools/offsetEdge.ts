@@ -3,7 +3,9 @@
 // outline to the other (cut back where it would run past the face, carried on
 // where it would stop short). It's made as a sketch on the face, so it splits
 // the face into regions to extrude, cut or offset. The line itself is worked
-// out in offsetEdgeGeom.ts.
+// out in offsetEdgeGeom.ts. Single: as many edges as are tapped, a line for
+// each. Chain: no edge - the face's whole outline, brought in (a lid's lip),
+// made again from the face as it is whenever the face changes.
 
 import type { PlaneDef, SketchFeature, Vec3 } from "../doc/types";
 import type { BodyMesh } from "../kernel/protocol";
@@ -15,7 +17,7 @@ import { DimWidget } from "./annotate";
 import { DragTyping } from "./dragTyping";
 import { FeatureOp, type Slot } from "./featureOp";
 import { axisDrag, Handle } from "./handles";
-import { offsetLineOnFace } from "./offsetEdgeGeom";
+import { faceOutlinePoint, offsetLineOnFace } from "./offsetEdgeGeom";
 import { faceRefOf, type AppContext, type Sel } from "./tool";
 
 interface EdgePick {
@@ -33,9 +35,21 @@ interface FacePick {
 
 const placeholder = (): PlaneDef => ({ origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, 0, 1] });
 
+/** Single (edges tapped, a line for each) or Chain (the face's whole outline), as it was used last. */
+type Way = "single" | "chain";
+let lastWay: Way = (() => {
+  try {
+    return localStorage.getItem("sg.offsetEdgeWay") === "chain" ? "chain" : "single";
+  } catch {
+    return "single";
+  }
+})();
+
 export class OffsetEdgeOp extends FeatureOp<SketchFeature> {
   readonly id = "offsetEdge";
-  private edge: EdgePick | null = null;
+  /** The edges tapped (Single: a line alongside each; more than one, they all move together). */
+  private edges: EdgePick[] = [];
+  private way: Way = lastWay;
   private face: FacePick | null = null;
   private distance = 5;
   private typed = false;
@@ -54,28 +68,53 @@ export class OffsetEdgeOp extends FeatureOp<SketchFeature> {
     super(app, { ...app.store.newIdentity("sketch", "Offset Edge"), type: "sketch", plane: placeholder(), entities: [], log: [{ op: "Offset Edge", n: 1 }] });
     if (start) this.takeEdge(start.body, start.edge);
     if (onFace) this.takeFace(onFace.body, onFace.face);
-    this.slots = [this.edgeSlot(), this.faceSlot()];
+    // (Started from an edge: that edge is what is offset - Single, whatever was used last.)
+    if (start) this.way = "single";
+    this.setSlots();
     this.finishWhenPicked = false;
   }
 
+  /** Single: the edges, then the face. Chain: the face only (its outline is the chain). */
+  private setSlots(): void {
+    this.slots = this.way === "chain" ? [this.faceSlot()] : [this.edgeSlot(), this.faceSlot()];
+    this.active = this.slots.findIndex((s) => !s.filled());
+  }
+
+  private setWay(w: Way): void {
+    this.way = lastWay = w;
+    try {
+      localStorage.setItem("sg.offsetEdgeWay", w);
+    } catch {
+      // (Not kept: next time it starts as Single.)
+    }
+    this.setSlots();
+    this.sync();
+    this.render();
+    this.update();
+  }
+
+  /** A tap on an edge: added (a line alongside it too), or - tapped again - taken off. */
   private takeEdge(body: string, edge: number): boolean {
     const info = this.app.view.body(body)?.edges[edge];
     if (!info || info.type !== "LINE") return false;
-    this.edge = { start: info.start, end: info.end, sel: { kind: "edge", body, edge } };
-    // A tenth of the edge to start with (5 mm was lost on a big part), until one is typed.
-    if (!this.typed) this.distance = roundSig(len(sub(info.end, info.start)) * 0.1) || this.distance;
+    const at = this.edges.findIndex((e) => e.sel.kind === "edge" && e.sel.body === body && e.sel.edge === edge);
+    if (at >= 0) this.edges.splice(at, 1);
+    else this.edges.push({ start: info.start, end: info.end, sel: { kind: "edge", body, edge } });
+    // A tenth of the first edge to start with (5 mm was lost on a big part), until one is typed.
+    if (!this.typed && this.edges.length === 1) this.distance = roundSig(len(sub(info.end, info.start)) * 0.1) || this.distance;
     this.sync();
     return true;
   }
 
   private edgeSlot(): Slot {
     return {
-      label: "Edge",
-      describe: () => (this.edge ? "Straight edge" : "Tap a straight edge"),
-      filled: () => !!this.edge,
+      label: "Edges",
+      multi: true,
+      describe: () => (this.edges.length > 1 ? `${this.edges.length} edges` : this.edges.length ? "Straight edge" : "Tap straight edges"),
+      filled: () => this.edges.length > 0,
       pick: { profiles: false, planes: false, edges: true, vertices: false, curves: false },
       rejectHint: "Tap a straight edge of a body",
-      shows: () => (this.edge ? [this.edge.sel] : []),
+      shows: () => this.edges.map((e) => e.sel),
       accept: (hit) => hit.kind === "edge" && this.takeEdge(hit.body, hit.edge),
     };
   }
@@ -100,23 +139,40 @@ export class OffsetEdgeOp extends FeatureOp<SketchFeature> {
     const ref = faceRefOf(this.app, { body: id, face });
     if (ref) this.feature.attachedTo = ref;
     this.feature.plane = plane;
+    // Chain, nothing typed: a twentieth of the face across to start with.
+    if (this.way === "chain" && !this.typed) this.distance = roundSig(Math.sqrt(body.faces[face]?.area ?? 100) * 0.05) || this.distance;
     this.sync();
     return true;
   }
 
-  /** The line from the picks and the distance, into the sketch. */
+  /** The lines from the picks and the distance into the sketch - or, Chain, the face's outline brought in. */
   private sync(): void {
     this.problem = null;
     this.line = null;
-    if (!this.edge || !this.face) return;
-    const l = offsetLineOnFace(this.face.body, this.face.face, this.face.plane, this.edge.start, this.edge.end, this.distance);
-    if (typeof l === "string") {
-      this.problem = l;
-      this.feature.entities = [];
+    this.feature.entities = [];
+    delete this.feature.outlineOffsets;
+    if (!this.face) return;
+    if (this.way === "chain") {
+      // The face's own outline, offset as the sketch does it (made again whenever the face changes).
+      const at = faceOutlinePoint(this.face.body, this.face.face, this.face.plane);
+      if (!at) {
+        this.problem = "That face has no outline to offset";
+        return;
+      }
+      this.feature.outlineOffsets = [{ id: "chain", distance: -this.distance, at }];
       return;
     }
-    this.feature.entities = [{ id: "offset", kind: "line", a: l.a2, b: l.b2 }];
-    this.line = { a: l.a, b: l.b };
+    if (!this.edges.length) return;
+    const why: string[] = [];
+    this.edges.forEach((e, k) => {
+      const l = offsetLineOnFace(this.face!.body, this.face!.face, this.face!.plane, e.start, e.end, this.distance);
+      if (typeof l === "string") return void why.push(l);
+      this.feature.entities.push({ id: `offset${k ? `-${k}` : ""}`, kind: "line", a: l.a2, b: l.b2 });
+      // (The double arrow sits on the first one's middle.)
+      this.line ??= { a: l.a, b: l.b };
+    });
+    if (!this.feature.entities.length) this.problem = why[0] ?? "No line could be drawn";
+    else if (why.length) this.problem = null;
   }
 
   /**
@@ -124,11 +180,12 @@ export class OffsetEdgeOp extends FeatureOp<SketchFeature> {
    * bigger distance goes (across the face, away from the edge).
    */
   private frame(): { foot: Vec3; out: Vec3 } | null {
-    if (!this.edge || !this.face || !this.line) return null;
+    const edge = this.edges[0];
+    if (!edge || !this.face || !this.line) return null;
     const n = norm(this.face.plane.normal);
     const flat = (p: Vec3): Vec3 => sub(p, scale(n, dot(sub(p, this.face!.plane.origin), n)));
-    const e0 = flat(this.edge.start);
-    const along = norm(sub(flat(this.edge.end), e0));
+    const e0 = flat(edge.start);
+    const along = norm(sub(flat(edge.end), e0));
     const mid = scale(add(this.line.a, this.line.b), 0.5);
     const foot = add(e0, scale(along, dot(sub(mid, e0), along)));
     const w = sub(mid, foot);
@@ -220,11 +277,14 @@ export class OffsetEdgeOp extends FeatureOp<SketchFeature> {
   }
 
   protected ready(): boolean {
+    if (this.way === "chain") return super.ready() && !this.problem && !!this.feature.outlineOffsets?.length;
     return super.ready() && !this.problem && this.feature.entities.length > 0;
   }
 
   protected items(): PanelItem[] {
     return [
+      // Single: the edges tapped (one or several), a line for each. Chain: the face's whole outline, brought in.
+      { type: "choice", options: [{ id: "single", label: "Single" }, { id: "chain", label: "Chain" }], value: this.way, onChange: (w) => this.setWay(w as Way) },
       {
         type: "number",
         label: "Distance",
@@ -243,8 +303,9 @@ export class OffsetEdgeOp extends FeatureOp<SketchFeature> {
 
   protected hint(): string {
     if (this.problem) return `⚠ ${this.problem}`;
-    if (!this.edge) return this.face ? "Tap a straight edge: the line on this face runs alongside it." : "Tap a straight edge: the line runs alongside it.";
-    if (!this.face) return "Tap the flat face to draw the line on.";
-    return "Drag the double arrow, or type, to set how far from the edge. Negative: the other side.";
+    if (this.way === "chain") return this.face ? "The face's whole outline, brought in by the distance (negative: out). It follows the face when the face changes." : "Tap the flat face: its whole outline is brought in.";
+    if (!this.edges.length) return this.face ? "Tap straight edges (one or several): a line on this face runs alongside each." : "Tap straight edges: a line runs alongside each.";
+    if (!this.face) return "Tap the flat face to draw the lines on.";
+    return this.edges.length > 1 ? "Drag the double arrow, or type, to set how far from the edges - they all move. Tap another edge to add it, or one again to take it off." : "Drag the double arrow, or type, to set how far from the edge. Negative: the other side. Tap more edges to add them.";
   }
 }

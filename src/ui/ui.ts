@@ -130,7 +130,7 @@ export type PanelItem =
    * arches… The value shows beside it (`show` formats it).
    */
   | { type: "slider"; label: string; value: number; min: number; max: number; step?: number; show?(v: number): string; onInput(v: number): void }
-  | { type: "button"; label: string; icon?: IconName; onClick(): void; /** Blue: the step to take next (Apply). */ primary?: boolean }
+  | { type: "button"; label: string; icon?: IconName; onClick(): void; /** Blue: the step to take next (Apply). */ primary?: boolean; /** The pointer over it (true) and off it: what it is for lit on the model. */ hover?(on: boolean): void }
   /** A row of one-tap chips (e.g. the constraints that fit a selection); `on` ones are lit. */
   | { type: "chips"; label?: string; chips: { label: string; glyph?: string; on?: boolean; title?: string; /** In the first row with those that are on, though not lit itself (Constraints' list of them all). */ used?: boolean; onClick(): void }[]; empty?: string; /** One word on the line, its list in two rows: those on (and `used`) first, under `split[0]`; the rest under `split[1]`. */ split?: [string, string] };
 
@@ -1373,6 +1373,12 @@ export class UI {
         if (it.icon) b.innerHTML = icons[it.icon];
         b.append(it.label);
         b.addEventListener("click", it.onClick);
+        if (it.hover) {
+          const hover = it.hover;
+          b.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && hover(true));
+          b.addEventListener("pointerleave", () => hover(false));
+          b.addEventListener("pointerdown", () => hover(false));
+        }
         row.append(b);
       }
     }

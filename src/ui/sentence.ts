@@ -732,7 +732,7 @@ export class Sentence {
         const putExpr = it.type === "number" && it.onExpr ? (e: string | null) => (it.onExpr!(e), (it.expr = e ?? undefined)) : undefined;
         const says = expr ? `${expr.length > 16 ? `${expr.slice(0, 15)}…` : expr} = ${text}` : text;
         out.push({ key, kind: "value", cap: it.label, label: says, value: { now: it.value, text, kind, put, min: it.type === "slider" ? it.min : it.min, max: it.type === "slider" ? it.max : undefined, step: it.type === "slider" ? it.step : undefined, expr, putExpr } });
-      } else if (it.type === "button") out.push({ key, kind: "button", label: it.label, icon: it.icon ?? iconNameFor(it.label), pulse: it.primary, run: () => it.onClick() });
+      } else if (it.type === "button") out.push({ key, kind: "button", label: it.label, icon: it.icon ?? iconNameFor(it.label), pulse: it.primary, run: () => it.onClick(), hover: it.hover && ((on) => it.hover!(on)) });
       else if (it.type === "chips") {
         if (!it.chips.length) continue;
         const kids = it.chips.map((c, i): Word => ({ key: `${key}-${i}`, kind: c.used && !c.on ? "button" : "toggle", label: c.label, glyph: c.glyph, icon: c.used && !c.on ? "constraints" : undefined, on: !!c.on, run: () => c.onClick() }));

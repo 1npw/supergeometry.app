@@ -1277,7 +1277,6 @@ export class SelectTool implements Tool {
     this.gimbal = null;
     this.copyToggle?.dispose();
     this.copyToggle = null;
-    clearTimeout(this.dimTimer);
     this.dim?.dispose();
     this.dim = null;
   }
@@ -1292,9 +1291,11 @@ export class SelectTool implements Tool {
     if (!opp) return;
     const start = (measure: "total" | "offset", distance: number, typed?: string) =>
       this.app.setTool(new ExtrudeOp(this.app, src, undefined, "auto", { measure, distance, typed }));
-    // Shown a moment later, beside the face - never under the pointer while you double-click for the body.
-    this.dimTimer = window.setTimeout(() => {
+    // Shown a moment later, beside the face - never under the pointer while you double-click for the body. (Its place
+    // is taken at once, though: the quick buttons keep off it from the start.)
+    {
       this.dim = new DimWidget(this.app.view, {
+        later: 400,
         value: opp.distance,
         // Past the tip of the extrude arrow, which starts at the face.
         boxAt: "beyond",
@@ -1315,10 +1316,8 @@ export class SelectTool implements Tool {
         },
       });
       this.dim.set(opp.point, f.center);
-    }, 400);
+    }
   }
-
-  private dimTimer = 0;
 
   /**
    * Two faces: their distance as a dimension with a pin. Parallel flat faces:

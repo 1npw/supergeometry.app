@@ -23,6 +23,7 @@ export const UPDATES: Update[] = [
       "More > Feedback posts a bug report on GitHub's issues (a suggestion or a discussion still goes to Reddit). Attach this project downloads it as a zip to drag into your post, so the problem can be seen and fixed on your own model. Like the post, the file is public: it says so.",
     ],
     fixed: [
+      "Quick buttons: a flat face picked, they no longer jump aside when its thickness box shows a moment later - they keep clear of where it will be from the start.",
       "Quick buttons: under More, Extrude comes second, right after Move (a flat face picked).",
       "Quick buttons: an edge's Move/Rotate button is called Edge (the line at the bottom keeps the whole name).",
       "Sketching on a plane, the view turns to face the plane from the side the model isn't on, so the model is behind the plane and the sketch in front of it (it could look from the model's side, through the model). The same with Sketch view and a double tap, and the view is never upside down. The floor, front and right planes are seen from their usual side (from above, the front, the right), and a plane of your own lying flat from above. A sketch on a face is still looked at from outside the face.",

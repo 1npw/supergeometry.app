@@ -124,6 +124,11 @@ export interface DimWidgetOptions {
   /** No dimension line (just the box, e.g. at the corner between two lines). */
   noLine?: boolean;
   /**
+   * Shown this many ms later (not under the pointer while you double-click), its place taken from the start: the
+   * quick buttons stand clear of it at once - put up late, they moved out of its way as you reached for them.
+   */
+  later?: number;
+  /**
    * The face the value belongs to, by its outward normal: seen from behind,
    * the box steps aside (the value is in the tool's card then). It sat over
    * whatever is in front of that face: a funnel's spout end, tapped from
@@ -179,6 +184,16 @@ export class DimWidget {
     this.input.spellcheck = false;
     this.angle = !!opts.angle;
     this.line.group.visible = !opts.noLine;
+    if (opts.later) {
+      // (Hidden, it takes no taps: they go to the model behind it.)
+      this.box.style.visibility = "hidden";
+      this.line.group.visible = false;
+      this.laterTimer = window.setTimeout(() => {
+        this.box.style.visibility = "";
+        this.line.group.visible = !opts.noLine;
+        this.view.requestRender();
+      }, opts.later);
+    }
     this.input.value = opts.typed ?? this.show(opts.value);
     this.input.readOnly = !opts.onInput;
     // A box you type into (the tool's other values attach under it as a list).
@@ -265,6 +280,7 @@ export class DimWidget {
   }
 
   private angle = false;
+  private laterTimer = 0;
 
   private show(v: number): string {
     return this.angle ? trim(v, 2) : trim(toDisplay(v), 3);
@@ -374,6 +390,7 @@ export class DimWidget {
   private held: [number, number] | null = null;
 
   dispose(): void {
+    clearTimeout(this.laterTimer);
     this.view.helpers.delete(this);
     this.view.frameHooks.delete(this.hook);
     this.view.overlay.remove(this.line.group);

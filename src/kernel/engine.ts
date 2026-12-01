@@ -3535,7 +3535,7 @@ function generateGeometry(sketchId: string, ctx: Ctx): Shape3D[] {
     const shapes = arrangement(s.entities).regions;
     if (shapes.length) faces.push(...regionFaces(s.entities, s.plane, shapes.map(regionRef)));
   }
-  if (!faces.length) throw new Error("The sketch has no closed shapes to make geometry of - close a loop of lines first");
+  if (!faces.length) throw new Error("The wireframe has no closed shape to make geometry of - close one (tap a line's first point again)");
   const size = Math.max(...faces.map((f) => {
     const [a, b] = f.boundingBox.bounds;
     return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);

@@ -2894,7 +2894,7 @@ export class SketchTool implements Tool {
     const sid = this.sketchId;
     const store = this.app.store;
     const loops = Object.keys(this.app.result?.loops ?? {}).filter((id) => sid && id.startsWith(sid + "~"));
-    if (!sid || (!arrangement(this.entities).regions.length && !loops.length)) return this.app.ui.toast("No closed shape yet: close a loop of lines first (tap the first point again)");
+    if (!sid || (!arrangement(this.entities).regions.length && !loops.length)) return this.app.ui.toast("The wireframe has no closed shape yet: tap a line's first point again to close it");
     const had = store.doc.features.find((f) => f.type === "generate" && f.sketch === sid);
     if (had) return this.app.ui.toast(`${had.name} makes this sketch's geometry already - it follows the sketch`);
     const step = { ...store.newIdentity("generate"), type: "generate", sketch: sid } as Feature;

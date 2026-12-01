@@ -62,6 +62,6 @@ const tetra = (d: Vec3) => {
 }
 {
   const { errors } = await after([...block("b", 40, 30, 20), sk([straight([0, 0, 20], [40, 0, 20]), straight([40, 0, 20], [40, 30, 20])]), gen], "b");
-  check("lines that close nothing: the step says so", errors.some((e) => /no closed shapes/.test(e)), { errors });
+  check("lines that close nothing: the step says so", errors.some((e) => /no closed shape/.test(e)), { errors });
 }
 done();

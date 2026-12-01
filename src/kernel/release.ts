@@ -14,6 +14,7 @@
 // its whole class, which covers the deleting done by replicad as well.
 
 import { BoundingBox, getOC, Solid } from "replicad";
+import { boxByFaces } from "./ocFree";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -31,7 +32,8 @@ function last(handle: any): boolean {
  * A shape's box, worked out once. The kernel's exact box of a body with curved faces takes its time (a mug with its
  * handle: 0.95 s; a freeform shoe: 0.7 s) and was worked out again each time it was asked for - by every step that
  * touched the body, several times over, and once more to draw it. Kept by the shape's handle: another shape, or
- * the same one moved, is another handle. (Each asker gets a box of its own: some delete theirs.)
+ * the same one moved, is another handle. (Each asker gets a box of its own: some delete theirs.) Worked out from
+ * its faces' boxes, the slow ones kept by face: the very same box (see boxByFaces).
  */
 const boxes = new WeakMap<object, [number, number, number, number, number, number]>();
 let boxed = false;
@@ -48,7 +50,7 @@ function useBoxes(): void {
       const key = this.wrapped as object;
       const had = key && boxes.get(key);
       if (had) return BoundingBox.fromBounds([had[0], had[1], had[2]], [had[3], had[4], had[5]]);
-      const box = exact.call(this);
+      const box = boxByFaces(this) ?? exact.call(this);
       try {
         // (An empty shape's box is no box: asked again each time, as it was.)
         if (key && !box.wrapped.IsVoid()) {

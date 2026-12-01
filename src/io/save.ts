@@ -1,3 +1,31 @@
+
+import { Capacitor, registerPlugin } from "@capacitor/core";
+
+const NativeSave = registerPlugin<{
+  save(options: {
+    name: string;
+    mime: string;
+    data: string;
+  }): Promise<{ status: "saved" | "closed" }>;
+}>("NativeSave");
+
+async function nativeSave(blob: Blob, name: string): Promise<void> {
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      resolve(String(reader.result).split(",")[1]);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+  await NativeSave.save({
+    name,
+    mime: blob.type || "application/octet-stream",
+    data
+  });
+}
+
 // A made file handed to the device: saved through the system's own "Save to" window where there is one to use
 // (Android: Drive and the other places the device knows are in it), else downloaded as ever.
 
@@ -29,6 +57,14 @@ export async function saveWhere(blob: Blob, name: string, picker: SavePicker): P
 
 /** The plain way: the browser's own download, into its downloads folder. */
 export function plainDownload(blob: Blob, name: string): void {
+  if (Capacitor.getPlatform() === "android") {
+    void nativeSave(blob, name).catch((err) => {
+      console.error("Native save failed:", err);
+      alert("Unable to save file: " + String(err));
+    });
+    return;
+  }
+
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -43,6 +79,11 @@ export function plainDownload(blob: Blob, name: string): void {
  * window cannot be had, a download as before.
  */
 export function saveFile(blob: Blob, name: string): void {
+  if (Capacitor.getPlatform() === "android") {
+    plainDownload(blob, name);
+    return;
+  }
+
   const picker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
   if (/Android/i.test(navigator.userAgent) && typeof picker === "function") {
     void saveWhere(blob, name, picker.bind(window)).then((how) => how === "no" && plainDownload(blob, name));

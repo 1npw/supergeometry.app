@@ -1,0 +1,1 @@
+scripts/inpw/update-and-build.sh

@@ -1,15 +1,15 @@
-// Body draw's steps follow its lines: a sketch with lines drawn on a body has a Body draw step for that body (it lays
+// 3D Sketch's steps follow its lines: a sketch with lines drawn on a body has a 3D Sketch step for that body (it lays
 // them onto the faces and splits them), and none for a body nothing of it is drawn on any more. (Pure: steps in,
 // steps out.)
 
 import type { BodyDrawFeature, Feature, SketchEntity } from "./types";
 
-/** The bodies a sketch's lines are drawn on (Body draw). */
+/** The bodies a sketch's lines are drawn on (3D Sketch). */
 export function drawnOn(entities: readonly SketchEntity[]): string[] {
   return [...new Set(entities.flatMap((e) => (e.kind === "spline" && e.on ? [e.on] : [])))];
 }
 
-/** Whether the sketch's Body draw steps are not yet the ones its lines need. */
+/** Whether the sketch's 3D Sketch steps are not yet the ones its lines need. */
 export function bodyDrawsChange(features: readonly Feature[], sketchId: string, entities: readonly SketchEntity[]): boolean {
   const want = drawnOn(entities).sort();
   const have = features.flatMap((f) => (f.type === "bodyDraw" && f.sketch === sketchId ? [f.body] : [])).sort();
@@ -17,8 +17,8 @@ export function bodyDrawsChange(features: readonly Feature[], sketchId: string, 
 }
 
 /**
- * The steps with the sketch's Body draw steps as its lines need them: one for each body drawn on - put in right after
- * the sketch (after its other Body draw steps), or last if the body is made only after the sketch - and the ones for a
+ * The steps with the sketch's 3D Sketch steps as its lines need them: one for each body drawn on - put in right after
+ * the sketch (after its other 3D Sketch steps), or last if the body is made only after the sketch - and the ones for a
  * body nothing is drawn on any more taken out.
  */
 export function syncBodyDraws(features: Feature[], sketchId: string, entities: readonly SketchEntity[], make: (body: string) => BodyDrawFeature): Feature[] {

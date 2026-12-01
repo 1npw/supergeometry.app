@@ -188,7 +188,7 @@ tap it to type.
 Tap **Sketch** and pick where to draw: an origin plane (tap it, or the
 **XY** floor / **XZ** front / **YZ** side buttons), a flat face of a part, or
 one of your construction planes (all of them under **Plane** on the line) -
-or **Body draw**, to draw on a part's faces with no plane to pick. The floor,
+or **3D Sketch**, to draw on a part's faces with no plane to pick. The floor,
 front and side planes are seen from above, the front and the side. In a
 straight-on view (Front, Top…) Sketch goes on the face you're looking at.
 Sketches on a face measure X / Y from the model's origin.
@@ -197,11 +197,11 @@ Sketches on a face measure X / Y from the model's origin.
 to close, which ends the line), Arc (two ends, then the bend - or by centre; an end placed on a line's end shows, dashed, the bend that runs smoothly on from that line, and the third point snaps to it), Spline (smooth curve through points;
 *Fit* or *Control* points, or *Draw*: press and drag freehand like a pencil - the stroke
 is cleaned up into a few lines, arcs and smooth curves, corners kept, so an extrusion
-gets a handful of faces, not hundreds; end where you began to close it), **Body draw** (also offered when a sketch
+gets a handful of faces, not hundreds; end where you began to close it), **3D Sketch** (also offered when a sketch
 starts, beside XY, XZ, YZ and Plane, with no plane to pick: a line on a body's faces, not on the sketch's plane. *Points*: tap points on the body, and from each to the next the line goes the shortest way over the
 faces - turn the view between taps to reach any side. *Line*: from each point to the next the line is
 straight, through space - on one flat face it lies on it and cuts it; from one face to another it is a line of the
-sketch only and cuts nothing. Each point of a *Line* snaps onto the points of Body draw lines already drawn on
+sketch only and cuts nothing. Each point of a *Line* snaps onto the points of 3D Sketch lines already drawn on
 the body, in any sketch, and onto the body's corners - lit yellow under the pointer (switch between the two as the
 line goes on). A line lying on a flat face is also a curve of the sketch: with that face's edges it makes closed
 shapes (a line from one corner of the face to another: two), which light up and extrude like any drawn shape - a
@@ -212,7 +212,7 @@ shape - or, for a single straight piece, the flat face it lies in. Either way, t
 end of a line drawn before lights up green under the pointer: a tap starts a line there, or joins the one under way to
 it, so a shape left open can be closed. A closed line cuts the
 body's faces along it, so the patch inside is a face of its own to push, pull, colour or delete. The line is a spline
-through space in the sketch, and a **Body draw** step after the sketch does the cut and follows the line when it
+through space in the sketch, and a **3D Sketch** step after the sketch does the cut and follows the line when it
 changes), Rectangle (diagonal / centre / 3 points), Circle
 (centre, 2 points or 3 points), Ellipse (with an Angle), Polygon, Text (pick a font - Sans, Serif, Mono, Narrow, Bold caps,
 Script - or **Import font…** a .ttf / .otf / .woff of your own; each letter keeps the font's curves as
@@ -329,7 +329,7 @@ sketch. A sketch stays in view until every region of it is used.
   in (a negative distance takes it out), made again from the face whenever the face changes.
 - **Raise / Sink** (Modify, or with faces picked) - the faces picked move out from the body by a
   **Distance**, square to them everywhere, and a freeform skin joins the drawn outline to them; **Sink in**
-  takes them into the body instead (a pocket, its floor the faces moved in). Made for the patches Body draw
+  takes them into the body instead (a pocket, its floor the faces moved in). Made for the patches 3D Sketch
   cuts: over an edge the raised faces go round it in a curve, round a curved face they follow it - one piece
   with the body. A whole face up to the body's own edge is Move Face's work (pushed or
   pulled, the sides follow), and it says so.

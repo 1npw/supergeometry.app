@@ -99,7 +99,7 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
     // (Started with no Operation asked for, on a sketch one was chosen for by hand: that one.)
     const kept = lastExtrude.chosen;
     if (!existing && mode === "auto" && source.kind === "profile" && kept && kept.sketch === source.sketch && kept.mode !== "auto") this.feature.mode = kept.mode;
-    // A shape of a Body draw sketch (its lines with a face's edges, or a triangle across the open between corners): a
+    // A shape of a 3D Sketch sketch (its lines with a face's edges, or a triangle across the open between corners): a
     // body of its own to start with - New - unless an Operation was chosen for that sketch by hand before.
     else if (!existing && mode === "auto" && source.kind === "profile" && drawnOnBody(app, source.sketch)) this.feature.mode = "new";
     this.frame = sourceFrame(app, this.feature.source);

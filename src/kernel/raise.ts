@@ -1,4 +1,4 @@
-// Raise and sink: faces picked on a body - a patch Body draw cut out of its faces, flat or curved, over its edges -
+// Raise and sink: faces picked on a body - a patch a 3D Sketch cut out of its faces, flat or curved, over its edges -
 // moved out from it by a distance, or into it, as one piece.
 //
 // The patch's outline stays where it was drawn. Its raised copy is the patch moved out square to itself everywhere
@@ -417,7 +417,7 @@ export function raiseFaces(body: Shape3D, faces: Face[], d: number): Shape3D {
     const m = tup(e.pointAt(0.5));
     if (dot(norm(tup(f.normalAt(m))), norm(tup(beyond.normalAt(m)))) > Math.cos((5 * Math.PI) / 180)) continue;
     if (outward(e, f, beyond) !== out)
-      throw new Error(out ? "Raising faces up to the inside of a corner is Move Face's work (pulled out, the sides follow) - Raise is for patches inside a face, like Body draw's" : "Sinking faces up to the body's edge is Move Face's work (pushed in, the sides follow) - Sink is for patches inside a face, like Body draw's");
+      throw new Error(out ? "Raising faces up to the inside of a corner is Move Face's work (pulled out, the sides follow) - Raise is for patches inside a face, like a 3D Sketch's" : "Sinking faces up to the body's edge is Move Face's work (pushed in, the sides follow) - Sink is for patches inside a face, like a 3D Sketch's");
   }
   const patch = makeCompound(faces.map((f) => f.clone()));
   // (Cut back to one another, its pieces sewn into one: the lines where they were cut, a hair apart at their ends, made

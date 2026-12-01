@@ -1,5 +1,5 @@
 // Raise / Sink: faces picked on a body moved out from it by a distance, square to them everywhere (or in) - a patch
-// Body draw cut out of the faces, over edges and round curves, made one piece with the body.
+// 3D Sketch cut out of the faces, over edges and round curves, made one piece with the body.
 
 import type { FaceRef, RaiseFeature } from "../doc/types";
 import type { PanelItem } from "../ui/ui";
@@ -29,7 +29,7 @@ export class RaiseOp extends FeatureOp<RaiseFeature> {
   }
 
   protected hint(): string {
-    if (!this.feature.faces.length) return "Tap the faces to raise (a patch Body draw cut, or any faces of one body).";
+    if (!this.feature.faces.length) return "Tap the faces to raise (a patch cut out by a 3D Sketch, or any faces of one body).";
     return this.feature.distance > 0 ? "Raised from the body, square to the faces everywhere - over edges and round curves, one piece with it." : "Sunk into the body, square to the faces everywhere.";
   }
 

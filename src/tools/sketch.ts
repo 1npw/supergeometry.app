@@ -605,7 +605,7 @@ export class SketchTool implements Tool {
     this.app.view.setOriginPlanesVisible(true);
     // Where to draw is on the line (see updateMenu): XY, XZ and YZ as buttons too - in a 3D view the planes overlap
     // near the origin, and a tap meant for the floor can land on the front plane - the project's own planes in a
-    // list (on a phone a plane 211 up is a thin sheet among the bodies, easy to miss with a finger), and Body draw.
+    // list (on a phone a plane 211 up is a thin sheet among the bodies, easy to miss with a finger), and 3D Sketch.
     this.app.ui.showPanel(null);
     this.setHint();
     this.updateMenu();
@@ -1297,10 +1297,10 @@ export class SketchTool implements Tool {
     const exit: ToolItem = { id: "exit", label: "Exit Sketch", icon: "exit", shortcut: "Esc", pulse: this.exitPulse, run: () => app.setTool(null) };
     if (this.phase === "plane") {
       // Where to draw: the origin planes, the project's own planes (all of them, in a list), or on a body's faces
-      // (Body draw needs no plane). A plane or a flat face can be tapped in the view as well.
+      // (3D Sketch needs no plane). A plane or a flat face can be tapped in the view as well.
       const planes = app.store.features.filter((f) => f.type === "plane" && !f.suppressed && !f.rolledBack && app.view.planeOf(f.id));
       // The pointer over one: what it is lit in the view - the plane in its colour with a yellow frame (the project's
-      // planes, all of them, over Plane), the bodies over Body draw.
+      // planes, all of them, over Plane), the bodies over 3D Sketch.
       const light = (sels: () => Sel[]) => (on: boolean) => app.light(on && this.phase === "plane" ? sels() : null);
       const plane = (id: string) => light(() => [{ kind: "plane", id }]);
       app.ui.setTools([
@@ -1309,7 +1309,7 @@ export class SketchTool implements Tool {
         { id: "where-XZ", label: "XZ", sub: "Front", icon: "plane", hover: plane("XZ"), run: () => this.usePlane("XZ") },
         { id: "where-YZ", label: "YZ", sub: "Side", icon: "plane", hover: plane("YZ"), run: () => this.usePlane("YZ") },
         ...(planes.length ? [{ id: "where-plane", label: "Plane", icon: "planeOffset", hover: light(() => planes.map((f) => ({ kind: "plane", id: f.id }) as Sel)), children: planes.map((f) => ({ id: `where-${f.id}`, label: f.name, icon: "plane", hover: plane(f.id), run: () => this.usePlane(f.id) }) as ToolItem) } as ToolItem] : []),
-        { id: "where-body", label: "Body draw", sub: "on a body's faces", icon: "bodyDraw", beta: true, hover: light(() => app.view.shownBodies.map((body) => ({ kind: "body", body }) as Sel)), run: () => this.startBodyDraw() },
+        { id: "where-body", label: "3D Sketch", sub: "on a body, through space", icon: "bodyDraw", beta: true, hover: light(() => app.view.shownBodies.map((body) => ({ kind: "body", body }) as Sel)), run: () => this.startBodyDraw() },
       ]);
       app.ui.setBottom([]);
       return;
@@ -1340,7 +1340,7 @@ export class SketchTool implements Tool {
       // Drawn on a body's faces, not on the sketch's plane: points tapped, the shortest way over the faces between them
       // - or Line, straight between them through space (on one flat face: on it). The faces are split along what lies
       // on them. (Drawn freehand too, once: put away until it works well.)
-      t("bodyDraw", "Body draw", "bodyDraw", undefined, { beta: true, sub: memory.bodyDraw === "line" ? "Line" : "Points", children: variant("bodyDraw", "bodyDraw", [["points", "Points (shortest way between)", "Points"], ["line", "Line (straight between)", "Line"]]) }),
+      t("bodyDraw", "3D Sketch", "bodyDraw", undefined, { beta: true, sub: memory.bodyDraw === "line" ? "Line" : "Points", children: variant("bodyDraw", "bodyDraw", [["points", "Points (shortest way between)", "Points"], ["line", "Line (straight between)", "Line"]]) }),
       t("rect", "Rectangle", "rect", "R", { sub: { diagonal: "Diagonal", center: "Center", "3pt": "3 Points" }[memory.rect], children: variant("rect", "rect", [["center", "Center"], ["diagonal", "Diagonal"], ["3pt", "3 Points"]]) }),
       t("circle", "Circle", "circle", "C", { sub: { center: "Center", "2pt": "2 Points", "3pt": "3 Points" }[memory.circle], children: variant("circle", "circle", [["center", "Center"], ["2pt", "2 Points"], ["3pt", "3 Points"]]) }),
       t("ellipse", "Ellipse", "ellipse"),
@@ -1427,7 +1427,7 @@ export class SketchTool implements Tool {
   }
 
   setKind(kind: Kind): void {
-    // (Body draw put down: its line under way is done - kept as it is.)
+    // (3D Sketch put down: its line under way is done - kept as it is.)
     if (this.kind === "bodyDraw" && kind !== "bodyDraw") this.endBodyLine();
     // Phones: once a tool is picked the column shows just icons (names are back on the next sketch).
     document.body.classList.add("sketch-compact");
@@ -1507,7 +1507,7 @@ export class SketchTool implements Tool {
   }
 
   private setHint(extra?: string): void {
-    const hint = this.phase === "plane" ? "Where to draw: tap a plane or a flat face, pick XY, XZ, YZ or one of your planes below - or Body draw, to draw on a body's faces." : extra ?? this.stepHint() ?? this.journeyHint() ?? hintOf(this.kind);
+    const hint = this.phase === "plane" ? "Where to draw: tap a plane or a flat face, pick XY, XZ, YZ or one of your planes below - or 3D Sketch, to draw on a body's faces and through space." : extra ?? this.stepHint() ?? this.journeyHint() ?? hintOf(this.kind);
     this.app.ui.setHint(hint);
   }
 
@@ -2280,7 +2280,7 @@ export class SketchTool implements Tool {
 
   hover(p: ToolPointer | null): void {
     if (p) this.pen = p.type === "pen";
-    // (Body draw: on the body's faces, not the plane - no snap dot on the plane.)
+    // (3D Sketch: on the body's faces, not the plane - no snap dot on the plane.)
     if (this.kind === "bodyDraw" && this.phase === "draw") {
       if (this.cursor) ((this.cursor = null), this.refreshPreview());
       // The way the next tap would add, shown from the last point to the pointer - and an end of a line drawn before,
@@ -2368,7 +2368,7 @@ export class SketchTool implements Tool {
   down(p: ToolPointer): boolean {
     this.pen = p.type === "pen";
     if (this.phase !== "draw") return false;
-    // Body draw: a tap places a point (see tap); a drag turns the view, on the body too.
+    // 3D Sketch: a tap places a point (see tap); a drag turns the view, on the body too.
     if (this.kind === "bodyDraw") return false;
     // The extrude arrow of a tapped shape, grabbed: only now does Extrude start
     // (the sketch closes), and this same drag sizes it.
@@ -2620,10 +2620,10 @@ export class SketchTool implements Tool {
     if (ax !== undefined && ay !== undefined && Math.hypot(ax - p.x, ay - p.y) > 12) this.addPoint(this.cursor.uv, 1);
   }
 
-  // ------------------------------------------- Body draw
+  // ------------------------------------------- 3D Sketch
 
   /**
-   * Body draw: the line under way, drawn on a body's faces - its points where they are on the faces, and the curves
+   * 3D Sketch: the line under way, drawn on a body's faces - its points where they are on the faces, and the curves
    * of the sketch it is so far (made again each time the finger lifts). Let go, it waits: the view can be turned,
    * and the next press on the body carries it on from where it stopped, over the faces the shortest way.
    */
@@ -2716,7 +2716,7 @@ export class SketchTool implements Tool {
   }
 
   /**
-   * Body draw, Points: a tap on the body places a point, and the line goes to it from the last one the shortest way
+   * 3D Sketch, Points: a tap on the body places a point, and the line goes to it from the last one the shortest way
    * over the faces. The first point tapped again closes it; a double tap ends it there.
    */
   private tapBodyPoint(p: ToolPointer, count: number): void {
@@ -2730,7 +2730,7 @@ export class SketchTool implements Tool {
     if (!mesh) return;
     if (this.bd && (this.bd.ids.some((id) => !this.entities.some((e) => e.id === id)) || this.bd.body !== hit.body)) this.endBodyLine();
     // On an end of a line drawn before (one nothing goes on from): exactly there - started from it, or joined to it.
-    // Line: else on a point of a Body draw line already drawn on the body (any sketch's), or one of its vertices.
+    // Line: else on a point of a 3D Sketch line already drawn on the body (any sketch's), or one of its vertices.
     const end = this.endNear(p.x, p.y, p.tol, hit);
     const snap = !end && memory.bodyDraw === "line" ? this.snapNear(p.x, p.y, p.tol, hit) : null;
     const target = end ?? snap;
@@ -2809,7 +2809,7 @@ export class SketchTool implements Tool {
   }
 
   /**
-   * Line: the point the pointer is on, of those a point of it snaps to - where each piece of the Body draw lines
+   * Line: the point the pointer is on, of those a point of it snaps to - where each piece of the 3D Sketch lines
    * already drawn on the body begins and ends (the points tapped, in this sketch or any other), and the body's vertices.
    */
   private snapNear(x: number, y: number, tol: number, hit: { body: string; point: Vec3 }): Vec3 | null {
@@ -3002,7 +3002,7 @@ export class SketchTool implements Tool {
     for (let i = 1; i < es.length; i++) cs.push({ id: uid(), type: "coincident", pts: [end(es[i - 1]), start(es[i])] });
     if (closed && es.length > 1) cs.push({ id: uid(), type: "coincident", pts: [end(es[es.length - 1]), start(es[0])] });
     const old = new Set(bd.ids);
-    this.opLabel = "Body draw";
+    this.opLabel = "3D Sketch";
     this.commit([...this.entities.filter((e) => !old.has(e.id)), ...es], [...this.constraints.filter((c) => !refsOf(c).some((id) => old.has(id))), ...cs]);
     bd.ids = es.map((e) => e.id);
   }
@@ -4051,7 +4051,7 @@ export class SketchTool implements Tool {
   }
 
   /**
-   * Body draw, straight from the start: no plane to pick and the view left as it is. The sketch's plane is the face
+   * 3D Sketch, straight from the start: no plane to pick and the view left as it is. The sketch's plane is the face
    * where the first point goes, facing the view (Sketch view, later, looks at the drawing straight on); until then,
    * the floor.
    */
@@ -4066,7 +4066,7 @@ export class SketchTool implements Tool {
     this.setKind("bodyDraw");
     this.refreshConstraintUI();
   }
-  /** Started with Body draw: the plane is taken from where the first point goes (see startBodyDraw). */
+  /** Started with 3D Sketch: the plane is taken from where the first point goes (see startBodyDraw). */
   private planeFromBody = false;
 
   /** The sketch's plane, from where a line starts on a body: through it, square to the face there, facing the view. */
@@ -5040,7 +5040,7 @@ export class SketchTool implements Tool {
    * spline, an arc's ends): the last point goes. True when that was the undo.
    */
   undoPoint(): boolean {
-    // (Body draw: the line waiting for the next press is let go - the undo takes back its last part in the sketch,
+    // (3D Sketch: the line waiting for the next press is let go - the undo takes back its last part in the sketch,
     // and the next press starts a new line.)
     if (this.kind === "bodyDraw" && this.bd && !this.bd.pressing) {
       this.bd = null;
@@ -5920,7 +5920,7 @@ export class SketchTool implements Tool {
     const replaned = this.replaned && this.plane ? { plane: this.plane } : {};
     this.replaned = false;
     const patch = { ...replaned, entities, constraints: cs.length ? cs : undefined, log, links: links.length ? links : undefined, fills: fills?.length ? fills : undefined, repeats: repeats?.length ? repeats : undefined, refs: refs.length ? refs : undefined };
-    // Lines drawn on a body (Body draw): a Body draw step for each body, in the same step as the lines - it lays them
+    // Lines drawn on a body (3D Sketch): a 3D Sketch step for each body, in the same step as the lines - it lays them
     // onto the faces and splits them; one whose lines are all gone goes with them.
     const withDraws = (fs: Feature[], sid: string): Feature[] => {
       let k = 0;
@@ -5928,7 +5928,7 @@ export class SketchTool implements Tool {
         const ident = store.newIdentity("bodyDraw");
         const n = (Number(ident.name.split(" ").pop()) || 1) + k;
         k++;
-        return { id: k > 1 ? `${ident.id}-${k}` : ident.id, name: `Body draw ${String(n).padStart(2, "0")}`, type: "bodyDraw", body, sketch: sid };
+        return { id: k > 1 ? `${ident.id}-${k}` : ident.id, name: `3D Sketch ${String(n).padStart(2, "0")}`, type: "bodyDraw", body, sketch: sid };
       });
     };
     if (this.sketchId && this.sketch) {
@@ -7841,7 +7841,7 @@ function phoneScreen(): boolean {
 }
 
 function titleOf(k: string): string {
-  const t: Record<string, string> = { bodyDraw: "Body draw", patternLinear: "Pattern – Linear", patternCircular: "Pattern – Circular", rotate: "Rotate About", rect: "Rectangle", offset: "Offset Edge", fill: "Fill Pattern", polyline: "Outline" };
+  const t: Record<string, string> = { bodyDraw: "3D Sketch", patternLinear: "Pattern – Linear", patternCircular: "Pattern – Circular", rotate: "Rotate About", rect: "Rectangle", offset: "Offset Edge", fill: "Fill Pattern", polyline: "Outline" };
   return t[k] ?? k[0].toUpperCase() + k.slice(1);
 }
 

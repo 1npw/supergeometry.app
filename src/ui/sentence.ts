@@ -554,7 +554,7 @@ export class Sentence {
     const picked = this.host.sketchPicked();
     const items = usable(column).filter(notSep);
     const exit = items.find((it) => it.id === "exit");
-    // Its plane still to be chosen: where to draw, each a word (XY, XZ, YZ, the project's planes, Body draw).
+    // Its plane still to be chosen: where to draw, each a word (XY, XZ, YZ, the project's planes, 3D Sketch).
     const where = items.filter((it) => it.id.startsWith("where-"));
     if (where.length)
       return {

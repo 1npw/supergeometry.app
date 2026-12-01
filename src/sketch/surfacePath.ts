@@ -1,4 +1,4 @@
-// The shortest way over a body's surface between two places on it (Body draw: the line goes on from where the
+// The shortest way over a body's surface between two places on it (3D Sketch: the line goes on from where the
 // finger was lifted to where it comes down again, over the faces - not through the body).
 //
 // On the body's display mesh: the triangles welded where faces meet, a search over their corners and a few points

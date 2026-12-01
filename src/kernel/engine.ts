@@ -1293,7 +1293,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
   switch (f.type) {
     case "sketch": {
       const plane = f.attachedTo ? followFace(f, bodies) : f.onPlane ? followPlane(f, ctx) : f.plane;
-      // On a face, the face outline takes part in regions: a line across the face splits it. (A Body draw sketch: the
+      // On a face, the face outline takes part in regions: a line across the face splits it. (A 3D Sketch sketch: the
       // outline of the body's flat faces its lines lie on - a line from one of a face's corners to another makes,
       // with the face's edges, shapes of it to extrude.)
       const outline = f.attachedTo ? faceBoundary(f.attachedTo, plane, bodies) : drawnOnOutline(f.entities, plane, bodies);
@@ -1518,7 +1518,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         }
         if (hit.length && !f.target) return;
       }
-      // A Body draw sketch's shape (a triangle in a face's plane above a step, between its edges and a line drawn from
+      // A 3D Sketch sketch's shape (a triangle in a face's plane above a step, between its edges and a line drawn from
       // one corner to another): going in, Auto cuts only where there is something to cut - all of it in the open, it is
       // added. (It cut nothing and said so: the triangle was there to fill the step.)
       let inward = distance < 0;
@@ -2608,7 +2608,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       // Its lines where they are in space (a sketch on a face that moved: with the face).
       const mine = s.entities.filter((e) => e.kind === "spline" && e.on === f.body);
       if (!mine.length) throw new Error("Nothing is drawn on this body in its sketch");
-      // Only what lies on its faces cuts them: a straight line (Body draw's Line: a spline through two points) between
+      // Only what lies on its faces cuts them: a straight line (3D Sketch's Line: a spline through two points) between
       // two faces goes through space - taken onto the faces, it would cut a way nobody drew. (Points' lines are on the
       // faces as drawn - a curve fitted to the way over them - and always cut.)
       const lines = mine.flatMap((e) => {
@@ -5718,7 +5718,7 @@ function faceBoundary(ref: FaceRef, plane: PlaneDef, bodies: Bodies): SketchEnti
 }
 
 /**
- * A Body draw sketch's lines lying on its plane (a flat face of a body): the outline of that body's faces on the plane,
+ * A 3D Sketch sketch's lines lying on its plane (a flat face of a body): the outline of that body's faces on the plane,
  * as sketch curves (ids "bnd-…") - so a line from one corner of a face to another makes shapes of it with its edges.
  */
 function drawnOnOutline(entities: SketchEntity[], plane: PlaneDef, bodies: Bodies): SketchEntity[] {

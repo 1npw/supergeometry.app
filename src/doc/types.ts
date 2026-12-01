@@ -33,7 +33,7 @@ export type SketchEntity = EntityBase &
      * `z`: how far each of its points is off the sketch's plane (mm along the plane's normal; missing, or not one
      * for each point: flat). The curve then runs through space - a path for a sweep, a guide for a loft. Everything
      * that works in the plane (shapes to extrude, constraints, snapping, DXF) goes by its shadow on the plane.
-     * `on`: drawn on that body's faces (Body draw) - its Body draw step lays it onto them and splits them along it.
+     * `on`: drawn on that body's faces (3D Sketch) - its 3D Sketch step lays it onto them and splits them along it.
      */
     | { kind: "spline"; points: Vec2[]; closed: boolean; mode: "fit" | "control"; z?: number[]; on?: string }
     | { kind: "rect"; center: Vec2; w: number; h: number; rotation: number }
@@ -932,7 +932,7 @@ export interface ImprintFeature extends FeatureBase {
 }
 
 /**
- * Body draw: the lines a sketch has drawn on a body (its splines `on` it) laid onto the body's faces, and the faces
+ * 3D Sketch: the lines a sketch has drawn on a body (its splines `on` it) laid onto the body's faces, and the faces
  * split along them - a loop drawn round a patch makes the patch a face of its own. Made and taken away with the
  * lines themselves, one for each body drawn on.
  */
@@ -943,7 +943,7 @@ export interface BodyDrawFeature extends FeatureBase {
 }
 
 /**
- * Raise / Sink: faces of a body - a patch Body draw cut, or any of its faces - moved out from it by `distance`, square
+ * Raise / Sink: faces of a body - a patch 3D Sketch cut, or any of its faces - moved out from it by `distance`, square
  * to them everywhere, the body grown to them: over edges and round curves, one piece with the body. `distance` < 0
  * sinks them into it.
  */

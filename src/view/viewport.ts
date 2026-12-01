@@ -1570,7 +1570,7 @@ export class Viewport {
   }
 
   /**
-   * Where the pointer is on a body's surface (Body draw): the body, the triangle of its mesh under it (its number in
+   * Where the pointer is on a body's surface (3D Sketch): the body, the triangle of its mesh under it (its number in
    * the mesh's indices / 3) and the point - the nearest face in front, a part cut away by the section view not.
    */
   surfaceAt(x: number, y: number): { body: string; tri: number; point: Vec3 } | null {

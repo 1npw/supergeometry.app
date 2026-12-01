@@ -124,14 +124,14 @@ function seen(e: Edge, o: Vec3, n: Vec3, body: Shape3D, eps: number): boolean {
   }
 }
 
-/** A line drawn on a body (Body draw): its points as drawn - on the body's faces, or near them. */
+/** A line drawn on a body (3D Sketch): its points as drawn - on the body's faces, or near them. */
 export interface DrawnLine {
   pts: Vec3[];
   closed: boolean;
 }
 
 /**
- * Body draw: lines drawn over a body's faces laid onto them exactly, and the faces split along them - a loop drawn
+ * 3D Sketch: lines drawn over a body's faces laid onto them exactly, and the faces split along them - a loop drawn
  * round a patch makes the patch a face of its own (to push, pull, colour or delete), across as many faces as it
  * goes over. Each line is followed by a narrow ribbon standing square to the faces under it, and the body is cut with
  * the ribbons as Split cuts it with a plane: where a ribbon goes through the faces is the line, on them, made by the

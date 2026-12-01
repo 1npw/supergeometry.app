@@ -934,7 +934,7 @@ export class SelectTool implements Tool {
       { id: "chamfer", label: "Chamfer", icon: "chamfer", run: () => this.edgesOfFaces("chamfer") },
       { id: "extrude", label: "Extrude", icon: "extrude", ...needFlat, run: () => src && app.setTool(new ExtrudeOp(app, src, undefined, "new")) },
       { id: "shell", label: "Shell", icon: "shell", run: () => app.setTool(new ShellOp(app, s.body, faceRefs)) },
-      // The faces picked moved out from the body by a distance, square to them everywhere (or in): a Body draw patch
+      // The faces picked moved out from the body by a distance, square to them everywhere (or in): a 3D Sketch patch
       // over an edge or round a curve as one piece.
       { id: "raise", label: "Raise / Sink", icon: "raise", disabled: faceRefs.some((f) => f.body !== s.body), why: "Needs faces of one body", run: () => app.setTool(new RaiseOp(app, faceRefs.filter((f) => f.body === s.body))) },
       axis

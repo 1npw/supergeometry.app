@@ -1263,7 +1263,7 @@ export class App implements AppContext {
     this.view.setHighlights(this.selection, this.lit.length ? [...(this.hover ? [this.hover] : []), ...this.lit] : this.hover);
   }
 
-  /** Lit as the pointer is on the model is: a word of the bottom line the pointer is over (XY, Body draw). */
+  /** Lit as the pointer is on the model is: a word of the bottom line the pointer is over (XY, 3D Sketch). */
   private lit: Sel[] = [];
 
   light(sels: Sel[] | null): void {
@@ -1705,7 +1705,7 @@ export class App implements AppContext {
             this.setTool(new ShellOp(this, bodiesOf([s])[0], faces));
           }) },
           { id: "offsetFace", label: "Offset Face", icon: "offsetFace", run: wait("Offset Face", ["face"], () => src() && this.setTool(new ExtrudeOp(this, src()!))) },
-          // Faces picked (a Body draw patch, over edges and curves too) raised from the body or sunk into it.
+          // Faces picked (a 3D Sketch patch, over edges and curves too) raised from the body or sunk into it.
           { id: "raise", label: "Raise / Sink", icon: "raise", run: wait("Raise / Sink", ["face"], () => this.setTool(new RaiseOp(this, this.selection.flatMap((x) => (x.kind === "face" ? [faceRefOf(this, x)!] : []))))) },
           { id: "offsetEdge", label: "Offset Edge", icon: "offsetEdge", run: () => {
             const s = this.selection.find((x) => x.kind === "edge");

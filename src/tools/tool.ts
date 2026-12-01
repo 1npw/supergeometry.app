@@ -298,7 +298,7 @@ export function sourceFrame(app: AppContext, src: ExtrudeSource): { base: Vec3; 
   };
 }
 
-/** A Body draw sketch with lines lying on its plane: the body they are drawn on (its shapes are of that body's face). */
+/** A 3D Sketch sketch with lines lying on its plane: the body they are drawn on (its shapes are of that body's face). */
 export function drawnOnBody(app: AppContext, sketch: string): string | undefined {
   const sk = app.store.find<SketchFeature>(sketch);
   const drawn = sk?.entities.find((e) => e.kind === "spline" && !!e.on && onPlane(e));
@@ -312,7 +312,7 @@ export function targetOf(app: AppContext, src: ExtrudeSource): string | undefine
   const sk = app.store.find<SketchFeature>(src.sketch);
   const on = sk?.attachedTo?.body;
   if (on && app.view.body(on)) return on;
-  // A Body draw sketch with lines on a flat face (its plane): its shapes are of that face - that body, as a sketch
+  // A 3D Sketch sketch with lines on a flat face (its plane): its shapes are of that face - that body, as a sketch
   // drawn on the face. (Taken as drawn on its own, a triangle of the face from one corner to another came off it as a
   // body of its own.)
   const drawn = drawnOnBody(app, src.sketch);

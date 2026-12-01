@@ -65,7 +65,7 @@ const LABELS: Record<FeatureType, string> = {
   lip: "Lip",
   rib: "Rib",
   imprint: "Project as Edge",
-  bodyDraw: "Body draw",
+  bodyDraw: "3D Sketch",
   raise: "Raise",
   wrap: "Wrap & Emboss",
 };
@@ -281,7 +281,7 @@ export class DocStore {
   remove(id: string): void {
     this.commit((d) => {
       const gone = d.features.find((f) => f.id === id);
-      // (A sketch's Body draw steps go with it: its lines on the bodies are gone.)
+      // (A sketch's 3D Sketch steps go with it: its lines on the bodies are gone.)
       d.features = d.features.filter((f) => f.id !== id && !(f.type === "bodyDraw" && f.sketch === id));
       // Its sketches, now used by nothing, come back into view to be used again
       // (they were hidden once used: deleting a cut left its sketch invisible).

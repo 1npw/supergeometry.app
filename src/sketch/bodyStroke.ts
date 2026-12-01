@@ -1,4 +1,4 @@
-// Body draw: a line drawn on a body's faces (hundreds of points where the finger went, and the ways over the
+// 3D Sketch: a line drawn on a body's faces (hundreds of points where the finger went, and the ways over the
 // surface between where it was lifted and put down again) made into a few splines through space - the sketch's own
 // kind of curve with points off its plane (see SketchEntity "spline", z).
 //

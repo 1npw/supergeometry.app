@@ -25,6 +25,8 @@ export const UPDATES: Update[] = [
       "More > Feedback posts a bug report on GitHub's issues (a suggestion or a discussion still goes to Reddit). Attach this project downloads it as a zip to drag into your post, so the problem can be seen and fixed on your own model. Like the post, the file is public: it says so.",
     ],
     fixed: [
+      "A project opens at once, as it was last built on this device - to look at, turn and pick from - while it is built again behind (needed to edit it). A phone took as long to show a part it had shown before as to build it the first time.",
+      "Undo and Redo put back the model as it was built a moment ago, at once - not built again from the step the change was on (an early step's change undone rebuilt everything after it).",
       "The bottom line shows the BETA tag on tools still being tried out - Freeform Face, Connect, Wrap & Emboss, Project as Edge, More > BIM > Assemblies - as their menus and History already did.",
       "A flat face picked: its thickness box shows at once, with the quick buttons, instead of a moment later - and they no longer jump aside when it comes. A double-click for the whole body still reaches the body.",
       "Quick buttons: under More, Extrude comes second, right after Move (a flat face picked).",

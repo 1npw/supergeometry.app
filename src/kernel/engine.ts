@@ -261,6 +261,13 @@ let drawingCache: CacheEntry[] = [];
 let alsoCache: CacheEntry[] = [];
 /** A rebuild ended by Stop part way: the steps it had built, kept for when it is asked again. */
 let partCache: CacheEntry[] = [];
+/**
+ * The project's last few versions as built (before `cache`'s): Undo and Redo go back to one of them, and its steps
+ * are found here as they were - not built again from the step that was changed on (an early step's change undone
+ * rebuilt every step after it). A few only: each holds the bodies its steps made.
+ */
+let pastCaches: CacheEntry[][] = [];
+const PAST_VERSIONS = 4;
 
 /**
  * Stop asked for (the page's Stop), for the rebuild with this id: it ends before its next step, keeping what it
@@ -360,6 +367,7 @@ export function isFault(err: unknown): boolean {
 export function resetKernel(): void {
   cache = [];
   savedCache = [];
+  pastCaches = [];
   drawingCache = [];
   partCache = [];
   lastBodies = new Map();
@@ -1080,7 +1088,7 @@ async function run(features: Feature[], saved = false) {
     const text = JSON.stringify((f.type === "boolean" || f.type === "delete") && f.whole ? { ...f, whole: undefined } : f, shortBig);
     const json = `${hash53(text, 3)}.${text.length}`;
     key = chainKey(key, text);
-    let cached: CacheEntry | undefined = !hit || refusedIds.has(f.id) ? undefined : cache[i]?.key === key ? cache[i] : savedCache[i]?.key === key ? savedCache[i] : alsoCache[i]?.key === key ? alsoCache[i] : partCache[i]?.key === key ? partCache[i] : undefined;
+    let cached: CacheEntry | undefined = !hit || refusedIds.has(f.id) ? undefined : cache[i]?.key === key ? cache[i] : savedCache[i]?.key === key ? savedCache[i] : alsoCache[i]?.key === key ? alsoCache[i] : partCache[i]?.key === key ? partCache[i] : pastCaches.find((p) => p[i]?.key === key)?.[i];
     // (Refused before, by the page's word, and not now: built, not its refusal kept.)
     if (cached?.error === FAULT_TEXT && !crashed.has(key)) cached = undefined;
     hit = !!cached;
@@ -1268,6 +1276,13 @@ async function run(features: Feature[], saved = false) {
     if (entry.note && !entry.error) notes.push({ featureId: f.id, message: entry.note });
     ctx = entry.ctx;
     next.push(entry);
+  }
+  // (The project's own versions only - not a tool's previews; another project's let go, their bodies with them.)
+  if (saved && savedCache.length && savedCache !== next) {
+    const same = savedCache.some((e) => !!e.id && stepsNow.has(e.id));
+    // (Fewer when the engine's memory is already high - a phone's, on a big project: one version back still undone at once.)
+    const mb = (((getOC() as unknown as { wasmMemory?: { buffer: ArrayBuffer } }).wasmMemory?.buffer.byteLength ?? 0) / 2 ** 20);
+    pastCaches = same ? [savedCache, ...pastCaches.filter((p) => p !== savedCache)].slice(0, mb > 900 ? 1 : PAST_VERSIONS) : [];
   }
   cache = next;
   if (saved) savedCache = next;

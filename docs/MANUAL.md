@@ -201,7 +201,8 @@ gets a handful of faces, not hundreds; end where you began to close it), **3D Sk
 starts, beside XY, XZ, YZ and Plane, with no plane to pick: straight lines between points on a body, a wireframe -
 the body itself is left as it is. Tap points on the body - or go on to another body, a wireframe between them - turning
 the view between taps to reach any side: from each
-to the next the line is straight, through space. Each point snaps onto the body's corners and onto the points of 3D
+to the next the line is straight, through space. Each point snaps onto the corners of any body in view (with the pointer just beside it
+too; one hidden behind a body is left out) and onto the points of 3D
 Sketch lines already drawn, in any sketch and on any body - lit yellow under the pointer. The sketch's plane comes from its
 first line, as a plane through 3 points would (none is made): through its first three points not in a line - or, for
 a single straight piece, the flat face it lies in. Lines lying on that plane are curves of the sketch like any other: a

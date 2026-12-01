@@ -458,6 +458,12 @@ export function migrate(raw: unknown): ProjectDoc {
   // in again) is kept where it first stands - the others built nothing and only crowded History.
   const seen = new Set<string>();
   out.features = out.features.filter((f) => !seen.has(f.id) && !!seen.add(f.id));
+  // Body draw is called 3D Sketch now: its steps still named so by default take the new name, and so does its line in
+  // a sketch's own list of what was done in it. (A name typed by hand is kept.)
+  for (const f of out.features) {
+    if (f.type === "bodyDraw" && typeof f.name === "string" && /^Body draw( \d+)?$/.test(f.name)) f.name = f.name.replace(/^Body draw/, "3D Sketch");
+    if (f.type === "sketch" && Array.isArray(f.log)) for (const e of f.log) if (e?.op === "Body draw") e.op = "3D Sketch";
+  }
   return out;
 }
 

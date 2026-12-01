@@ -3655,7 +3655,7 @@ export function threadFace(body: Shape3D, face: Face, pitch: number, left = fals
       at.push(add(add(cy.c, scale(a, t + way * 0.3 * pitch)), add(scale(side, rr * Math.cos(th)), scale(side2, rr * Math.sin(th)))));
     }
     try {
-      return !insideOf(body, at).some(Boolean);
+      return !insideOf(body, at, true).some(Boolean);
     } catch {
       return false;
     }
@@ -4019,9 +4019,11 @@ function placedAt(body: Shape3D, face: Face, out: Vec3, f: { at: Vec3; around?: 
 /**
  * Which of the points are inside the solid (or any of its solids). (The
  * kernel's distance measure says when a point is inside a solid; its classifier
- * isn't in this build.)
+ * isn't in this build.) `any`: only whether one of them is - the rest are left
+ * unasked (false) once one is found. (Each point asked measures its way to the
+ * faces near it: a valve's six threads asked six points at each end, 1.4 s.)
  */
-function insideOf(s: Shape3D, at: Vec3[]): boolean[] {
+function insideOf(s: Shape3D, at: Vec3[], any = false): boolean[] {
   const oc = getOC();
   const out = at.map(() => false);
   const solids = subShapes(s, "SOLID");
@@ -4029,13 +4031,14 @@ function insideOf(s: Shape3D, at: Vec3[]): boolean[] {
     const d = new oc.BRepExtrema_DistShapeShape();
     try {
       d.LoadS1(solid);
-      at.forEach((q, k) => {
-        if (out[k]) return;
+      for (const [k, q] of at.entries()) {
+        if (out[k]) continue;
         const point = makeVertex(q);
         d.LoadS2(point.wrapped);
         d.Perform();
         if (d.IsDone() && d.InnerSolution()) out[k] = true;
-      });
+        if (any && out[k]) return out;
+      }
     } finally {
       d.delete();
     }

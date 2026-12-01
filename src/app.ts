@@ -57,6 +57,7 @@ import { definedCurves } from "./sketch/constraints";
 import { keepSizes } from "./doc/unitChange";
 import { bodiesOf, edgeRefOf, edgesOfFace, faceRefOf, sameSel, sourceFrame, sourcesOf, type AppContext, type Sel, type Tool } from "./tools/tool";
 import { isLoop, loopParent } from "./sketch/loopPlanes";
+import { builtFor, builtKey, keepBuilt } from "./doc/built";
 import { setupRightColumn } from "./ui/panels";
 import type { ToolItem } from "./ui/ui";
 import { el, isExpression, UI } from "./ui/ui";
@@ -187,11 +188,12 @@ export class App implements AppContext {
       // Only for waits you would notice (not every quick preview while dragging).
       if (on)
         busyTimer = window.setTimeout(() => {
-          if (!this.kernel.busy) return;
+          // (Not for the project just opened, shown as last built while the engine builds it behind: nothing waits.)
+          if (!this.kernel.busy || this.quietBuild) return;
           busy.hidden = false;
           // Shown only while there is work: looked at again as it stands, so it can never stay up over nothing.
           busyWatch = window.setInterval(() => {
-            if (this.kernel.busy) return;
+            if (this.kernel.busy && !this.quietBuild) return;
             busy.hidden = true;
             clearInterval(busyWatch);
           }, 400);
@@ -369,7 +371,8 @@ export class App implements AppContext {
       .then(async () => {
         this.ui.setStatus(null);
         await this.regenerate();
-        this.view.fitAll(false);
+        // (Shown as last built already, and fitted then: the view is left where it may have been turned since.)
+        if (!this.shownKept) this.view.fitAll(false);
         // A project never pictured (kept before it was ever drawn) showed a
         // blank shape on its card: now that it's drawn, it gets its picture -
         // in the welcome window too, if that's still open.
@@ -1056,6 +1059,11 @@ export class App implements AppContext {
 
   private async regenerate(): Promise<void> {
     const features = this.store.doc.features;
+    // (A change asked for while the project just opened is built behind what is shown: it is waited for - said so.)
+    if (this.quietBuild) {
+      this.quietBuild = false;
+      if (this.kernel.busy) this.kernel.onBusy?.(true);
+    }
     this.regenerating++;
     // A build that may be too much for the page - the first of a project just opened, or one with a file in it that
     // has not been built yet - is marked as under way. If the page dies in it, the next start finds the mark.
@@ -1064,8 +1072,11 @@ export class App implements AppContext {
     const mark = risky ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` : "";
     if (risky) setBuilding({ mark, files, drawing: false });
     let r: RegenResult | null = null;
+    const building = this.kernel.regenerate(features, true);
+    // Just opened, not built here yet: shown at once as it was last built on this device, while it is built.
+    if (!this.builtOnce) void this.showKept(features);
     try {
-      r = await this.kernel.regenerate(features, true);
+      r = await building;
     } finally {
       this.regenerating--;
     }
@@ -1073,10 +1084,13 @@ export class App implements AppContext {
     // asking again.)
     if (r && this.timelapse.state !== "idle") r = null;
     if (r) {
+      const own = features === this.store.doc.features;
       this.made = r;
       this.apply(r, features);
       this.builtOnce = true;
+      this.quietBuild = false;
       for (const id of files) this.builtFiles.add(id);
+      if (own) this.keepBuiltSoon(r);
     }
     // (Not made - stopped, or overtaken: the next change asks again, whatever it is.)
     else this.madeFor = "";
@@ -1094,6 +1108,40 @@ export class App implements AppContext {
       requestAnimationFrame(() => requestAnimationFrame(clear));
       setTimeout(clear, 2500);
     }
+  }
+
+  /** The project just opened is shown as last built (see showKept) while the engine builds it: no spinner for that. */
+  private quietBuild = false;
+  /** A project has been shown as last built (and fitted) since the app started. */
+  private shownKept = false;
+
+  /**
+   * The project just opened, as it was last built on this device for the same steps (doc/built.ts): given to the view
+   * at once - to look at, turn and pick from - while the engine builds it behind (it is there to edit once built).
+   */
+  private async showKept(features: readonly Feature[]): Promise<void> {
+    const id = this.projectId;
+    if (!id) return;
+    const kept = await builtFor(id, builtKey(this.store.doc, features));
+    // (Built meanwhile, changed, or another project opened: not this.)
+    if (!kept || this.builtOnce || this.store.doc.features !== features || this.projectId !== id) return;
+    this.apply(kept, features);
+    this.quietBuild = true;
+    this.shownKept = true;
+    this.kernel.onBusy?.(false);
+    this.view.fitAll(false);
+  }
+
+  /** The project's build, kept on this device a moment after it is shown (when nothing else is under way). */
+  private keepTimer = 0;
+  private keepBuiltSoon(r: RegenResult): void {
+    const id = this.projectId;
+    if (!id) return;
+    const key = builtKey(this.store.doc);
+    clearTimeout(this.keepTimer);
+    this.keepTimer = window.setTimeout(() => {
+      if (this.result === r && this.projectId === id && !this.kernel.busy && builtKey(this.store.doc) === key) void keepBuilt(id, key, r);
+    }, 2000);
   }
 
   /** The mark a build left behind before this start, if the page died in it: read, and taken away, before anything is built now. */

@@ -2647,7 +2647,7 @@ export class SketchTool implements Tool {
     // with the pointer off the body too (half a finger's reach round a corner is beside it, or over the body behind).
     // Else where the pointer is on a body.
     const end = this.endNear(p.x, p.y, p.tol);
-    const spot = end ?? this.snapNear(p.x, p.y, p.tol) ?? (hit ? { p: hit.point, body: hit.body } : null);
+    const spot = end ?? this.snapNear(p.x, p.y, p.tol, p.shift) ?? (hit ? { p: hit.point, body: hit.body } : null);
     if (!spot) return;
     const here = spot.p;
     const bd = this.bd;
@@ -2717,7 +2717,9 @@ export class SketchTool implements Tool {
    * Line: the point the pointer is on, of those a point of it snaps to - where each piece of the 3D Sketch lines
    * already drawn on the body begins and ends (the points tapped, in this sketch or any other), and the body's vertices.
    */
-  private snapNear(x: number, y: number, tol: number): Spot | null {
+  private snapNear(x: number, y: number, tol: number, shift = false): Spot | null {
+    // (Shift held: no snapping, as in any sketch.)
+    if (shift) return null;
     const last = this.bd?.pts[this.bd.pts.length - 1];
     const tiny = this.app.view.cam.worldPerPixel(this.app.view.height) * 0.5;
     const pts = this.snapTargets().filter(({ p: q }) => !last || Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]) > tiny);
@@ -2726,12 +2728,14 @@ export class SketchTool implements Tool {
 
   /**
    * What a point snaps to: the ends of every 3D Sketch line's pieces (any sketch's, on any body - a wireframe goes on
-   * from one body to the next) and the corners of every body shown. (Kept while nothing they come from changes:
-   * worked out once, not each frame.)
+   * from one body to the next) and the corners of every body shown - as Snapping says: the corners with 3D guide points
+   * on, the lines' points with Sketch guide points. (Kept while nothing they come from changes: worked out once, not
+   * each frame.)
    */
   private snapTargets(): Spot[] {
     const shown = this.app.view.shownBodies;
-    const key = [this.entities, this.app.store.features, this.plane, ...shown.map((b) => this.app.view.body(b))];
+    const { points3d, guidePoints } = settings.value.snap;
+    const key = [this.entities, this.app.store.features, this.plane, points3d, guidePoints, ...shown.map((b) => this.app.view.body(b))];
     if (this.snapCache && this.snapCache.key.length === key.length && this.snapCache.key.every((k, i) => k === key[i])) return this.snapCache.pts;
     const out: Spot[] = [];
     const tiny = this.app.view.cam.worldPerPixel(this.app.view.height) * 0.5;
@@ -2749,10 +2753,12 @@ export class SketchTool implements Tool {
         }
       }
     };
-    ends(this.entities, this.plane);
-    for (const f of this.app.store.features)
-      if (f.type === "sketch" && f.id !== this.sketchId && !f.suppressed && !f.rolledBack) ends(f.entities, this.app.sketchPlane(f.id));
-    for (const b of shown) for (const v of this.app.view.verticesOf(b)) put(v, b);
+    if (guidePoints) {
+      ends(this.entities, this.plane);
+      for (const f of this.app.store.features)
+        if (f.type === "sketch" && f.id !== this.sketchId && !f.suppressed && !f.rolledBack) ends(f.entities, this.app.sketchPlane(f.id));
+    }
+    if (points3d) for (const b of shown) for (const v of this.app.view.verticesOf(b)) put(v, b);
     this.snapCache = { key, pts: out };
     return out;
   }
@@ -2816,6 +2822,7 @@ export class SketchTool implements Tool {
   private previewBodyWay(p: ToolPointer | null): void {
     const at = p ? { x: p.x, y: p.y } : null;
     const tol = p?.tol ?? 0;
+    const shift = !!p?.shift;
     if (this.bdPreviewFrame) cancelAnimationFrame(this.bdPreviewFrame);
     this.bdPreviewFrame = requestAnimationFrame(() => {
       this.bdPreviewFrame = 0;
@@ -2825,7 +2832,7 @@ export class SketchTool implements Tool {
       if (!bd) {
         // Nothing under way: an open end under the pointer lit - a tap starts there (or a point or corner).
         const end = at ? (this.endNear(at.x, at.y, tol)?.p ?? null) : null;
-        const snap = at && !end ? (this.snapNear(at.x, at.y, tol)?.p ?? null) : null;
+        const snap = at && !end ? (this.snapNear(at.x, at.y, tol, shift)?.p ?? null) : null;
         if (same(end, this.endLit) && same(snap, this.snapLit)) return;
         this.endLit = end;
         this.snapLit = snap;
@@ -2842,7 +2849,7 @@ export class SketchTool implements Tool {
       // On an open end of another line: the way goes onto it, and it lights up - a tap joins the line to it. (On a
       // point or corner it snaps to, the same - lit yellow.) Else to where the pointer is on a body.
       const end = at ? (this.endNear(at.x, at.y, tol)?.p ?? null) : null;
-      const snap = at && !end ? (this.snapNear(at.x, at.y, tol)?.p ?? null) : null;
+      const snap = at && !end ? (this.snapNear(at.x, at.y, tol, shift)?.p ?? null) : null;
       const to = end ?? snap ?? (at ? this.app.view.surfaceAt(at.x, at.y)?.point : undefined);
       this.endLit = end;
       this.snapLit = snap;

@@ -166,6 +166,7 @@ function runsAlongside(a: Vec2, b: Vec2, from: Vec2, to: Vec2, minOff: number): 
 
 /** The hint for a tool, as its chosen variant works. */
 function hintOf(kind: Kind): string {
+  if (kind === "bodyDraw" && memory.bodyDraw === "line") return "Tap points on a body: from each to the next the line is straight, through space - on one flat face it lies on it and cuts it, between faces it is a line of the sketch only. Tap the first point again to close it; tap the end of a line drawn before and it joins it; a double tap ends it.";
   if (kind === "arc" && memory.arc === "center") return "Tap the centre, then where the arc starts, then where it ends.";
   if (kind === "rect" && memory.rect === "center") return "Tap the centre, then a corner.";
   if (kind === "rect" && memory.rect === "3pt") return "Tap two corners along one side, then tap to set the width.";
@@ -188,7 +189,7 @@ function describePieces(es: SketchEntity[]): string {
   return [part(n("line"), "line", "lines"), part(n("arc"), "arc", "arcs"), part(n("circle"), "circle", "circles"), part(n("spline"), "curve", "curves")].filter(Boolean).join(", ");
 }
 
-const memory = { arc: "3pt" as "3pt" | "center", circle: "center" as "center" | "2pt" | "3pt", corner: "round" as "round" | "chamfer", textFont: "roboto", trim: "cut" as "cut" | "join", offsetMode: "chain" as "edge" | "chain", pattern: "patternLinear" as "patternLinear" | "patternCircular", rect: "diagonal" as "diagonal" | "center" | "3pt", spline: "fit" as "fit" | "control" | "draw", sides: 6, fillet: 2, offset: 2, textSize: storedTextSize(), textAlign: "left" as TextAlign };
+const memory = { arc: "3pt" as "3pt" | "center", circle: "center" as "center" | "2pt" | "3pt", corner: "round" as "round" | "chamfer", textFont: "roboto", trim: "cut" as "cut" | "join", offsetMode: "chain" as "edge" | "chain", pattern: "patternLinear" as "patternLinear" | "patternCircular", rect: "diagonal" as "diagonal" | "center" | "3pt", spline: "fit" as "fit" | "control" | "draw", bodyDraw: "points" as "points" | "line", sides: 6, fillet: 2, offset: 2, textSize: storedTextSize(), textAlign: "left" as TextAlign };
 
 /** Fill Pattern as it was last used: the next shape filled starts the same. */
 // (Its sizes are shares of the shape filled, in hundredths: 5 is about twenty rows across a shape of any size.)
@@ -198,7 +199,7 @@ const fillMemory: Omit<SketchFill, "id" | "at"> = { kind: "lines", spacing: 5, a
  * The way each tool draws (Rectangle: Center, Diagonal...) survives a reload:
  * a window drawn all by centre rectangles came back to Diagonal halfway through.
  */
-const VARIANTS: Record<string, readonly string[]> = { rect: ["diagonal", "center", "3pt"], circle: ["center", "2pt", "3pt"], arc: ["3pt", "center"], spline: ["fit", "control", "draw"], corner: ["round", "chamfer"], trim: ["cut", "join"] };
+const VARIANTS: Record<string, readonly string[]> = { rect: ["diagonal", "center", "3pt"], circle: ["center", "2pt", "3pt"], arc: ["3pt", "center"], spline: ["fit", "control", "draw"], bodyDraw: ["points", "line"], corner: ["round", "chamfer"], trim: ["cut", "join"] };
 try {
   const saved = JSON.parse(localStorage.getItem("sg.sketchVariants") ?? "{}") as Record<string, string>;
   for (const [k, v] of Object.entries(saved)) if (VARIANTS[k]?.includes(v)) (memory as unknown as Record<string, string>)[k] = v;
@@ -1325,7 +1326,7 @@ export class SketchTool implements Tool {
       ...extra,
     });
     const icons: Partial<Record<Kind, string>> = { rect: "rect", trim: "trim", arc: "arc", circle: "circle", fillet: "sketchFillet", bodyDraw: "bodyDraw" };
-    const variant = <T extends string>(kind: Kind, key: "rect" | "spline" | "trim" | "arc" | "circle" | "corner", options: [T, string, string?][]): ToolItem[] =>
+    const variant = <T extends string>(kind: Kind, key: "rect" | "spline" | "trim" | "arc" | "circle" | "corner" | "bodyDraw", options: [T, string, string?][]): ToolItem[] =>
       options.map(([v, l, s]) => ({ id: `${kind}-${v}`, label: l, ...(s ? { brief: s } : {}), icon: icons[kind] ?? "spline", active: memory[key] === v, run: () => (((memory as unknown as Record<string, string>)[key] = v), storeVariants(), this.setKind(kind)) }) as ToolItem);
     app.ui.setTools([
       exit,
@@ -1336,9 +1337,10 @@ export class SketchTool implements Tool {
       t("line", "Line", "line", "L", { pulse: !this.entities.length && this.kind === "select" }),
       t("arc", "Arc", "arc", "A", { sub: memory.arc === "center" ? "Center" : "3 Points", children: variant("arc", "arc", [["3pt", "3 Points"], ["center", "Center"]]) }),
       t("spline", "Spline", "spline", "I", { sub: memory.spline === "fit" ? "Fit" : memory.spline === "draw" ? "Draw" : "Control", children: variant("spline", "spline", [["fit", "Fit points", "Fit"], ["control", "Control points", "Control"], ["draw", "Draw (freehand)", "Freehand"]]) }),
-      // Drawn on a body's faces, not on the sketch's plane: a spline through space, the faces split along it - points
-      // tapped, the shortest way over the faces between them. (Drawn freehand too, once: put away until it works well.)
-      t("bodyDraw", "Body draw", "bodyDraw"),
+      // Drawn on a body's faces, not on the sketch's plane: points tapped, the shortest way over the faces between them
+      // - or Line, straight between them through space (on one flat face: on it). The faces are split along what lies
+      // on them. (Drawn freehand too, once: put away until it works well.)
+      t("bodyDraw", "Body draw", "bodyDraw", undefined, { sub: memory.bodyDraw === "line" ? "Line" : "Points", children: variant("bodyDraw", "bodyDraw", [["points", "Points (shortest way between)", "Points"], ["line", "Line (straight between)", "Line"]]) }),
       t("rect", "Rectangle", "rect", "R", { sub: { diagonal: "Diagonal", center: "Center", "3pt": "3 Points" }[memory.rect], children: variant("rect", "rect", [["center", "Center"], ["diagonal", "Diagonal"], ["3pt", "3 Points"]]) }),
       t("circle", "Circle", "circle", "C", { sub: { center: "Center", "2pt": "2 Points", "3pt": "3 Points" }[memory.circle], children: variant("circle", "circle", [["center", "Center"], ["2pt", "2 Points"], ["3pt", "3 Points"]]) }),
       t("ellipse", "Ellipse", "ellipse"),
@@ -2636,8 +2638,10 @@ export class SketchTool implements Tool {
     from: number;
     ids: string[];
     pressing: boolean;
-    /** Where in pts the points tapped are (Points): the line's corners, the pieces between them shortest ways. */
+    /** Where in pts the points tapped are: the line's corners, the pieces between them shortest ways (or straight). */
     marks: number[];
+    /** Each piece between two of the marks: straight through space (Line), or the shortest way over the faces. */
+    straight: boolean[];
     /** Freehand: how far (on the screen) the finger has gone from where the line began. */
     far: number;
     /** The pointer is on the first point (the line closes there): it is lit, and the way to it shown. */
@@ -2732,7 +2736,7 @@ export class SketchTool implements Tool {
     const bd = this.bd;
     if (!bd) {
       this.planeFromFirst(here.p, here.tri, mesh);
-      this.bd = { body: hit.body, pts: [here.p], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: false, screen: { x: p.x, y: p.y }, frame: 0, marks: [0], far: 0, near: false };
+      this.bd = { body: hit.body, pts: [here.p], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: false, screen: { x: p.x, y: p.y }, frame: 0, marks: [0], straight: [], far: 0, near: false };
       this.endLit = null;
       this.drawBodyLine();
       return this.updatePanel();
@@ -2740,11 +2744,14 @@ export class SketchTool implements Tool {
     // The first point again (a finger's width from it on the screen): closed, the last point on the first.
     if (this.nearStart(p.x, p.y, p.tol)) return this.closeBodyLine();
     const from = bd.last && this.onMesh(bd.last, bd.body);
-    const way = from ? surfacePath(mesh, from, here) : null;
+    // Line: straight from the last point, through space; Points: the shortest way over the faces.
+    const straight = memory.bodyDraw === "line";
+    const way = !from ? null : straight ? [from.p, here.p] : surfacePath(mesh, from, here);
     bd.pts.push(...(way ? way.slice(1) : [here.p]));
     // (On the end it joins: exactly.)
     if (at) bd.pts[bd.pts.length - 1] = at.p;
     bd.marks.push(bd.pts.length - 1);
+    bd.straight.push(straight);
     bd.last = here;
     this.bdPreview = null;
     this.commitBodyLine(false);
@@ -2827,7 +2834,8 @@ export class SketchTool implements Tool {
     const mesh = bd && this.app.view.body(bd.body);
     const from = bd && mesh && bd.last ? this.onMesh(bd.last, bd.body) : null;
     const to = bd && mesh ? this.onMesh(bd.first, bd.body) : null;
-    return mesh && from && to ? surfacePath(mesh, from, to) : null;
+    if (!mesh || !from || !to) return null;
+    return memory.bodyDraw === "line" ? [from.p, to.p] : surfacePath(mesh, from, to);
   }
 
   /** The way the next tap would add, from the last point to where the pointer is over the body. */
@@ -2863,7 +2871,8 @@ export class SketchTool implements Tool {
       const end = hit && mesh ? this.endNear(at!.x, at!.y, tol, bd.body) : null;
       const onEnd = end && mesh ? this.onMesh({ p: end, tri: hit!.tri, mesh: {} }, bd.body) : null;
       this.endLit = onEnd ? end : null;
-      this.bdPreview = hit && mesh && from ? surfacePath(mesh, from, onEnd ?? { p: hit.point, tri: hit.tri }) : null;
+      const to = onEnd ?? { p: hit?.point ?? [0, 0, 0], tri: hit?.tri ?? 0 };
+      this.bdPreview = hit && mesh && from ? (memory.bodyDraw === "line" ? [from.p, to.p] : surfacePath(mesh, from, to)) : null;
       this.drawBodyLine();
     });
   }
@@ -2876,7 +2885,10 @@ export class SketchTool implements Tool {
     if (way) bd.pts.push(...way.slice(1));
     // (Its last point exactly on the first.)
     bd.pts[bd.pts.length - 1] = bd.pts[0];
-    if (bd.marks.length) bd.marks.push(bd.pts.length - 1);
+    if (bd.marks.length) {
+      bd.marks.push(bd.pts.length - 1);
+      bd.straight.push(memory.bodyDraw === "line");
+    }
     this.commitBodyLine(true);
     this.bd = null;
     this.clearBodyLine();
@@ -2892,9 +2904,13 @@ export class SketchTool implements Tool {
     // Points tapped: from each to the next a piece of its own (the shortest way, as it is - its corners kept);
     // a stroke drawn freehand: one, smoothed a little.
     const cuts = [...new Set([0, ...bd.marks.filter((i) => i > 0 && i < bd.pts.length - 1), bd.pts.length - 1])].sort((a, b) => a - b);
+    // (A straight piece - Line - is the two points as they are: a spline through two points is straight.)
+    const plane = this.plane;
+    const flat = (q: Vec3) => q[0] * plane.normal[0] + q[1] * plane.normal[1] + q[2] * plane.normal[2] - (plane.origin[0] * plane.normal[0] + plane.origin[1] * plane.normal[1] + plane.origin[2] * plane.normal[2]);
+    const straightPiece = (a: Vec3, b: Vec3) => [{ points: [toPlane(plane, a), toPlane(plane, b)], z: [flat(a), flat(b)], closed: false }];
     const pieces = bd.marks.length
-      ? cuts.slice(1).flatMap((c, k) => fitBodyLine(bd.pts.slice(cuts[k], c + 1), false, this.plane!, tol, false))
-      : fitBodyLine(bd.pts, closed, this.plane, tol);
+      ? cuts.slice(1).flatMap((c, k) => (bd.straight[k] ? straightPiece(bd.pts[cuts[k]], bd.pts[c]) : fitBodyLine(bd.pts.slice(cuts[k], c + 1), false, plane, tol, false)))
+      : fitBodyLine(bd.pts, closed, plane, tol);
     if (!pieces.length) return;
     // (Exactly end to end.)
     for (let i = 1; i < pieces.length; i++) {

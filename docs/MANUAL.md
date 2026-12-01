@@ -198,8 +198,10 @@ to close, which ends the line), Arc (two ends, then the bend - or by centre; an 
 *Fit* or *Control* points, or *Draw*: press and drag freehand like a pencil - the stroke
 is cleaned up into a few lines, arcs and smooth curves, corners kept, so an extrusion
 gets a handful of faces, not hundreds; end where you began to close it), **Body draw** (also offered when a sketch
-starts, beside XY, XZ, YZ and Plane, with no plane to pick: a line on a body's faces, not on the sketch's plane. Tap points on the body, and from each to the next the line goes the shortest way over the
-faces - turn the view between taps to reach any side; tap the first point again, or **Close**, to close it. The open
+starts, beside XY, XZ, YZ and Plane, with no plane to pick: a line on a body's faces, not on the sketch's plane. *Points*: tap points on the body, and from each to the next the line goes the shortest way over the
+faces - turn the view between taps to reach any side. *Line*: from each point to the next the line is
+straight, through space - on one flat face it lies on it and cuts it; from one face to another it is a line of the
+sketch only and cuts nothing (switch between the two as the line goes on). Either way, tap the first point again, or **Close**, to close it. The open
 end of a line drawn before lights up green under the pointer: a tap starts a line there, or joins the one under way to
 it, so a shape left open can be closed. A closed line cuts the
 body's faces along it, so the patch inside is a face of its own to push, pull, colour or delete. The line is a spline

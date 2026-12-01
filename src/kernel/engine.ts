@@ -2592,9 +2592,18 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       const s = ctx.sketches.get(f.sketch);
       if (!s) throw new Error("The sketch it was drawn in is gone");
       // Its lines where they are in space (a sketch on a face that moved: with the face).
-      const lines = s.entities.flatMap((e) => (e.kind === "spline" && e.on === f.body ? entityWorldPolylines(e, s.plane).map((pts) => ({ pts: e.closed && pts.length > 2 ? pts.slice(0, -1) : pts, closed: e.closed })) : []));
-      if (!lines.length) throw new Error("Nothing is drawn on this body in its sketch");
-      bodies.set(f.body, drawOnto(body, lines));
+      const mine = s.entities.filter((e) => e.kind === "spline" && e.on === f.body);
+      if (!mine.length) throw new Error("Nothing is drawn on this body in its sketch");
+      // Only what lies on its faces cuts them: a straight line (Body draw's Line: a spline through two points) between
+      // two faces goes through space - taken onto the faces, it would cut a way nobody drew. (Points' lines are on the
+      // faces as drawn - a curve fitted to the way over them - and always cut.)
+      const lines = mine.flatMap((e) => {
+        const pls = entityWorldPolylines(e, s.plane);
+        if (e.kind === "spline" && e.points.length === 2 && !pls.every((pts) => onSkin(body, pts))) return [];
+        const closed = e.kind === "spline" && !!e.closed;
+        return pls.map((pts) => ({ pts: closed && pts.length > 2 ? pts.slice(0, -1) : pts, closed }));
+      });
+      if (lines.length) bodies.set(f.body, drawOnto(body, lines));
       return;
     }
 
@@ -3494,6 +3503,46 @@ function fillNetwork(f: Extract<Feature, { type: "fill" }>, ctx: Ctx): Shape3D {
     throw new Error("These curves don't make a surface - the boundary must close a loop (end to end), and guides lie across it");
   } finally {
     fill.delete();
+  }
+}
+
+/** Whether the points (some of them, along the line) lie on the body's faces - as near as its picture is drawn. */
+function onSkin(body: Shape3D, pts: Vec3[]): boolean {
+  const oc = getOC();
+  const diag = sizeOf(body);
+  const picture = Math.max(Math.min(0.1, Math.max(0.001, diag * 0.0008)), diag * 2e-5);
+  const skin = makeCompound(body.faces.map((f) => f.clone()));
+  const ds = new oc.BRepExtrema_DistShapeShape();
+  try {
+    ds.LoadS1(skin.wrapped);
+    const n = Math.min(pts.length, 7);
+    for (let k = 0; k < n; k++) {
+      const p = pts[Math.round((k * (pts.length - 1)) / Math.max(1, n - 1))];
+      const v = makeVertex(p);
+      try {
+        ds.LoadS2(v.wrapped);
+        ds.Perform(new oc.Message_ProgressRange());
+        if (!ds.IsDone() || ds.Value() > picture * 3) return false;
+      } finally {
+        v.delete();
+      }
+    }
+    // (Between two points of a straight line on a face, its middle: a chord across a curved face is off it there.)
+    if (pts.length === 2) {
+      const mid: Vec3 = [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2, (pts[0][2] + pts[1][2]) / 2];
+      const v = makeVertex(mid);
+      try {
+        ds.LoadS2(v.wrapped);
+        ds.Perform(new oc.Message_ProgressRange());
+        if (!ds.IsDone() || ds.Value() > picture * 3) return false;
+      } finally {
+        v.delete();
+      }
+    }
+    return true;
+  } finally {
+    ds.delete();
+    skin.delete();
   }
 }
 

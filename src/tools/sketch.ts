@@ -2634,11 +2634,16 @@ export class SketchTool implements Tool {
     pressing: boolean;
     /** Where in pts the points tapped are (Points): the line's corners, the pieces between them shortest ways. */
     marks: number[];
+    /** Freehand: how far (on the screen) the finger has gone from where the line began. */
+    far: number;
+    /** The pointer is on the first point (the line closes there): it is lit, and the way to it shown. */
+    near: boolean;
     screen: { x: number; y: number };
     frame: number;
   } | null = null;
   private bdLine: LineSegments2 | null = null;
   private bdDots: Points | null = null;
+  private bdStart: Points | null = null;
   private bdMat: LineMaterial | null = null;
 
   /** A place on the body as its mesh is now (the mesh is made again when the faces are split: its triangle found again). */
@@ -2661,7 +2666,7 @@ export class SketchTool implements Tool {
     const here = { p: hit.point, tri: hit.tri, mesh };
     if (!this.bd) {
       this.planeFromFirst(hit.point, hit.tri, mesh);
-      this.bd = { body: hit.body, pts: [hit.point], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: true, screen: { x: p.x, y: p.y }, frame: 0, marks: [] };
+      this.bd = { body: hit.body, pts: [hit.point], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: true, screen: { x: p.x, y: p.y }, frame: 0, marks: [], far: 0, near: false };
     } else {
       const bd = this.bd;
       bd.from = bd.pts.length;
@@ -2684,6 +2689,20 @@ export class SketchTool implements Tool {
     // Every pixel or so is plenty (the fit thins it anyway).
     if (Math.hypot(p.x - bd.screen.x, p.y - bd.screen.y) < 1.5) return;
     bd.screen = { x: p.x, y: p.y };
+    const s0 = this.app.view.toScreen(bd.pts[0]);
+    if (s0) bd.far = Math.max(bd.far, Math.hypot(s0[0] - p.x, s0[1] - p.y));
+    // Back on the first point: it lights up, the way to it shown - let go and the line closes there.
+    const near = this.nearStart(p.x, p.y, p.tol);
+    // (The way to it from where the line is now: worked out again as the line goes on.)
+    if (near) this.bdPreview = null;
+    if (near !== bd.near) {
+      bd.near = near;
+      this.bdPreview = null;
+      bd.frame ||= requestAnimationFrame(() => {
+        bd.frame = 0;
+        if (this.bd === bd) this.drawBodyLine();
+      });
+    }
     const hit = this.app.view.surfaceAt(p.x, p.y);
     // Off the body (or over another): the line waits for the finger to come back onto it - then over the faces.
     if (!hit || hit.body !== bd.body) return;
@@ -2710,17 +2729,8 @@ export class SketchTool implements Tool {
     bd.pressing = false;
     if (bd.frame) cancelAnimationFrame(bd.frame);
     bd.frame = 0;
-    // Back round to where it began - near it for the size it is on the screen (a finger's width from it at most),
-    // after going some way round: closed.
-    const view = this.app.view;
-    const a = view.toScreen(bd.pts[0]);
-    const b = view.toScreen(bd.pts[bd.pts.length - 1]);
-    let far = 0;
-    for (const q of bd.pts) {
-      const s = view.toScreen(q);
-      if (s && a) far = Math.max(far, Math.hypot(s[0] - a[0], s[1] - a[1]));
-    }
-    if (a && b && bd.pts.length > 8 && far > 12 && Math.hypot(a[0] - b[0], a[1] - b[1]) < Math.min(18, far * 0.4)) return this.closeBodyLine();
+    // Let go on the first point (it was lit): closed there.
+    if (bd.near) return this.closeBodyLine();
     this.commitBodyLine(false);
     this.drawBodyLine();
     this.updatePanel();
@@ -2744,13 +2754,12 @@ export class SketchTool implements Tool {
     const bd = this.bd;
     if (!bd) {
       this.planeFromFirst(hit.point, hit.tri, mesh);
-      this.bd = { body: hit.body, pts: [hit.point], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: false, screen: { x: p.x, y: p.y }, frame: 0, marks: [0] };
+      this.bd = { body: hit.body, pts: [hit.point], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: false, screen: { x: p.x, y: p.y }, frame: 0, marks: [0], far: 0, near: false };
       this.drawBodyLine();
       return this.updatePanel();
     }
-    // The first point again (a finger's width from it on the screen): closed.
-    const s0 = this.app.view.toScreen(bd.pts[0]);
-    if (bd.marks.length >= 3 && s0 && Math.hypot(s0[0] - p.x, s0[1] - p.y) < 14) return this.closeBodyLine();
+    // The first point again (a finger's width from it on the screen): closed, the last point on the first.
+    if (this.nearStart(p.x, p.y, p.tol)) return this.closeBodyLine();
     const from = bd.last && this.onMesh(bd.last, bd.body);
     const way = from ? surfacePath(mesh, from, here) : null;
     bd.pts.push(...(way ? way.slice(1) : [hit.point]));
@@ -2762,16 +2771,45 @@ export class SketchTool implements Tool {
     this.updatePanel();
   }
 
+  /**
+   * The pointer on the line's first point (a finger's width from it on the screen), with the line far enough along
+   * to close there: three points tapped, or a stroke that has gone some way from it.
+   */
+  private nearStart(x: number, y: number, tol: number): boolean {
+    const bd = this.bd;
+    if (!bd || bd.pts.length < 2) return false;
+    const r = Math.max(14, tol);
+    if (bd.marks.length ? bd.marks.length < 3 : bd.far < r * 2.5) return false;
+    const s0 = this.app.view.toScreen(bd.pts[0]);
+    return !!s0 && Math.hypot(s0[0] - x, s0[1] - y) < r;
+  }
+
+  /** The way back to the first point (the line closed there), from where the line is now. */
+  private wayToStart(): Vec3[] | null {
+    const bd = this.bd;
+    const mesh = bd && this.app.view.body(bd.body);
+    const from = bd && mesh && bd.last ? this.onMesh(bd.last, bd.body) : null;
+    const to = bd && mesh ? this.onMesh(bd.first, bd.body) : null;
+    return mesh && from && to ? surfacePath(mesh, from, to) : null;
+  }
+
   /** The way the next tap would add, from the last point to where the pointer is over the body. */
   private bdPreview: Vec3[] | null = null;
   private bdPreviewFrame = 0;
   private previewBodyWay(p: ToolPointer | null): void {
     const at = p ? { x: p.x, y: p.y } : null;
+    const tol = p?.tol ?? 0;
     if (this.bdPreviewFrame) cancelAnimationFrame(this.bdPreviewFrame);
     this.bdPreviewFrame = requestAnimationFrame(() => {
       this.bdPreviewFrame = 0;
       const bd = this.bd;
       if (!bd || bd.pressing || this.gone) return;
+      // On the first point: the way snaps to it, and it lights up - a tap closes the line there.
+      bd.near = !!at && this.nearStart(at.x, at.y, tol);
+      if (bd.near) {
+        this.bdPreview = this.wayToStart();
+        return this.drawBodyLine();
+      }
       const hit = at && this.app.view.surfaceAt(at.x, at.y);
       const mesh = hit && hit.body === bd.body ? this.app.view.body(bd.body) : null;
       const from = mesh && bd.last ? this.onMesh(bd.last, bd.body) : null;
@@ -2784,11 +2822,10 @@ export class SketchTool implements Tool {
   private closeBodyLine(): void {
     const bd = this.bd;
     if (!bd) return;
-    const mesh = this.app.view.body(bd.body);
-    const from = bd.last && this.onMesh(bd.last, bd.body);
-    const to = this.onMesh(bd.first, bd.body);
-    const way = mesh && from && to ? surfacePath(mesh, from, to) : null;
+    const way = this.wayToStart();
     if (way) bd.pts.push(...way.slice(1));
+    // (Its last point exactly on the first.)
+    bd.pts[bd.pts.length - 1] = bd.pts[0];
     if (bd.marks.length) bd.marks.push(bd.pts.length - 1);
     this.commitBodyLine(true);
     this.bd = null;
@@ -2813,6 +2850,12 @@ export class SketchTool implements Tool {
     for (let i = 1; i < pieces.length; i++) {
       pieces[i].points[0] = pieces[i - 1].points[pieces[i - 1].points.length - 1];
       pieces[i].z[0] = pieces[i - 1].z[pieces[i - 1].z.length - 1];
+    }
+    // (A loop's last point exactly on its first.)
+    if (closed && pieces.length > 1) {
+      const [f, l] = [pieces[0], pieces[pieces.length - 1]];
+      l.points[l.points.length - 1] = f.points[0];
+      l.z[l.z.length - 1] = f.z[0];
     }
     const es: SketchEntity[] = pieces.map((q) => ({ id: uid(), kind: "spline", points: q.points, z: q.z, closed: q.closed, mode: "fit", on: bd.body }));
     const cs: SketchConstraint[] = [];
@@ -2849,7 +2892,9 @@ export class SketchTool implements Tool {
     view.camera.getWorldDirection(fwd);
     const lift = view.cam.worldPerPixel(view.height) * 1.5;
     const up = (q: Vec3): [number, number, number] => [q[0] - fwd.x * lift, q[1] - fwd.y * lift, q[2] - fwd.z * lift];
-    const way = this.bdPreview && !bd.pressing ? this.bdPreview : [];
+    // (The way to the first point shows while the finger is on it, drawing too.)
+    if (bd.near && bd.pressing && !this.bdPreview) this.bdPreview = this.wayToStart();
+    const way = this.bdPreview && (!bd.pressing || bd.near) ? this.bdPreview : [];
     if (bd.pts.length >= 2 || way.length >= 2) {
       const at: number[] = [];
       for (let i = 1; i < bd.pts.length; i++) at.push(...up(bd.pts[i - 1]), ...up(bd.pts[i]));
@@ -2864,17 +2909,24 @@ export class SketchTool implements Tool {
     this.bdDots = new Points(new BufferGeometry().setFromPoints(dots), dotMaterial({ color: 0xffc23d, size: 10 }));
     this.bdDots.renderOrder = 10;
     view.overlay.add(this.bdDots);
+    // The first point lit, bigger and green as a snap is, while the line would close on it.
+    if (bd.near) {
+      this.bdStart = new Points(new BufferGeometry().setFromPoints([new Vector3(...up(bd.pts[0]))]), dotMaterial({ color: 0x4fd18b, size: 18 }));
+      this.bdStart.renderOrder = 11;
+      view.overlay.add(this.bdStart);
+    }
     view.requestRender();
   }
 
   private clearBodyLine(): void {
-    for (const o of [this.bdLine, this.bdDots]) {
+    for (const o of [this.bdLine, this.bdDots, this.bdStart]) {
       if (!o) continue;
       this.app.view.overlay.remove(o);
       o.geometry.dispose();
     }
     this.bdLine = null;
     this.bdDots = null;
+    this.bdStart = null;
     this.app.view.requestRender();
   }
 

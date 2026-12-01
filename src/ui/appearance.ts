@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { pickColor } from "./colorPicker";
 
 type Palette = {
@@ -7,9 +8,22 @@ type Palette = {
   muted: string;
   accent: string;
   line: string;
+  cubeFace: string;
+  cubeEdge: string;
+  cubeText: string;
 };
 
-type Preset = "original" | "light" | "dark" | "custom";
+type Preset =
+  | "original"
+  | "light"
+  | "dark"
+  | "graphite"
+  | "midnight"
+  | "nord"
+  | "amoled"
+  | "blueprint"
+  | "warm"
+  | "custom";
 
 const KEY = "sg.appearance.v1";
 
@@ -19,16 +33,22 @@ const ORIGINAL: Palette = {
   text: "#e8e9ec",
   muted: "#9a9ea6",
   accent: "#3d8bff",
-  line: "#45474c"
+  line: "#45474c",
+  cubeFace: "#454a54",
+  cubeEdge: "#3a3e46",
+  cubeText: "#e8e9ec"
 };
 
 const LIGHT: Palette = {
-  bg: "#dce2e9",
-  chrome: "#f7f8fa",
+  bg: "#e3e8ee",
+  chrome: "#f8f9fb",
   text: "#253342",
   muted: "#637184",
   accent: "#2878cf",
-  line: "#c4cdd6"
+  line: "#c4cdd6",
+  cubeFace: "#e3e8ee",
+  cubeEdge: "#aab5c2",
+  cubeText: "#253342"
 };
 
 const DARK: Palette = {
@@ -37,14 +57,111 @@ const DARK: Palette = {
   text: "#edf0f5",
   muted: "#a1adbc",
   accent: "#64a8ff",
-  line: "#3c4654"
+  line: "#3c4654",
+  cubeFace: "#343d49",
+  cubeEdge: "#242a33",
+  cubeText: "#edf0f5"
 };
+
+const GRAPHITE: Palette = {
+  bg: "#252525",
+  chrome: "#181818",
+  text: "#ededed",
+  muted: "#a0a0a0",
+  accent: "#a4b2c4",
+  line: "#414141",
+  cubeFace: "#444444",
+  cubeEdge: "#292929",
+  cubeText: "#ededed"
+};
+
+const MIDNIGHT: Palette = {
+  bg: "#141c2c",
+  chrome: "#101624",
+  text: "#dce8f5",
+  muted: "#8497b0",
+  accent: "#36b9e8",
+  line: "#293950",
+  cubeFace: "#263b53",
+  cubeEdge: "#142335",
+  cubeText: "#dce8f5"
+};
+
+const NORD: Palette = {
+  bg: "#3b4252",
+  chrome: "#2e3440",
+  text: "#eceff4",
+  muted: "#a5b1c2",
+  accent: "#88c0d0",
+  line: "#4c566a",
+  cubeFace: "#4c566a",
+  cubeEdge: "#2e3440",
+  cubeText: "#eceff4"
+};
+
+const AMOLED: Palette = {
+  bg: "#080808",
+  chrome: "#000000",
+  text: "#eeeeee",
+  muted: "#999999",
+  accent: "#a78bfa",
+  line: "#292929",
+  cubeFace: "#202020",
+  cubeEdge: "#080808",
+  cubeText: "#eeeeee"
+};
+
+const BLUEPRINT: Palette = {
+  bg: "#17365a",
+  chrome: "#102640",
+  text: "#e1efff",
+  muted: "#9dbbd8",
+  accent: "#62c8ff",
+  line: "#355b80",
+  cubeFace: "#285581",
+  cubeEdge: "#102640",
+  cubeText: "#e1efff"
+};
+
+const WARM: Palette = {
+  bg: "#322c28",
+  chrome: "#24201d",
+  text: "#eee2d6",
+  muted: "#b7a598",
+  accent: "#dc9a61",
+  line: "#51443a",
+  cubeFace: "#584638",
+  cubeEdge: "#32271f",
+  cubeText: "#eee2d6"
+};
+
 
 const PRESETS = {
   original: ORIGINAL,
   light: LIGHT,
-  dark: DARK
+  dark: DARK,
+  graphite: GRAPHITE,
+  midnight: MIDNIGHT,
+  nord: NORD,
+  amoled: AMOLED,
+  blueprint: BLUEPRINT,
+  warm: WARM
 };
+
+const PRESET_NAMES: Record<
+  keyof typeof PRESETS, string
+> = {
+  original: "Super Original",
+  light: "Fusion Light",
+  dark: "Dark",
+  graphite: "Graphite",
+  midnight: "Midnight",
+  nord: "Nord",
+  amoled: "AMOLED",
+  blueprint: "Blueprint",
+  warm: "Warm Studio"
+};
+
 
 let preset: Preset = "original";
 let palette: Palette = { ...ORIGINAL };
@@ -54,8 +171,7 @@ try {
     localStorage.getItem(KEY) || "null"
   );
   if (saved && saved.palette &&
-      ["original", "light", "dark", "custom"]
-        .includes(saved.preset)) {
+      (saved.preset === "custom" || Object.prototype.hasOwnProperty.call(PRESETS, saved.preset))) {
     preset = saved.preset;
     for (const key of Object.keys(ORIGINAL) as (keyof Palette)[]) {
       if (/^#[0-9a-f]{6}$/i.test(saved.palette[key])) {
@@ -170,11 +286,11 @@ export function openAppearance(): void {
     box.append(title, layout);
 
     const presets = document.createElement("div");
-    presets.className = "sg-appearance-presets";
+    presets.className = "sg-appearance-presets sg-theme-grid";
 
-    for (const id of ["original", "light", "dark"] as const) {
+    for (const id of Object.keys(PRESETS) as (keyof typeof PRESETS)[]) {
       const b = button(
-        id.charAt(0).toUpperCase() + id.slice(1),
+        PRESET_NAMES[id],
         () => {
           preset = id;
           palette = { ...PRESETS[id] };
@@ -196,7 +312,10 @@ export function openAppearance(): void {
       text: "Main text",
       muted: "Secondary text",
       accent: "Accent color",
-      line: "Borders"
+      line: "Borders",
+      cubeFace: "Navigation cube faces",
+      cubeEdge: "Navigation cube edges",
+      cubeText: "Navigation cube text"
     };
 
     for (const key of Object.keys(labels) as (keyof Palette)[]) {
@@ -270,6 +389,10 @@ export function openAppearance(): void {
 }
 
 export function initAppearance(): void {
+  if (Capacitor.getPlatform() === "android") {
+    document.documentElement.dataset.nativeAndroid = "true";
+  }
+
   apply();
 
   document.getElementById("m-appearance")
@@ -278,4 +401,15 @@ export function initAppearance(): void {
       if (menu) menu.hidden = true;
       openAppearance();
     });
+}
+
+
+export function cubeAppearance() {
+  return {
+    original: preset === "original",
+    face: palette.cubeFace,
+    edge: palette.cubeEdge,
+    text: palette.cubeText,
+    accent: palette.accent
+  };
 }

@@ -1,3 +1,4 @@
+import { cubeAppearance } from "../ui/appearance";
 import { icons } from "../ui/icons";
 import {
   AmbientLight,
@@ -108,7 +109,42 @@ export class ViewCube {
     rollR.innerHTML = icons.redo;
     this.el.append(rollL, rollR);
     this.wire();
+
+    // Inpw: live navigation cube appearance.
+    this.applyAppearance();
+    window.addEventListener("sg-appearance", () => {
+      this.applyAppearance();
+    });
+
     view.frameHooks.add(() => this.render());
+  }
+
+  private applyAppearance(): void {
+    const theme = cubeAppearance();
+
+    this.faces.forEach((mesh, i) => {
+      const material = mesh.material as MeshLambertMaterial;
+      const oldMap = material.map;
+      const map = labelTexture(FACES[i].label);
+
+      map.anisotropy =
+        this.renderer.capabilities.getMaxAnisotropy();
+
+      material.map = map;
+      material.needsUpdate = true;
+
+      oldMap?.dispose();
+    });
+
+    for (const hover of this.hovers) {
+      const material = hover.material as MeshBasicMaterial;
+      material.color.set(
+        theme.original ? "#3d8bff" : theme.accent
+      );
+    }
+
+    this.lastKey = "";
+    this.view.requestRender();
   }
 
   private wire(): void {
@@ -218,14 +254,15 @@ function basis(u: Vec3, up: Vec3, n: Vec3): Matrix4 {
 
 /** A face of the cube in the app's greys and lettering, drawn large (sharp when scaled down). */
 function labelTexture(text: string): CanvasTexture {
+  const theme = cubeAppearance();
   const S = 512;
   const c = document.createElement("canvas");
   c.width = c.height = S;
   const g = c.getContext("2d")!;
   // The face: the panels' grey, a slightly lighter rim where the faces meet.
-  g.fillStyle = "#3a3e46";
+  g.fillStyle = theme.original ? "#3a3e46" : theme.edge;
   g.fillRect(0, 0, S, S);
-  g.fillStyle = "#454a54";
+  g.fillStyle = theme.original ? "#454a54" : theme.face;
   const rim = S * 0.035;
   g.beginPath();
   // (Older browsers have no roundRect: a square one then.)
@@ -244,10 +281,10 @@ function labelTexture(text: string): CanvasTexture {
     g.stroke();
   }
   // The outline where the faces meet: the line colour of the panels.
-  g.strokeStyle = "rgba(255, 255, 255, 0.16)";
+  g.strokeStyle = theme.original ? "rgba(255, 255, 255, 0.16)" : theme.edge;
   g.lineWidth = S * 0.012;
   g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, S - g.lineWidth, S - g.lineWidth);
-  g.fillStyle = "#e8e9ec";
+  g.fillStyle = theme.original ? "#e8e9ec" : theme.text;
   g.font = `650 ${Math.round(S * (text.length > 5 ? 0.15 : 0.17))}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   g.textAlign = "center";
   g.textBaseline = "middle";

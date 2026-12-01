@@ -1,7 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import "./navigation.css";
 
-const KEY = "inpw.navigation.collapsed";
 
 export function initNavigation(): void {
   if (Capacitor.getPlatform() !== "android") return;
@@ -32,11 +31,7 @@ export function initNavigation(): void {
 
   root.dataset.inpwNavigation = "true";
 
-  let collapsed = false;
-
-  try {
-    collapsed = localStorage.getItem(KEY) === "true";
-  } catch {}
+  let collapsed = true;
 
   function apply(): void {
     root.dataset.inpwNavCollapsed = String(collapsed);
@@ -58,9 +53,6 @@ export function initNavigation(): void {
       }
     }
 
-    try {
-      localStorage.setItem(KEY, String(collapsed));
-    } catch {}
   }
 
   logo.addEventListener("click", () => {

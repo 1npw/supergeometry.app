@@ -102,3 +102,18 @@ html[data-inpw-navigation] #topbar #more-menu {
     padding-right: 6px;
   }
 }
+
+
+/* Inpw: Left-aligned navigation */
+
+html[data-inpw-navigation="true"] body #topbar,
+html[data-inpw-navigation="true"] body.items-open #topbar,
+html[data-inpw-navigation="true"] body.history-open #topbar,
+html[data-inpw-navigation="true"] body.items-open.history-open #topbar,
+html[data-inpw-navigation="true"] body.history-open:not(.items-open) #topbar {
+  left: calc(8px + var(--safe-l)) !important;
+  right: auto !important;
+  transform: none !important;
+  margin-left: 0 !important;
+}
+

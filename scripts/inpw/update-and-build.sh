@@ -11,8 +11,9 @@ echo " SuperGeometry - Inpw Android Builder"
 echo "========================================"
 
 # Protect existing work
-if [ "$(git branch --show-current)" != "custom" ]; then
-    echo "ERROR: Expected the custom branch."
+BRANCH="$(git branch --show-current)"
+if [ "$BRANCH" != "custom" ] && [ "$BRANCH" != "inpw-pro" ]; then
+    echo "ERROR: Expected custom or inpw-pro branch."
     exit 1
 fi
 

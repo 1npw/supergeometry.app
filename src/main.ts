@@ -1,3 +1,4 @@
+import { initProLayout } from "./inpw/pro/layout";
 import { initNavigation } from "./inpw/navigation";
 import { initAppearance } from "./ui/appearance";
 import "./style.css";
@@ -32,3 +33,7 @@ installDebug(app);
 
 initAppearance();
 initNavigation();
+
+import "./inpw/pro/layout.css";
+
+initProLayout();

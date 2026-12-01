@@ -1,0 +1,74 @@
+/* Inpw Pro — independent CAD workspace */
+
+html[data-inpw-layout="pro"] {
+  --inpw-ribbon-top: calc(58px + var(--safe-t, 0px));
+  --inpw-ribbon-height: 76px;
+}
+
+html[data-inpw-layout="pro"] body #toolbar {
+  position: fixed !important;
+  top: var(--inpw-ribbon-top) !important;
+  bottom: auto !important;
+  left: calc(8px + var(--safe-l, 0px)) !important;
+  right: calc(8px + var(--safe-r, 0px)) !important;
+  width: auto !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: var(--inpw-ribbon-height) !important;
+  min-height: 54px;
+  transform: none !important;
+
+  display: flex;
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap !important;
+
+  gap: 6px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+
+  overflow-x: auto;
+  overflow-y: hidden;
+  z-index: 34;
+}
+
+html[data-inpw-layout="pro"] #toolbar[hidden] {
+  display: none !important;
+}
+
+html[data-inpw-layout="pro"] #toolbar > * {
+  flex-shrink: 0;
+}
+
+html[data-inpw-layout="pro"] #toolbar button {
+  min-width: 46px;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+html[data-inpw-layout="pro"] body #flyout {
+  z-index: 36;
+  max-width: calc(100vw - 16px);
+  background: var(--chrome);
+  border-color: var(--line);
+}
+
+html[data-inpw-layout="pro"] body #viewcube-host {
+  top: calc(
+    var(--inpw-ribbon-top) +
+    var(--inpw-ribbon-height) + 12px
+  ) !important;
+}
+
+.inpw-layout-selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+

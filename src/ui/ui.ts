@@ -574,6 +574,34 @@ export class UI {
     // Colour choices show as a grid of circles.
     this.flyout.classList.toggle("swatch-grid", !!item.children?.length && item.children.every((c) => c.swatch));
     this.flyout.hidden = false;
+
+    // Inpw Pro: open tools underneath the ribbon.
+    if (
+      document.documentElement.dataset.inpwLayout === "pro"
+      && anchor.closest("#toolbar, #flyout")
+    ) {
+      const rect = anchor.getBoundingClientRect();
+      const ribbon = this.toolbar.getBoundingClientRect();
+
+      const top = ribbon.bottom + 8;
+
+      this.flyout.style.bottom = "";
+      this.flyout.style.top = `${top}px`;
+
+      this.flyout.style.maxHeight =
+        `${Math.max(100, window.innerHeight - top - 12)}px`;
+
+      const width = this.flyout.getBoundingClientRect().width;
+
+      const left = Math.max(
+        8,
+        Math.min(rect.left, window.innerWidth - width - 8)
+      );
+
+      this.flyout.style.left = `${left}px`;
+      return;
+    }
+
     // A strip of tools along the bottom (phones, main tools): the options open
     // above it. A column of tools (the sketch tools, also on phones): beside it.
     const col = anchor.closest?.("#toolbar, #bottom-left")?.getBoundingClientRect();

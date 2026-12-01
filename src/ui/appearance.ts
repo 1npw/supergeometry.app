@@ -1,3 +1,7 @@
+import {
+  getLayout,
+  setLayout
+} from "../inpw/pro/layout";
 import { Capacitor } from "@capacitor/core";
 import { pickColor } from "./colorPicker";
 
@@ -25,7 +29,11 @@ type Preset =
   | "warm"
   | "custom";
 
-const KEY = "sg.appearance.v1";
+function themeKey(): string {
+  return getLayout() === "pro"
+    ? "inpw.appearance.pro.v1"
+    : "sg.appearance.v1";
+}
 
 const ORIGINAL: Palette = {
   bg: "#2b2d31",
@@ -152,7 +160,7 @@ const PRESET_NAMES: Record<
   keyof typeof PRESETS, string
 > = {
   original: "Super Original",
-  light: "Fusion Light",
+  light: "Studio Light",
   dark: "Dark",
   graphite: "Graphite",
   midnight: "Midnight",
@@ -166,9 +174,14 @@ const PRESET_NAMES: Record<
 let preset: Preset = "original";
 let palette: Palette = { ...ORIGINAL };
 
+
+function loadTheme(): void {
+  preset = getLayout() === "pro" ? "light" : "original";
+  palette = { ...PRESETS[preset] };
+
 try {
   const saved = JSON.parse(
-    localStorage.getItem(KEY) || "null"
+    localStorage.getItem(themeKey()) || "null"
   );
   if (saved && saved.palette &&
       (saved.preset === "custom" || Object.prototype.hasOwnProperty.call(PRESETS, saved.preset))) {
@@ -180,6 +193,9 @@ try {
     }
   }
 } catch {}
+}
+
+loadTheme();
 
 function rgba(hex: string, alpha: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -234,7 +250,7 @@ function apply(): void {
 function save(): void {
   try {
     localStorage.setItem(
-      KEY,
+      themeKey(),
       JSON.stringify({ preset, palette })
     );
   } catch {}
@@ -281,9 +297,36 @@ export function openAppearance(): void {
 
     const layout = document.createElement("div");
     layout.className = "sg-appearance-label";
-    layout.textContent = "Super Theme · Original layout";
+    layout.textContent = "Workspace layout";
 
-    box.append(title, layout);
+    const selector = document.createElement("div");
+    selector.className = "inpw-layout-selector";
+
+    for (const mode of ["super", "pro"] as const) {
+      const b = button(
+        mode === "super" ? "Super Layout" : "Pro Layout",
+        () => {
+          save();
+          setLayout(mode);
+          loadTheme();
+          apply();
+          render();
+        }
+      );
+
+      b.classList.toggle("active", getLayout() === mode);
+      selector.append(b);
+    }
+
+    box.append(title, layout, selector);
+
+    const themeTitle = document.createElement("div");
+    themeTitle.className = "sg-appearance-label";
+    themeTitle.textContent = getLayout() === "pro"
+      ? "Pro Theme"
+      : "Super Theme";
+
+    box.append(themeTitle);
 
     const presets = document.createElement("div");
     presets.className = "sg-appearance-presets sg-theme-grid";

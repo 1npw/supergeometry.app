@@ -2,7 +2,7 @@ import type { DocStore } from "../doc/store";
 import type { EdgeRef, ExtrudeSource, FaceRef, Feature, PinDef, PlaneDef, SketchEntity, SketchFeature, Vec3 } from "../doc/types";
 import type { KernelClient } from "../kernel/client";
 import type { RegenResult } from "../kernel/protocol";
-import { arrangement, materialRegions, pointInRegion, regionRef, type Region } from "../sketch/regions";
+import { arrangement, materialRegions, pointInRegion, onPlane, type Region, regionRef } from "../sketch/regions";
 import { pointInPoly } from "../sketch/curves";
 import type { MenuRow, ToolItem, UI } from "../ui/ui";
 import { settings } from "../settings";
@@ -302,8 +302,14 @@ export function sourceFrame(app: AppContext, src: ExtrudeSource): { base: Vec3; 
 export function targetOf(app: AppContext, src: ExtrudeSource): string | undefined {
   if (src.kind === "face") return src.face.body;
   // (Drawn on a face of a body a later step used up - a Subtract: not that one, it is gone; as if drawn on its own.)
-  const on = app.store.find<SketchFeature>(src.sketch)?.attachedTo?.body;
+  const sk = app.store.find<SketchFeature>(src.sketch);
+  const on = sk?.attachedTo?.body;
   if (on && app.view.body(on)) return on;
+  // A Body draw sketch with lines on a flat face (its plane): its shapes are of that face - that body, as a sketch
+  // drawn on the face. (Taken as drawn on its own, a triangle of the face from one corner to another came off it as a
+  // body of its own.)
+  const drawn = sk?.entities.find((e) => e.kind === "spline" && !!e.on && onPlane(e));
+  if (drawn?.kind === "spline" && drawn.on && app.view.body(drawn.on)) return drawn.on;
   // Drawn on its own, but a body was made from the same region of it (a cookie
   // cutter's wall, 2 high with its flange, then taken on up to 15): that body.
   // Auto otherwise cut the region out of it, and what went past wasn't added.

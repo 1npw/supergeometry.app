@@ -76,7 +76,7 @@ import { binarySTL, faceTriangles, meshEdgeLines, meshFaces, meshOff, type FaceM
 import { loftInLine } from "./loftAlign";
 import { railLoft } from "./loftRails";
 import { edgeOrigins, edgeSteps, faceAliases, faceOrigins, faceSteps, inheritTags, movedTags, oldEdgeSteps, sameSteps, seamEdges, setOrigins, tagBody, type OriginOf } from "./provenance";
-import { closestOnEntity } from "../sketch/regions";
+import { closestOnEntity, onPlane } from "../sketch/regions";
 
 import { coneOf, cylinderOf, deleteFace,
  deleteFaces as deleteBodyFaces, editNotes, freeformFace, sameSizesAgain, sheetFace, sheetFaces, hasBlends, inFlatFace, looseBox, offsetFace, onFace as pointOnFace, planeOf, replaceFacePlane, SIDES_MEET, sizeOf, unify } from "./faceEdit";
@@ -1293,8 +1293,10 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
   switch (f.type) {
     case "sketch": {
       const plane = f.attachedTo ? followFace(f, bodies) : f.onPlane ? followPlane(f, ctx) : f.plane;
-      // On a face, the face outline takes part in regions: a line across the face splits it.
-      const outline = f.attachedTo ? faceBoundary(f.attachedTo, plane, bodies) : [];
+      // On a face, the face outline takes part in regions: a line across the face splits it. (A Body draw sketch: the
+      // outline of the body's flat faces its lines lie on - a line from one of a face's corners to another makes,
+      // with the face's edges, shapes of it to extrude.)
+      const outline = f.attachedTo ? faceBoundary(f.attachedTo, plane, bodies) : drawnOnOutline(f.entities, plane, bodies);
       // Offsets of the outline, made from it as it is now (they follow the face).
       const boundary = [...outline, ...outlineOffsetCurves(outline, f.outlineOffsets)];
       // Curves that follow a body's edge go where it is now, the rest by its dimensions to them.
@@ -5700,6 +5702,39 @@ function faceBoundary(ref: FaceRef, plane: PlaneDef, bodies: Bodies): SketchEnti
     return [];
   }
   if (face.geomType !== "PLANE") return [];
+  return outlineCurves(face, ref.body, body, plane, "bnd-");
+}
+
+/**
+ * A Body draw sketch's lines lying on its plane (a flat face of a body): the outline of that body's faces on the plane,
+ * as sketch curves (ids "bnd-…") - so a line from one corner of a face to another makes shapes of it with its edges.
+ */
+function drawnOnOutline(entities: SketchEntity[], plane: PlaneDef, bodies: Bodies): SketchEntity[] {
+  const ids = [...new Set(entities.flatMap((e) => (e.kind === "spline" && e.on && onPlane(e) ? [e.on] : [])))];
+  const n = norm(plane.normal);
+  const out: SketchEntity[] = [];
+  for (const id of ids) {
+    const body = bodies.get(id);
+    if (!body) continue;
+    const tol = Math.max(sizeOf(body) * 1e-7, 1e-7);
+    const seen: Edge[] = [];
+    body.faces.forEach((face, k) => {
+      if (face.geomType !== "PLANE") return;
+      const fn = norm(face.normalAt().toTuple() as Vec3);
+      if (Math.abs(dot(fn, n)) < 1 - 1e-9) return;
+      const c = face.center.toTuple() as Vec3;
+      if (Math.abs(dot(sub(c, plane.origin), n)) > tol) return;
+      out.push(...outlineCurves(face, id, body, plane, `bnd-${id}-${k}-`, seen));
+    });
+  }
+  return out;
+}
+
+/**
+ * A flat face's edges as sketch curves on the plane, each id the prefix and its place; an edge in `seen` (a face beside
+ * it on the plane has it too) left out, and the rest put in it.
+ */
+function outlineCurves(face: Face, bodyId: string, body: Shape3D, plane: PlaneDef, prefix: string, seen?: Edge[]): SketchEntity[] {
   // A straight edge carries its reference: a shape of the sketch held from it follows it (see SketchTool.moveToGap).
   let table: ReturnType<typeof edgeTable> | null = null;
   const refOf = (e: Edge): EdgeRef | undefined => {
@@ -5715,18 +5750,22 @@ function faceBoundary(ref: FaceRef, plane: PlaneDef, bodies: Bodies): SketchEnti
       if (k < 0) return undefined;
       const steps = edgeSteps(body)?.[k];
       const curves = edgeOrigins(body)?.[k];
-      return { body: ref.body, mid: info.mid, dir: info.dir, length: info.length, ...(steps ? { steps } : {}), ...(curves ? { curves } : {}) };
+      return { body: bodyId, mid: info.mid, dir: info.dir, length: info.length, ...(steps ? { steps } : {}), ...(curves ? { curves } : {}) };
     } catch {
       return undefined;
     }
   };
   return face.edges.flatMap((e, i) => {
+    if (seen) {
+      if (seen.some((x) => x.wrapped.IsSame(e.wrapped))) return [];
+      seen.push(e);
+    }
     const pts = Array.from({ length: 25 }, (_, k) => e.pointAt(k / 24).toTuple() as Vec3);
     // (A face's own outline: as it always was - shapes are made of it.)
     const ent = projectPolyline(pts, plane, e.geomType, false, false);
     if (!ent) return [];
     const edge = ent.kind === "line" && e.geomType === "LINE" ? refOf(e) : undefined;
-    return [{ ...ent, id: `bnd-${i}`, ...(edge ? { edge } : {}) } as SketchEntity];
+    return [{ ...ent, id: `${prefix}${i}`, ...(edge ? { edge } : {}) } as SketchEntity];
   });
 }
 

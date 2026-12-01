@@ -56,12 +56,18 @@ export function arrangement(entities: SketchEntity[]): Arrangement {
   const key = JSON.stringify(entities);
   const hit = cache.get(key);
   if (hit) return hit;
-  // (Not a line drawn on a body (Body draw): its shadow on the plane is no shape to extrude - its own step cuts the
-  // body's faces along it.)
-  const result = compute(entities.filter((e) => !e.construction && !(e.kind === "spline" && e.on)));
+  // (Not a line drawn on a body (Body draw) off the sketch's plane: its shadow on the plane is no shape to extrude - its
+  // own step cuts the body's faces along it. One lying on the plane - on a flat face - is a curve of the sketch like
+  // any: with the face's outline, a line from one of its corners to another makes a shape of the face.)
+  const result = compute(entities.filter((e) => !e.construction && !(e.kind === "spline" && e.on && !onPlane(e))));
   cache.set(key, result);
   if (cache.size > 64) cache.delete(cache.keys().next().value!);
   return result;
+}
+
+/** A Body draw line lying on its sketch's plane (heights all but none). */
+export function onPlane(e: SketchEntity): boolean {
+  return e.kind === "spline" && (!e.z || e.z.every((v) => Math.abs(v) < 1e-4));
 }
 
 export function regionRef(r: Region): RegionRef {

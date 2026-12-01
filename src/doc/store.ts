@@ -65,11 +65,12 @@ const LABELS: Record<FeatureType, string> = {
   lip: "Lip",
   rib: "Rib",
   imprint: "Project as Edge",
+  generate: "Generate Geometry",
   wrap: "Wrap & Emboss",
 };
 
 /** Steps still being tried out: shown with a BETA tag wherever they appear. */
-export const BETA_TYPES: ReadonlySet<string> = new Set(["connect", "faceFreeform", "imprint", "wrap"]);
+export const BETA_TYPES: ReadonlySet<string> = new Set(["connect", "faceFreeform", "imprint", "wrap", "generate"]);
 
 /**
  * Holds the document and its undo/redo history. Every change goes through
@@ -414,6 +415,7 @@ function hashText(t: string): string {
 
 /** The sketches a step makes something from (its profiles). */
 function sketchesOf(f: Feature): string[] {
+  if (f.type === "generate") return [f.sketch];
   const srcs = f.type === "extrude" || f.type === "revolve" || f.type === "sweep" ? [f.source] : f.type === "loft" ? f.sections : [];
   return srcs.flatMap((s) => (s.kind === "profile" ? [s.sketch] : []));
 }

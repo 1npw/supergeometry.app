@@ -1591,6 +1591,9 @@ export class App implements AppContext {
         return this.setTool(new FillToPlaneOp(this, f.body, f as FillToPlaneFeature));
       case "fill":
         return this.setTool(new FillOp(this, f.boundary, f));
+      // (Its geometry is the sketch's: changed there, and the step follows.)
+      case "generate":
+        return this.store.find(f.sketch) ? this.setTool(new SketchTool(this, { sketchId: f.sketch })) : undefined;
       case "imprint":
         return this.setTool(new ImprintOp(this, f.source ? { source: f.source } : { edges: f.edges ?? [] }, f));
       case "wrap":

@@ -933,6 +933,15 @@ export interface ImprintFeature extends FeatureBase {
 }
 
 /**
+ * Generate Geometry: a 3D Sketch's closed shapes (on its plane and its loop planes) made faces, sewn where they meet -
+ * what they close all round a solid, the rest a surface; each a body of its own, following the sketch.
+ */
+export interface GenerateFeature extends FeatureBase {
+  type: "generate";
+  sketch: string;
+}
+
+/**
  * Wrap & Emboss: a sketch's shapes wrapped round a round face (lengths kept),
  * raised from it (height > 0) or sunk into it (height < 0).
  */
@@ -964,6 +973,7 @@ export const fillEdgeKey = (r: EdgeRef): string => `${r.body}@${r.mid.map((x) =>
 export type Feature =
   | FillFeature
   | ImprintFeature
+  | GenerateFeature
   | WrapFeature
   | ConnectFeature
   | FaceFreeformFeature

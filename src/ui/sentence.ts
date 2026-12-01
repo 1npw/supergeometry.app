@@ -620,6 +620,9 @@ export class Sentence {
       for (const g of SK_GROUPS) {
         const its = g.tools.map((id) => tools.find((it) => it.id === id) ?? below.find((it) => it.id === id)).filter((it): it is ToolItem => !!it && offered(it));
         for (const it of its) placed.add(it);
+        // (A 3D Sketch's Generate Geometry goes beside Draw.)
+        const gen = g.id === "draw" ? tools.find((it) => it.id === "generate" && offered(it)) : undefined;
+        if (gen) placed.add(gen);
         const w = its.map(retapped);
         const word = this.group(g.id, g.label, g.icon, w, "Pick a line or a shape of the sketch first.");
         // Draw opened with no tool on: Line is on, its list open as ever - a tap on the grid draws at once, a tap
@@ -631,6 +634,7 @@ export class Sentence {
         // (A tool that is on: none of them - but a shape being drawn keeps Draw, another shape a tap away.)
         if (drawing && !(shaping && g.id === "draw")) continue;
         words.push(word);
+        if (gen) words.push(this.verb(gen));
         if (w.length) groups.push({ cap: g.label, words: w });
       }
       // (Delete: a tap - the curves picked, else the tool that deletes what is tapped; unless their window has it already.)

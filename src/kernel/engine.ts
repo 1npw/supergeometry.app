@@ -76,7 +76,7 @@ import { binarySTL, faceTriangles, meshEdgeLines, meshFaces, meshOff, type FaceM
 import { loftInLine } from "./loftAlign";
 import { railLoft } from "./loftRails";
 import { edgeOrigins, edgeSteps, faceAliases, faceOrigins, faceSteps, inheritTags, movedTags, oldEdgeSteps, sameSteps, seamEdges, setOrigins, tagBody, type OriginOf } from "./provenance";
-import { closestOnEntity, onPlane } from "../sketch/regions";
+import { arrangement, closestOnEntity, onPlane, regionRef } from "../sketch/regions";
 import { isLoop, LOOP, loopKeyLines, loopParent, loopPlanes } from "../sketch/loopPlanes";
 
 import { coneOf, cylinderOf, deleteFace,
@@ -2607,6 +2607,12 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       return;
     }
 
+    case "generate": {
+      if (!ctx.sketches.get(f.sketch)) throw noSketch(f.sketch);
+      generateGeometry(f.sketch, ctx).forEach((p, i) => bodies.set(i ? `${f.id}:${i}` : f.id, p));
+      return;
+    }
+
     case "imprint": {
       const body = need(bodies, f.body);
       if (f.source) {
@@ -3512,6 +3518,67 @@ function fillNetwork(f: Extract<Feature, { type: "fill" }>, ctx: Ctx): Shape3D {
     throw new Error("These curves don't make a surface - the boundary must close a loop (end to end), and guides lie across it");
   } finally {
     fill.delete();
+  }
+}
+
+/**
+ * Generate Geometry: a 3D Sketch's closed shapes made faces - on its own plane (of what is drawn there: not the outline
+ * of a face its lines lie on) and on each of its loop planes (see sketch/loopPlanes), each plane's shapes one face where
+ * they meet - and sewn along the lines they share: what they close all round is a solid; what is left, a surface.
+ * The solids, then the surface (all of it one body).
+ */
+function generateGeometry(sketchId: string, ctx: Ctx): Shape3D[] {
+  const oc = getOC();
+  const faces: Face[] = [];
+  for (const [id, s] of ctx.sketches) {
+    if (id !== sketchId && !id.startsWith(sketchId + LOOP)) continue;
+    const shapes = arrangement(s.entities).regions;
+    if (shapes.length) faces.push(...regionFaces(s.entities, s.plane, shapes.map(regionRef)));
+  }
+  if (!faces.length) throw new Error("The sketch has no closed shapes to make geometry of - close a loop of lines first");
+  const size = Math.max(...faces.map((f) => {
+    const [a, b] = f.boundingBox.bounds;
+    return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  }));
+  const gc: { delete(): void }[] = [];
+  const keep = <T extends { delete(): void }>(x: T): T => (gc.push(x), x);
+  try {
+    const sew = keep(new oc.BRepBuilderAPI_Sewing(Math.max(size * 1e-6, 1e-6), true, true, true, false));
+    for (const fc of faces) sew.Add(fc.wrapped);
+    sew.Perform(keep(new oc.Message_ProgressRange()));
+    const sewn = cast(sew.SewedShape()) as Shape3D;
+    const solids: Shape3D[] = [];
+    const open: Shape3D[] = [];
+    const shells = subShapes(sewn, "SHELL");
+    for (const sh of shells) {
+      const shell = oc.TopoDS.Shell(sh);
+      // Closed all round: what it holds, a solid (its faces turned to face out).
+      if (oc.BRep_Tool.IsClosed(shell)) {
+        try {
+          const ms = keep(new oc.BRepBuilderAPI_MakeSolid());
+          ms.Add(shell);
+          const solid = ms.Solid();
+          oc.BRepLib.OrientClosedSolid(solid);
+          const fix = keep(new oc.ShapeFix_Solid());
+          fix.Init(solid);
+          fix.Perform(keep(new oc.Message_ProgressRange()));
+          const out = cast(fix.Solid()) as Shape3D;
+          if (shapeValid(out) && Math.abs(measureVolume(out)) > size ** 3 * 1e-12) {
+            solids.push(out);
+            continue;
+          }
+        } catch (err) {
+          if (isFault(err)) throw err;
+        }
+      }
+      open.push(cast(sh) as Shape3D);
+    }
+    // (Faces sewn to nothing: in no shell.)
+    const shellFaces = shells.flatMap((sh) => (cast(sh) as Shape3D).faces.map((x) => x.wrapped));
+    for (const fc of sewn.faces) if (!shellFaces.some((g) => g.IsSame(fc.wrapped))) open.push(fc as unknown as Shape3D);
+    return open.length ? [...solids, makeCompound(open as never) as unknown as Shape3D] : solids;
+  } finally {
+    for (const x of gc.reverse()) x.delete();
   }
 }
 

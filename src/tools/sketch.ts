@@ -3,7 +3,7 @@ import { QuickActions } from "./quickActions";
 import { isTouchDevice } from "../device";
 import { simplifyStroke } from "../sketch/freehand";
 import { Box3, BufferGeometry, DoubleSide, Line, LineBasicMaterial, LineDashedMaterial, Mesh, MeshBasicMaterial, Points, PointsMaterial, ShapeUtils, Vector2, Vector3 } from "three";
-import type { EdgeLink, EdgeRef, ExtrudeSource, FaceRef, OutlineOffset, PlaneDef, PointRef, SketchConstraint, SketchEntity, SketchFeature, SketchFill, SketchRedo, SketchRef, SketchRepeat, Vec2, Vec3 } from "../doc/types";
+import type { EdgeLink, EdgeRef, ExtrudeSource, FaceRef, Feature, OutlineOffset, PlaneDef, PointRef, SketchConstraint, SketchEntity, SketchFeature, SketchFill, SketchRedo, SketchRef, SketchRepeat, Vec2, Vec3 } from "../doc/types";
 import { add as add3, dot, GROUND, niceStep as niceStepOf, originOnPlane, patternSpacing, planeY, roundSig, scale as scale3, startSize, sub as sub3, toPlane, toWorld } from "../geom";
 import { addForUser, addStrict, constraintError, constraintName, copiedConstraints, LINKED, pointOf, pointsOf, refsOf, lengthFromHeldEnd, setValueStrict, sizeStrict, sizeOf as sizeOfFn, solve, swapLineEnds, touchingEnds } from "../sketch/constraints";
 import { isExpression } from "../ui/ui";
@@ -1369,6 +1369,8 @@ export class SketchTool implements Tool {
         sub: memory.pattern === "patternLinear" ? "Linear" : "Circular",
         children: (["patternLinear", "patternCircular"] as const).map((k) => ({ id: k, label: k === "patternLinear" ? "Linear" : "Circular", icon: k, active: memory.pattern === k, run: () => ((memory.pattern = k), this.setKind(k)) })),
       },
+      // A 3D Sketch: its closed shapes made geometry - a solid where they close all round (beside Draw on the line).
+      ...(this.kind === "bodyDraw" || this.entities.some((e) => e.kind === "spline" && !!e.on) ? [{ id: "generate", label: "Generate Geometry", icon: "generate", beta: true, run: () => this.generateGeometry() } as ToolItem] : []),
       // With curves selected, Delete removes them right away; else it's the tap-to-delete tool.
       t("delete", "Delete", "trash", "Del", { run: () => (this.selected.size || this.selPts.length ? this.deleteSelected() : this.setKind("delete")) }),
     ]);
@@ -2865,6 +2867,27 @@ export class SketchTool implements Tool {
     this.opLabel = "3D Sketch";
     this.commit([...this.entities.filter((e) => !old.has(e.id)), ...es], [...this.constraints.filter((c) => !refsOf(c).some((id) => old.has(id))), ...cs]);
     bd.ids = es.map((e) => e.id);
+  }
+
+  /**
+   * Generate Geometry: a step after the sketch makes its closed shapes faces, sewn where they meet - a solid where they
+   * close all round, the rest a surface - and follows the sketch when it changes. The sketch is left, the geometry in
+   * view (the sketch put away, as a sketch extruded is).
+   */
+  private generateGeometry(): void {
+    this.endBodyLine();
+    const sid = this.sketchId;
+    const store = this.app.store;
+    const loops = Object.keys(this.app.result?.loops ?? {}).filter((id) => sid && id.startsWith(sid + "~"));
+    if (!sid || (!arrangement(this.entities).regions.length && !loops.length)) return this.app.ui.toast("No closed shape yet: close a loop of lines first (tap the first point again)");
+    const had = store.doc.features.find((f) => f.type === "generate" && f.sketch === sid);
+    if (had) return this.app.ui.toast(`${had.name} makes this sketch's geometry already - it follows the sketch`);
+    const step = { ...store.newIdentity("generate"), type: "generate", sketch: sid } as Feature;
+    store.commit((d) => {
+      d.features.push(step);
+      d.hidden = [...new Set([...d.hidden, sid])];
+    });
+    this.app.setTool(null);
   }
 
   /** The line under way left as it is: the next tap starts another. */

@@ -298,6 +298,13 @@ export function sourceFrame(app: AppContext, src: ExtrudeSource): { base: Vec3; 
   };
 }
 
+/** A Body draw sketch with lines lying on its plane: the body they are drawn on (its shapes are of that body's face). */
+export function drawnOnBody(app: AppContext, sketch: string): string | undefined {
+  const sk = app.store.find<SketchFeature>(sketch);
+  const drawn = sk?.entities.find((e) => e.kind === "spline" && !!e.on && onPlane(e));
+  return drawn?.kind === "spline" && drawn.on && app.view.body(drawn.on) ? drawn.on : undefined;
+}
+
 /** Body that a source "sits on" (joins/cuts default to it). */
 export function targetOf(app: AppContext, src: ExtrudeSource): string | undefined {
   if (src.kind === "face") return src.face.body;
@@ -308,8 +315,8 @@ export function targetOf(app: AppContext, src: ExtrudeSource): string | undefine
   // A Body draw sketch with lines on a flat face (its plane): its shapes are of that face - that body, as a sketch
   // drawn on the face. (Taken as drawn on its own, a triangle of the face from one corner to another came off it as a
   // body of its own.)
-  const drawn = sk?.entities.find((e) => e.kind === "spline" && !!e.on && onPlane(e));
-  if (drawn?.kind === "spline" && drawn.on && app.view.body(drawn.on)) return drawn.on;
+  const drawn = drawnOnBody(app, src.sketch);
+  if (drawn) return drawn;
   // Drawn on its own, but a body was made from the same region of it (a cookie
   // cutter's wall, 2 high with its flange, then taken on up to 15): that body.
   // Auto otherwise cut the region out of it, and what went past wasn't added.

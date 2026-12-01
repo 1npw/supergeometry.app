@@ -13,7 +13,7 @@ import type { ToolPointer } from "../view/input";
 import { FeatureOp, type Slot } from "./featureOp";
 import { axisDrag, Handle } from "./handles";
 import { axisSlot, chainThrough, curvesSlot, directionSlot, faceOfName, facesSlot, pathSlot, planeSlot, pointSlot, sectionsSlot } from "./slots";
-import { edgeRefOf, edgesOfFace, faceIndexOf, faceRefOf, goneRefs, oppositeFace, sourceFrame, targetOf, type AppContext, type Sel } from "./tool";
+import { drawnOnBody, edgeRefOf, edgesOfFace, faceIndexOf, faceRefOf, goneRefs, oppositeFace, sourceFrame, targetOf, type AppContext, type Sel } from "./tool";
 import { SketchTool } from "./sketch";
 import { screenClass } from "../device";
 import { faceBeforeShell } from "./shellFace";
@@ -99,6 +99,9 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
     // (Started with no Operation asked for, on a sketch one was chosen for by hand: that one.)
     const kept = lastExtrude.chosen;
     if (!existing && mode === "auto" && source.kind === "profile" && kept && kept.sketch === source.sketch && kept.mode !== "auto") this.feature.mode = kept.mode;
+    // A shape of a Body draw sketch (its lines with a face's edges, or a triangle across the open between corners): a
+    // body of its own to start with - New - unless an Operation was chosen for that sketch by hand before.
+    else if (!existing && mode === "auto" && source.kind === "profile" && drawnOnBody(app, source.sketch)) this.feature.mode = "new";
     this.frame = sourceFrame(app, this.feature.source);
     this.handle = new Handle(app.view, "arrow");
     if (this.feature.extent === "to") this.slots = [this.upToSlot()];

@@ -204,9 +204,9 @@ straight, through space - on one flat face it lies on it and cuts it; from one f
 sketch only and cuts nothing. Each point of a *Line* snaps onto the points of Body draw lines already drawn on
 the body, in any sketch, and onto the body's corners - lit yellow under the pointer (switch between the two as the
 line goes on). A line lying on a flat face is also a curve of the sketch: with that face's edges it makes closed
-shapes (a line from one corner of the face to another: two), which light up and extrude like any drawn shape, onto
-the body - one in the open beside the face (the triangle above a step, from its top corner to the far corner of the
-low part) extruded in, with Auto, fills it. The sketch's plane comes from its first line, as a plane through 3 points would (none is made): through
+shapes (a line from one corner of the face to another: two), which light up and extrude like any drawn shape - a
+**New** body to begin with (Operation **Add** puts it on the body; one in the open beside the face, the triangle above
+a step, extruded in then fills it). The sketch's plane comes from its first line, as a plane through 3 points would (none is made): through
 its first three points not in a line - a triangle between three corners, on a face or across the open, is a closed
 shape - or, for a single straight piece, the flat face it lies in. Either way, tap the first point again, or **Close**, to close it. The open
 end of a line drawn before lights up green under the pointer: a tap starts a line there, or joins the one under way to

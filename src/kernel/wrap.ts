@@ -152,6 +152,7 @@ export function drawOnto(body: Shape3D, drawn: DrawnLine[]): Shape3D {
   // The nearest place on the body's skin (to the solid itself, a point inside it is at no distance at all: a loop
   // drawn on a block's top, the block made taller after, was nowhere).
   const skin = makeCompound(subShapes(body, "SHELL").map((sh) => cast(sh)) as never);
+  let alongEdges = 0;
   try {
     ds.LoadS1(skin.wrapped);
     for (const line of lines) {
@@ -194,6 +195,9 @@ export function drawOnto(body: Shape3D, drawn: DrawnLine[]): Shape3D {
           v.delete();
         }
       }
+      // (All of it along the body's edges - from one corner to another round a face, or across the open between them:
+      // nothing to cut, said by no one.)
+      if (P.length >= 2 && !N.some(Boolean)) alongEdges++;
       if (P.length < 2 || !N.some(Boolean)) continue;
       // Where the line goes from one face onto the next, the place on the edge between them is put in. (Drawn a hair
       // inside the body round a corner - as close as a drawing goes - the nearest places on the faces either side
@@ -306,6 +310,7 @@ export function drawOnto(body: Shape3D, drawn: DrawnLine[]): Shape3D {
     progress.delete();
     skin.delete();
   }
+  if (!plans.length && alongEdges) return body;
   if (!plans.length) throw new Error("The lines drawn aren't on the body's faces any more");
   throw new Error("The lines drawn couldn't be laid onto the faces cleanly - try them a little further from the body's edges");
 }

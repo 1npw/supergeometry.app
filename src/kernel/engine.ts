@@ -1518,7 +1518,19 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         }
         if (hit.length && !f.target) return;
       }
-      combine(f.id, f.mode, f.target, solid, distance < 0, ctx, apartFrom());
+      // A Body draw sketch's shape (a triangle in a face's plane above a step, between its edges and a line drawn from
+      // one corner to another): going in, Auto cuts only where there is something to cut - all of it in the open, it is
+      // added. (It cut nothing and said so: the triangle was there to fill the step.)
+      let inward = distance < 0;
+      if (inward && f.mode === "auto" && f.target && f.source.kind === "profile") {
+        const sk = ctx.sketches.get(f.source.sketch);
+        const body = ctx.bodies.get(f.target);
+        if (body && sk?.entities.some((e) => e.kind === "spline" && !!e.on)) {
+          const spots = startFaces().flatMap(({ face, normal }) => spotsOn(body, face, 5).map(({ p }) => add(p, scale(normal, distance / 2))));
+          if (spots.length && !insideOf(body, spots).some(Boolean)) inward = false;
+        }
+      }
+      combine(f.id, f.mode, f.target, solid, inward, ctx, apartFrom());
       return;
     }
 

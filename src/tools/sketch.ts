@@ -2757,6 +2757,10 @@ export class SketchTool implements Tool {
     bd.marks.push(bd.pts.length - 1);
     bd.straight.push(straight);
     bd.last = here;
+    if (this.planeLoose) {
+      this.planeLoose = false;
+      if (bd.marks.length === 2) this.planeOfPiece(bd.pts[0], bd.pts[bd.pts.length - 1], bd.body);
+    }
     this.bdPreview = null;
     this.commitBodyLine(false);
     // Joined to a line drawn before: this one ends there (and if that closes a loop, the faces are cut along it).
@@ -4065,6 +4069,8 @@ export class SketchTool implements Tool {
   private planeFromFirst(at: Vec3, tri: number, mesh: { positions: ArrayLike<number>; indices: ArrayLike<number> }): void {
     if (!this.planeFromBody || this.sketchId || this.entities.length) return;
     this.planeFromBody = false;
+    // (Taken again from the flat face the first piece of the line lies in, once it has one - see planeOfPiece.)
+    this.planeLoose = true;
     const P = mesh.positions;
     const I = mesh.indices;
     const v = (k: number): Vec3 => [P[I[tri * 3 + k] * 3], P[I[tri * 3 + k] * 3 + 1], P[I[tri * 3 + k] * 3 + 2]];
@@ -4085,6 +4091,48 @@ export class SketchTool implements Tool {
     if (Math.hypot(...x) < 1e-6) x = Math.abs(n[0]) < 0.9 ? sub3([1, 0, 0], scale3(n, n[0])) : sub3([0, 1, 0], scale3(n, n[1]));
     x = scale3(x, 1 / Math.hypot(...x));
     this.plane = { origin: at, normal: n, xDir: x };
+    this.app.view.grid.setPlane(this.plane);
+  }
+
+  /** The sketch's plane, from the first tap, may yet be taken from the face the line's first piece lies in. */
+  private planeLoose = false;
+
+  /**
+   * The first piece of a new sketch's first line: the flat face of the body whose plane both its ends lie in - the
+   * sketch's plane from then on (through its first point, facing the eye, x the screen's right as before). Its first
+   * point on a corner, three faces have it, and the one the tap fell on could be the wrong one: a line from a block's
+   * top corner down to another corner along its back face took the side face's plane, and with its far end 71 off it,
+   * made no shape with the back face's edges. Several faces' planes have both ends (the piece along an edge): the one
+   * it is on now stays, else the one facing the eye most.
+   */
+  private planeOfPiece(a: Vec3, b: Vec3, body: string): void {
+    const plane = this.plane;
+    const mesh = this.app.view.body(body);
+    if (!plane || !mesh) return;
+    const size = Math.max(1e-9, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+    const tol = Math.max(1e-6, size * 1e-6);
+    const off = (n: Vec3, o: Vec3, p: Vec3) => Math.abs(dot(sub3(p, o), n));
+    if (off(plane.normal, plane.origin, b) < tol) return;
+    const fwd = new Vector3();
+    this.app.view.cam.camera.getWorldDirection(fwd);
+    let best: Vec3 | null = null;
+    let facing = -Infinity;
+    for (const f of mesh.faces) {
+      if (!f.plane) continue;
+      const n = f.normal;
+      if (off(n, f.plane.origin, a) > tol || off(n, f.plane.origin, b) > tol) continue;
+      const toEye = -(n[0] * fwd.x + n[1] * fwd.y + n[2] * fwd.z);
+      if (Math.abs(toEye) > facing) (facing = Math.abs(toEye)), (best = n);
+    }
+    if (!best) return;
+    let n: Vec3 = best[0] * fwd.x + best[1] * fwd.y + best[2] * fwd.z > 0 ? scale3(best, -1) : best;
+    const ln = Math.hypot(...n);
+    n = scale3(n, 1 / ln);
+    const r = new Vector3().setFromMatrixColumn(this.app.view.cam.camera.matrixWorld, 0);
+    let x: Vec3 = sub3([r.x, r.y, r.z], scale3(n, dot([r.x, r.y, r.z], n)));
+    if (Math.hypot(...x) < 1e-6) x = Math.abs(n[0]) < 0.9 ? sub3([1, 0, 0], scale3(n, n[0])) : sub3([0, 1, 0], scale3(n, n[1]));
+    x = scale3(x, 1 / Math.hypot(...x));
+    this.plane = { origin: a, normal: n, xDir: x };
     this.app.view.grid.setPlane(this.plane);
   }
 

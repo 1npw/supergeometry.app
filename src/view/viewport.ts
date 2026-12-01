@@ -671,6 +671,11 @@ export class Viewport {
     return [...this.bodies.entries()].filter(([id]) => !this.hiddenIds.has(id)).map(([, b]) => b);
   }
 
+  /** The body's vertices (its edges' ends), where they are drawn. */
+  verticesOf(body: string): Vec3[] {
+    return (this.bodies.get(body)?.vertices ?? []).map((v) => v.toArray() as Vec3);
+  }
+
   vertexOf(body: string, i: number): Vec3 | undefined {
     return this.bodies.get(body)?.vertices[i]?.toArray() as Vec3 | undefined;
   }

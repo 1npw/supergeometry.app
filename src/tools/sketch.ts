@@ -166,7 +166,7 @@ function runsAlongside(a: Vec2, b: Vec2, from: Vec2, to: Vec2, minOff: number): 
 
 /** The hint for a tool, as its chosen variant works. */
 function hintOf(kind: Kind): string {
-  if (kind === "bodyDraw" && memory.bodyDraw === "line") return "Tap points on a body: from each to the next the line is straight, through space - on one flat face it lies on it and cuts it, between faces it is a line of the sketch only. Tap the first point again to close it; tap the end of a line drawn before and it joins it; a double tap ends it.";
+  if (kind === "bodyDraw" && memory.bodyDraw === "line") return "Tap points on a body: from each to the next the line is straight, through space - on one flat face it lies on it and cuts it, between faces it is a line of the sketch only. A point snaps onto the points of lines drawn before and the body's corners (lit yellow). Tap the first point again to close it; tap the open end of a line drawn before and it joins it; a double tap ends it.";
   if (kind === "arc" && memory.arc === "center") return "Tap the centre, then where the arc starts, then where it ends.";
   if (kind === "rect" && memory.rect === "center") return "Tap the centre, then a corner.";
   if (kind === "rect" && memory.rect === "3pt") return "Tap two corners along one side, then tap to set the width.";
@@ -2730,14 +2730,18 @@ export class SketchTool implements Tool {
     if (!mesh) return;
     if (this.bd && (this.bd.ids.some((id) => !this.entities.some((e) => e.id === id)) || this.bd.body !== hit.body)) this.endBodyLine();
     // On an end of a line drawn before (one nothing goes on from): exactly there - started from it, or joined to it.
-    const end = this.endNear(p.x, p.y, p.tol, hit.body);
-    const at = end ? this.onMesh({ p: end, tri: hit.tri, mesh: {} }, hit.body) : null;
+    // Line: else on a point of a Body draw line already drawn on the body (any sketch's), or one of its vertices.
+    const end = this.endNear(p.x, p.y, p.tol, hit);
+    const snap = !end && memory.bodyDraw === "line" ? this.snapNear(p.x, p.y, p.tol, hit) : null;
+    const target = end ?? snap;
+    const at = target ? (this.onMesh({ p: target, tri: hit.tri, mesh: {} }, hit.body) ?? { p: target, tri: hit.tri }) : null;
     const here = at ? { ...at, mesh } : { p: hit.point, tri: hit.tri, mesh };
     const bd = this.bd;
     if (!bd) {
       this.planeFromFirst(here.p, here.tri, mesh);
       this.bd = { body: hit.body, pts: [here.p], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: false, screen: { x: p.x, y: p.y }, frame: 0, marks: [0], straight: [], far: 0, near: false };
       this.endLit = null;
+      this.snapLit = null;
       this.drawBodyLine();
       return this.updatePanel();
     }
@@ -2748,7 +2752,7 @@ export class SketchTool implements Tool {
     const straight = memory.bodyDraw === "line";
     const way = !from ? null : straight ? [from.p, here.p] : surfacePath(mesh, from, here);
     bd.pts.push(...(way ? way.slice(1) : [here.p]));
-    // (On the end it joins: exactly.)
+    // (On the end it joins, the point it snapped to: exactly.)
     if (at) bd.pts[bd.pts.length - 1] = at.p;
     bd.marks.push(bd.pts.length - 1);
     bd.straight.push(straight);
@@ -2756,7 +2760,8 @@ export class SketchTool implements Tool {
     this.bdPreview = null;
     this.commitBodyLine(false);
     // Joined to a line drawn before: this one ends there (and if that closes a loop, the faces are cut along it).
-    if (at) {
+    // (Snapped to a point or a vertex, it goes on.)
+    if (end) {
       this.bd = null;
       this.endLit = null;
       this.clearBodyLine();
@@ -2793,15 +2798,63 @@ export class SketchTool implements Tool {
    * The open end the pointer is on (a finger's width from it on the screen), on the side of the body the pointer is
    * over - not one round the back that only lines up with it on the screen.
    */
-  private endNear(x: number, y: number, tol: number, body: string): Vec3 | null {
+  private endNear(x: number, y: number, tol: number, hit: { body: string; point: Vec3 }): Vec3 | null {
+    return this.nearestOf(x, y, tol, hit, this.bodyEnds(hit.body));
+  }
+
+  /**
+   * Line: the point the pointer is on, of those a point of it snaps to - where each piece of the Body draw lines
+   * already drawn on the body begins and ends (the points tapped, in this sketch or any other), and the body's vertices.
+   */
+  private snapNear(x: number, y: number, tol: number, hit: { body: string; point: Vec3 }): Vec3 | null {
+    const last = this.bd?.last?.p;
+    const tiny = this.app.view.cam.worldPerPixel(this.app.view.height) * 0.5;
+    const pts = this.snapTargets(hit.body).filter((q) => !last || Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]) > tiny);
+    return this.nearestOf(x, y, tol, hit, pts);
+  }
+
+  /** What Line snaps to on the body (kept while nothing they come from changes: worked out once, not each frame). */
+  private snapTargets(body: string): Vec3[] {
+    const mesh = this.app.view.body(body);
+    const key = [body, this.entities, this.app.store.features, mesh, this.plane];
+    if (this.snapCache && this.snapCache.key.every((k, i) => k === key[i])) return this.snapCache.pts;
+    const out: Vec3[] = [];
+    const tiny = this.app.view.cam.worldPerPixel(this.app.view.height) * 0.5;
+    const put = (q: Vec3) => {
+      if (!out.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) < tiny)) out.push(q);
+    };
+    const ends = (entities: SketchEntity[], plane: PlaneDef | null | undefined) => {
+      if (!plane) return;
+      for (const e of entities) {
+        if (e.kind !== "spline" || e.on !== body || e.points.length < 2) continue;
+        for (const k of e.closed ? [0] : [0, e.points.length - 1]) {
+          const w = toWorld(plane, e.points[k]);
+          const z = e.z?.[k] ?? 0;
+          put([w[0] + plane.normal[0] * z, w[1] + plane.normal[1] * z, w[2] + plane.normal[2] * z]);
+        }
+      }
+    };
+    ends(this.entities, this.plane);
+    for (const f of this.app.store.features)
+      if (f.type === "sketch" && f.id !== this.sketchId && !f.suppressed && !f.rolledBack) ends(f.entities, this.app.sketchPlane(f.id));
+    for (const v of this.app.view.verticesOf(body)) put(v);
+    this.snapCache = { key, pts: out };
+    return out;
+  }
+  private snapCache: { key: unknown[]; pts: Vec3[] } | null = null;
+
+  /**
+   * The nearest of the points to the pointer on the screen (a finger's width at most), on the side of the body the
+   * pointer is over - not one round the back that only lines up with it on the screen. (The pointer's own place on
+   * the body is given: found once, not again for each kind of point.)
+   */
+  private nearestOf(x: number, y: number, tol: number, hit: { body: string; point: Vec3 }, pts: Vec3[]): Vec3 | null {
     const view = this.app.view;
     const r = Math.max(14, tol);
-    const hit = view.surfaceAt(x, y);
-    if (!hit || hit.body !== body) return null;
     const wpp = view.cam.worldPerPixel(view.height);
     let best: Vec3 | null = null;
     let bestD = r;
-    for (const q of this.bodyEnds(body)) {
+    for (const q of pts) {
       const s = view.toScreen(q);
       if (!s) continue;
       const d = Math.hypot(s[0] - x, s[1] - y);
@@ -2811,9 +2864,12 @@ export class SketchTool implements Tool {
     return best;
   }
 
-  /** The open end lit under the pointer (a tap goes onto it). */
+  /** The open end lit under the pointer (a tap goes onto it, and joins it): green. */
   private endLit: Vec3 | null = null;
   private bdEnd: Points | null = null;
+  /** Line: the point or vertex lit under the pointer (a tap snaps onto it): yellow. */
+  private snapLit: Vec3 | null = null;
+  private bdSnap: Points | null = null;
 
   /**
    * The pointer on the line's first point (a finger's width from it on the screen), with the line far enough along
@@ -2849,12 +2905,15 @@ export class SketchTool implements Tool {
       this.bdPreviewFrame = 0;
       const bd = this.bd;
       if (this.gone || bd?.pressing) return;
+      const same = (a: Vec3 | null, b: Vec3 | null) => (!a && !b) || (!!a && !!b && a.every((v, k) => v === b[k]));
       if (!bd) {
-        // Nothing under way: an open end under the pointer lit - a tap starts there.
+        // Nothing under way: an open end under the pointer lit - a tap starts there (Line: a point or vertex too).
         const hit = at && this.app.view.surfaceAt(at.x, at.y);
-        const lit = hit ? this.endNear(at!.x, at!.y, tol, hit.body) : null;
-        if ((lit && this.endLit && lit.every((v, k) => v === this.endLit![k])) || (!lit && !this.endLit)) return;
-        this.endLit = lit;
+        const end = hit ? this.endNear(at!.x, at!.y, tol, hit) : null;
+        const snap = hit && !end && memory.bodyDraw === "line" ? this.snapNear(at!.x, at!.y, tol, hit) : null;
+        if (same(end, this.endLit) && same(snap, this.snapLit)) return;
+        this.endLit = end;
+        this.snapLit = snap;
         return this.drawEndLit();
       }
       // On the first point: the way snaps to it, and it lights up - a tap closes the line there.
@@ -2862,16 +2921,21 @@ export class SketchTool implements Tool {
       if (bd.near) {
         this.bdPreview = this.wayToStart();
         this.endLit = null;
+        this.snapLit = null;
         return this.drawBodyLine();
       }
       const hit = at && this.app.view.surfaceAt(at.x, at.y);
       const mesh = hit && hit.body === bd.body ? this.app.view.body(bd.body) : null;
       const from = mesh && bd.last ? this.onMesh(bd.last, bd.body) : null;
-      // On an open end of another line: the way goes onto it, and it lights up - a tap joins the line to it.
-      const end = hit && mesh ? this.endNear(at!.x, at!.y, tol, bd.body) : null;
-      const onEnd = end && mesh ? this.onMesh({ p: end, tri: hit!.tri, mesh: {} }, bd.body) : null;
-      this.endLit = onEnd ? end : null;
-      const to = onEnd ?? { p: hit?.point ?? [0, 0, 0], tri: hit?.tri ?? 0 };
+      // On an open end of another line: the way goes onto it, and it lights up - a tap joins the line to it. (Line: on a
+      // point or vertex it snaps to, the same - lit yellow.)
+      const end = hit && mesh ? this.endNear(at!.x, at!.y, tol, hit) : null;
+      const snap = hit && mesh && !end && memory.bodyDraw === "line" ? this.snapNear(at!.x, at!.y, tol, hit) : null;
+      const target = end ?? snap;
+      const onIt = target && mesh ? (this.onMesh({ p: target, tri: hit!.tri, mesh: {} }, bd.body) ?? { p: target, tri: hit!.tri }) : null;
+      this.endLit = end;
+      this.snapLit = snap;
+      const to = onIt ?? { p: hit?.point ?? [0, 0, 0], tri: hit?.tri ?? 0 };
       this.bdPreview = hit && mesh && from ? (memory.bodyDraw === "line" ? [from.p, to.p] : surfacePath(mesh, from, to)) : null;
       this.drawBodyLine();
     });
@@ -2950,7 +3014,11 @@ export class SketchTool implements Tool {
    * where it goes round the back) - and where it waits for the next press, and where it began.
    */
   private drawBodyLine(): void {
+    // (Drawn again, what is lit stays lit: cleared with the rest, the light on an end or a point the next tap goes onto
+    // never showed while a line was under way.)
+    const lit = [this.endLit, this.snapLit] as const;
     this.clearBodyLine();
+    [this.endLit, this.snapLit] = lit;
     const bd = this.bd;
     if (!bd || this.gone) return;
     const view = this.app.view;
@@ -2993,21 +3061,30 @@ export class SketchTool implements Tool {
       this.bdEnd.geometry.dispose();
       this.bdEnd = null;
     }
-    const q = this.endLit;
-    if (q && !this.gone) {
-      const fwd = new Vector3();
-      view.camera.getWorldDirection(fwd);
-      const lift = view.cam.worldPerPixel(view.height) * 1.5;
-      this.bdEnd = new Points(new BufferGeometry().setFromPoints([new Vector3(q[0] - fwd.x * lift, q[1] - fwd.y * lift, q[2] - fwd.z * lift)]), dotMaterial({ color: 0x4fd18b, size: 18 }));
-      this.bdEnd.renderOrder = 11;
-      view.overlay.add(this.bdEnd);
+    if (this.bdSnap) {
+      view.overlay.remove(this.bdSnap);
+      this.bdSnap.geometry.dispose();
+      this.bdSnap = null;
     }
+    const fwd = new Vector3();
+    view.camera.getWorldDirection(fwd);
+    const lift = view.cam.worldPerPixel(view.height) * 1.5;
+    const dot = (q: Vec3, color: number) => {
+      const d = new Points(new BufferGeometry().setFromPoints([new Vector3(q[0] - fwd.x * lift, q[1] - fwd.y * lift, q[2] - fwd.z * lift)]), dotMaterial({ color, size: 18 }));
+      d.renderOrder = 11;
+      view.overlay.add(d);
+      return d;
+    };
+    if (this.endLit && !this.gone) this.bdEnd = dot(this.endLit, 0x4fd18b);
+    // (Yellow: a point it snaps to, the line going on from it - not green, where it joins and ends.)
+    if (this.snapLit && !this.gone) this.bdSnap = dot(this.snapLit, 0xffd21a);
     view.requestRender();
   }
 
   private clearBodyLine(): void {
     this.endLit = null;
-    for (const o of [this.bdLine, this.bdDots, this.bdStart, this.bdEnd]) {
+    this.snapLit = null;
+    for (const o of [this.bdLine, this.bdDots, this.bdStart, this.bdEnd, this.bdSnap]) {
       if (!o) continue;
       this.app.view.overlay.remove(o);
       o.geometry.dispose();
@@ -3016,6 +3093,7 @@ export class SketchTool implements Tool {
     this.bdDots = null;
     this.bdStart = null;
     this.bdEnd = null;
+    this.bdSnap = null;
     this.app.view.requestRender();
   }
 

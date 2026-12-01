@@ -2259,7 +2259,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         if (body) {
           const face = resolveFace(body, f.face);
           by.push(face);
-          const info = faceInfo(face);
+          const info = faceInfoKept(face);
           if (info.plane) plane = { ...info.plane, xDir: dot(info.plane.normal, f.plane.normal) > 0.999 ? f.plane.xDir : info.plane.xDir };
         }
       }
@@ -6056,7 +6056,9 @@ function faceInfo(face: Face): FaceInfo {
 /**
  * A face's facts, kept from the last time it was shown: a step changes a few of a body's faces and leaves the rest
  * the very same faces, and each one's exact area was measured again for the whole body all the same (a freeform
- * shoe with a hole cut in it: 1.7 s of measuring faces that hadn't changed).
+ * shoe with a hole cut in it: 1.7 s of measuring faces that hadn't changed). Also for the faces looked through to
+ * find the one a step was built on: measured afresh there, every step on a jet engine's casing measured its curved
+ * faces again (2.6 s of the 25 s its first build took, most of it each face's exact box).
  */
 let infosNow = new Map<number, { face: { IsEqual(o: unknown): boolean; IsNull(): boolean }; info: FaceInfo }[]>();
 let infosWas = new Map<number, { face: { IsEqual(o: unknown): boolean; IsNull(): boolean }; info: FaceInfo }[]>();
@@ -6187,7 +6189,7 @@ function resolveFace(body: Shape3D, ref: FaceRef, only?: (f: Face) => boolean): 
     let near: { face: Face; score: number } | null = null;
     for (const face of faces) {
       if (only && !only(face)) continue;
-      const fi = faceInfo(face);
+      const fi = faceInfoKept(face);
       const align = dot(fi.normal, ref.normal);
       const off = dist(fi.center, ref.center) / size;
       const grew = Math.abs(Math.log((fi.area + 1e-9) / (ref.area + 1e-9)));
@@ -6214,7 +6216,7 @@ function resolveFace(body: Shape3D, ref: FaceRef, only?: (f: Face) => boolean): 
     if (steps && steps![i] !== ref.step) continue;
     if (same.length && origins![i] !== curve) continue;
     if (only && !only(face)) continue;
-    const fi = faceInfo(face);
+    const fi = faceInfoKept(face);
     const align = dot(fi.normal, ref.normal);
     if (align < 0.5 && !same.length) continue;
     const score = dist(fi.center, ref.center) / size + (1 - align) * 4 + Math.abs(Math.log((fi.area + 1e-9) / (ref.area + 1e-9)));
@@ -6234,7 +6236,7 @@ function pushedTwin(faces: Face[], ref: FaceRef, size: number, only?: (f: Face) 
   let near: { face: Face; score: number } | null = null;
   for (const face of faces) {
     if (only && !only(face)) continue;
-    const fi = faceInfo(face);
+    const fi = faceInfoKept(face);
     if (dot(fi.normal, ref.normal) < 0.999) continue;
     const v = sub(fi.center, ref.center);
     const along = dot(v, ref.normal);

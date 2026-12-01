@@ -602,35 +602,13 @@ export class SketchTool implements Tool {
   }
 
   private showPlaneChoice(): void {
-    {
-      this.app.view.setOriginPlanesVisible(true);
-      // (With the wheels, the card's plane buttons are on the options wheel, out
-      // of sight: the floor is mostly behind the front plane from the usual
-      // view, and a tap for it took the front - said where the names are.)
-      this.app.ui.setHint("Tap a plane or a flat face to draw on.");
-      // The three origin planes as buttons too: in a 3D view they overlap near
-      // the origin, and a tap meant for the floor can land on the front plane.
-      const pick = (id: string) => () => {
-        const pl = this.app.view.planeOf(id);
-        if (!pl || this.phase !== "plane") return;
-        this.plane = pl;
-        this.linkPlane(id);
-        this.app.ui.showPanel(null);
-        this.beginDrawing();
-      };
-      this.app.ui.showPanel({
-        title: "Sketch on",
-        items: [
-          { type: "button", label: "XY (floor)", onClick: pick("XY") },
-          { type: "button", label: "XZ (front)", onClick: pick("XZ") },
-          { type: "button", label: "YZ (side)", onClick: pick("YZ") },
-          // The project's own planes by name: on a phone a plane 211 up is a
-          // thin sheet among the bodies, easy to miss with a finger.
-          ...this.app.view.construction.planes.map((c) => ({ type: "button" as const, label: c.name, onClick: pick(c.id) })),
-        ],
-      });
-      this.updateMenu();
-    }
+    this.app.view.setOriginPlanesVisible(true);
+    // Where to draw is on the line (see updateMenu): XY, XZ and YZ as buttons too - in a 3D view the planes overlap
+    // near the origin, and a tap meant for the floor can land on the front plane - the project's own planes in a
+    // list (on a phone a plane 211 up is a thin sheet among the bodies, easy to miss with a finger), and Body draw.
+    this.app.ui.showPanel(null);
+    this.setHint();
+    this.updateMenu();
   }
 
   exit(): void {
@@ -1208,14 +1186,21 @@ export class SketchTool implements Tool {
    * The way to look at the sketch's plane from: square to it, from the side the model is not on - the model behind
    * the plane, not between it and the eye. (A plane's own way could have the model in front: a sketch on the floor
    * plane under a body was looked at from above, through the body.) A sketch on a face: from outside the face, as
-   * ever - its way points out of the body. No model, or as much of it either side: the plane's own way. A plane lying
-   * flat - the floor, or one level with it - is looked down on, from above, wherever the model is (the floor under a
-   * body was looked at from underneath).
+   * ever - its way points out of the body. No model, or as much of it either side: the plane's own way.
+   *
+   * The origin planes from their own side, wherever the model is - the floor from above, the front plane from the
+   * front, the right plane from the right, as the Top, Front and Right views (the floor under a body was looked at from
+   * underneath, the front plane from behind: the model stood mostly in front of it). Started looking straight along an
+   * axis, the plane taken faces the view, so that is where it is seen from. A plane of the project's own lying flat is
+   * looked down on, from above.
    */
   private lookFrom(): Vec3 {
     const p = this.plane!;
     if (this.attachedTo) return p.normal;
-    if (Math.abs(p.normal[2]) > 0.999) return [0, 0, 1];
+    const n = p.normal;
+    const onAxis = [0, 1, 2].some((k) => Math.abs(n[k]) > 0.999);
+    if (!this.onPlane && onAxis && Math.hypot(...p.origin) < 1e-9) return n;
+    if (Math.abs(n[2]) > 0.999) return [0, 0, 1];
     const b = this.app.view.modelBounds();
     if (!b) return p.normal;
     // How far the model's box reaches past the plane, each side.
@@ -1231,6 +1216,19 @@ export class SketchTool implements Tool {
     return ahead > behind + 1e-9 ? [-p.normal[0], -p.normal[1], -p.normal[2]] : p.normal;
   }
 
+  /**
+   * Looking at the sketch's plane from `from` (see lookFrom), the way that goes across the screen: the sketch's X, or
+   * the other way along it if that keeps the view the right way up. (Seen from behind, its X pointed left, and the
+   * view was turned over to point it right: the front plane, looked at from behind, came out upside down.)
+   */
+  private lookAcross(from: Vec3): Vec3 {
+    const x = this.plane!.xDir;
+    // Upright: the screen's right is world up × the way the eye looks from (as the camera puts it).
+    if (Math.abs(from[2]) > 0.999) return x;
+    const right: Vec3 = [-from[1], from[0], 0];
+    return right[0] * x[0] + right[1] * x[1] < 0 ? [-x[0], -x[1], -x[2]] : x;
+  }
+
   private beginDrawing(): void {
     this.phase = "draw";
     this.app.view.setOriginPlanesVisible(false);
@@ -1239,7 +1237,8 @@ export class SketchTool implements Tool {
     this.app.view.cam.setOrtho(true);
     // Look straight at the plane - from the side the model isn't on - centred on where the camera already looked.
     const uv = toPlane(p, this.app.view.cam.target.toArray() as [number, number, number]);
-    this.app.view.cam.lookAlong(this.lookFrom(), p.xDir, sketchToWorld(p, uv).toArray() as [number, number, number]);
+    const from = this.lookFrom();
+    this.app.view.cam.lookAlong(from, this.lookAcross(from), sketchToWorld(p, uv).toArray() as [number, number, number]);
     this.updateMenu();
     this.updatePanel();
     this.setHint();
@@ -1296,7 +1295,17 @@ export class SketchTool implements Tool {
     const app = this.app;
     const exit: ToolItem = { id: "exit", label: "Exit Sketch", icon: "exit", shortcut: "Esc", pulse: this.exitPulse, run: () => app.setTool(null) };
     if (this.phase === "plane") {
-      app.ui.setTools([exit]);
+      // Where to draw: the origin planes, the project's own planes (all of them, in a list), or on a body's faces
+      // (Body draw needs no plane). A plane or a flat face can be tapped in the view as well.
+      const planes = app.store.features.filter((f) => f.type === "plane" && !f.suppressed && !f.rolledBack && app.view.planeOf(f.id));
+      app.ui.setTools([
+        exit,
+        { id: "where-XY", label: "XY", sub: "Floor", icon: "plane", run: () => this.usePlane("XY") },
+        { id: "where-XZ", label: "XZ", sub: "Front", icon: "plane", run: () => this.usePlane("XZ") },
+        { id: "where-YZ", label: "YZ", sub: "Side", icon: "plane", run: () => this.usePlane("YZ") },
+        ...(planes.length ? [{ id: "where-plane", label: "Plane", icon: "planeOffset", children: planes.map((f) => ({ id: `where-${f.id}`, label: f.name, icon: "plane", run: () => this.usePlane(f.id) }) as ToolItem) } as ToolItem] : []),
+        { id: "where-body", label: "Body draw", sub: "on a body's faces", icon: "bodyDraw", run: () => this.startBodyDraw() },
+      ]);
       app.ui.setBottom([]);
       return;
     }
@@ -1378,7 +1387,7 @@ export class SketchTool implements Tool {
         active: isCons,
         run: () => this.toggleConstruction(),
       } as ToolItem]),
-      { id: "look", label: "Sketch view", icon: "normal", run: () => this.plane && app.view.cam.lookAlong(this.lookFrom(), this.plane.xDir) },
+      { id: "look", label: "Sketch view", icon: "normal", run: () => this.plane && app.view.cam.lookAlong(this.lookFrom(), this.lookAcross(this.lookFrom())) },
     ]);
   }
 
@@ -1492,7 +1501,7 @@ export class SketchTool implements Tool {
   }
 
   private setHint(extra?: string): void {
-    const hint = this.phase === "plane" ? "Tap a plane or a flat face to draw on." : extra ?? this.stepHint() ?? this.journeyHint() ?? hintOf(this.kind);
+    const hint = this.phase === "plane" ? "Where to draw: tap a plane or a flat face, pick XY, XZ, YZ or one of your planes below - or Body draw, to draw on a body's faces." : extra ?? this.stepHint() ?? this.journeyHint() ?? hintOf(this.kind);
     this.app.ui.setHint(hint);
   }
 
@@ -2651,6 +2660,7 @@ export class SketchTool implements Tool {
     if (this.bd && (this.bd.ids.some((id) => !this.entities.some((e) => e.id === id)) || this.bd.body !== hit.body)) this.endBodyLine();
     const here = { p: hit.point, tri: hit.tri, mesh };
     if (!this.bd) {
+      this.planeFromFirst(hit.point, hit.tri, mesh);
       this.bd = { body: hit.body, pts: [hit.point], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: true, screen: { x: p.x, y: p.y }, frame: 0, marks: [] };
     } else {
       const bd = this.bd;
@@ -2733,6 +2743,7 @@ export class SketchTool implements Tool {
     const here = { p: hit.point, tri: hit.tri, mesh };
     const bd = this.bd;
     if (!bd) {
+      this.planeFromFirst(hit.point, hit.tri, mesh);
       this.bd = { body: hit.body, pts: [hit.point], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: false, screen: { x: p.x, y: p.y }, frame: 0, marks: [0] };
       this.drawBodyLine();
       return this.updatePanel();
@@ -3525,7 +3536,7 @@ export class SketchTool implements Tool {
     if (count === 2 && this.plane && !this.pts.length && this.curveAt(p)) {
       const d = this.app.view.cam.viewDir();
       const n = this.plane.normal;
-      if (Math.abs(d.x * n[0] + d.y * n[1] + d.z * n[2]) < 0.999) this.app.view.cam.lookAlong(this.lookFrom(), this.plane.xDir);
+      if (Math.abs(d.x * n[0] + d.y * n[1] + d.z * n[2]) < 0.999) this.app.view.cam.lookAlong(this.lookFrom(), this.lookAcross(this.lookFrom()));
     }
     if (this.edit.picking) return this.pickForEdit(p);
     // A linear pattern's arrow, tapped: the copies run that way. (No drag needed - and tapped again on another
@@ -3784,10 +3795,8 @@ export class SketchTool implements Tool {
   private pickPlane(p: ToolPointer): void {
     const hit = this.app.view.pick(p.x, p.y, { edges: false, planes: true, planesFirst: true, profiles: true, edgeTolPx: 0 });
     if (!hit) return;
-    if (hit.kind === "plane") {
-      this.plane = this.app.view.planeOf(hit.id)!;
-      this.linkPlane(hit.id);
-    } else if (hit.kind === "face") {
+    if (hit.kind === "plane") return this.usePlane(hit.id);
+    if (hit.kind === "face") {
       const info = this.app.view.body(hit.body)?.faces[hit.face];
       if (!info?.plane) return this.app.ui.toast("Pick a flat face");
       this.plane = originOnPlane(info.plane);
@@ -3799,9 +3808,64 @@ export class SketchTool implements Tool {
       this.plane = this.app.sketchPlane(hit.sketch) ?? null;
     } else return;
     this.app.ui.showPanel(null);
-    // Say which plane it is (an origin plane tapped in 3D is easy to mistake).
-    if (hit.kind === "plane") this.app.ui.toast(`Sketching on ${hit.id === "XY" ? "XY (floor)" : hit.id === "XZ" ? "XZ (front)" : hit.id === "YZ" ? "YZ (side)" : (this.app.store.features.find((f) => f.id === hit.id)?.name ?? "the plane")}`);
     this.beginDrawing();
+  }
+
+  /** Sketch on an origin plane or one of the project's planes (by its id). */
+  private usePlane(id: string): void {
+    const plane = this.app.view.planeOf(id);
+    if (!plane || this.phase !== "plane") return;
+    this.plane = plane;
+    this.linkPlane(id);
+    this.app.ui.showPanel(null);
+    // Say which plane it is (an origin plane tapped in 3D is easy to mistake).
+    this.app.ui.toast(`Sketching on ${id === "XY" ? "XY (floor)" : id === "XZ" ? "XZ (front)" : id === "YZ" ? "YZ (side)" : (this.app.store.features.find((f) => f.id === id)?.name ?? "the plane")}`);
+    this.beginDrawing();
+  }
+
+  /**
+   * Body draw, straight from the start: no plane to pick and the view left as it is. The sketch's plane is the face
+   * where the first point goes, facing the view (Sketch view, later, looks at the drawing straight on); until then,
+   * the floor.
+   */
+  private startBodyDraw(): void {
+    if (this.phase !== "plane") return;
+    this.plane = GROUND;
+    this.planeFromBody = true;
+    this.phase = "draw";
+    this.app.view.setOriginPlanesVisible(false);
+    this.app.ui.showPanel(null);
+    this.setKind("bodyDraw");
+    this.refreshConstraintUI();
+  }
+  /** Started with Body draw: the plane is taken from where the first point goes (see startBodyDraw). */
+  private planeFromBody = false;
+
+  /** The sketch's plane, from where a line starts on a body: through it, square to the face there, facing the view. */
+  private planeFromFirst(at: Vec3, tri: number, mesh: { positions: ArrayLike<number>; indices: ArrayLike<number> }): void {
+    if (!this.planeFromBody || this.sketchId || this.entities.length) return;
+    this.planeFromBody = false;
+    const P = mesh.positions;
+    const I = mesh.indices;
+    const v = (k: number): Vec3 => [P[I[tri * 3 + k] * 3], P[I[tri * 3 + k] * 3 + 1], P[I[tri * 3 + k] * 3 + 2]];
+    const [a, b, c] = [v(0), v(1), v(2)];
+    const e1 = sub3(b, a);
+    const e2 = sub3(c, a);
+    let n: Vec3 = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const ln = Math.hypot(...n);
+    if (!(ln > 1e-12)) return;
+    n = scale3(n, 1 / ln);
+    const cam = this.app.view.cam.camera;
+    const fwd = new Vector3();
+    cam.getWorldDirection(fwd);
+    if (n[0] * fwd.x + n[1] * fwd.y + n[2] * fwd.z > 0) n = scale3(n, -1);
+    // Its X: the screen's right, laid on the plane (or any way along it, the plane facing straight at the eye).
+    const r = new Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+    let x: Vec3 = sub3([r.x, r.y, r.z], scale3(n, dot([r.x, r.y, r.z], n)));
+    if (Math.hypot(...x) < 1e-6) x = Math.abs(n[0]) < 0.9 ? sub3([1, 0, 0], scale3(n, n[0])) : sub3([0, 1, 0], scale3(n, n[1]));
+    x = scale3(x, 1 / Math.hypot(...x));
+    this.plane = { origin: at, normal: n, xDir: x };
+    this.app.view.grid.setPlane(this.plane);
   }
 
   // -------------------------------------------------------------- snapping

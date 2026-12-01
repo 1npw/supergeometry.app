@@ -187,7 +187,9 @@ tap it to type.
 
 Tap **Sketch** and pick where to draw: an origin plane (tap it, or the
 **XY** floor / **XZ** front / **YZ** side buttons), a flat face of a part, or
-one of your construction planes (listed by name on the line). In a
+one of your construction planes (all of them under **Plane** on the line) -
+or **Body draw**, to draw on a part's faces with no plane to pick. The floor,
+front and side planes are seen from above, the front and the side. In a
 straight-on view (Front, Top…) Sketch goes on the face you're looking at.
 Sketches on a face measure X / Y from the model's origin.
 
@@ -195,8 +197,8 @@ Sketches on a face measure X / Y from the model's origin.
 to close, which ends the line), Arc (two ends, then the bend - or by centre; an end placed on a line's end shows, dashed, the bend that runs smoothly on from that line, and the third point snaps to it), Spline (smooth curve through points;
 *Fit* or *Control* points, or *Draw*: press and drag freehand like a pencil - the stroke
 is cleaned up into a few lines, arcs and smooth curves, corners kept, so an extrusion
-gets a handful of faces, not hundreds; end where you began to close it), **Body draw** (a line on a body's faces, not on
-the sketch's plane. *Points*: tap points on the body, and from each to the next the line goes the shortest way over the
+gets a handful of faces, not hundreds; end where you began to close it), **Body draw** (also offered when a sketch
+starts, beside XY, XZ, YZ and Plane, with no plane to pick: a line on a body's faces, not on the sketch's plane. *Points*: tap points on the body, and from each to the next the line goes the shortest way over the
 faces - turn the view between taps to reach any side; tap the first point again, or **Close**, to close it. *Freehand*:
 press on the body and draw; let go to turn the view, press again and the line goes on from where it stopped, the
 shortest way; let go back at its start, or **Close**, to close it. A closed line cuts the

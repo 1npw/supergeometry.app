@@ -548,6 +548,18 @@ export class Sentence {
     const picked = this.host.sketchPicked();
     const items = usable(column).filter(notSep);
     const exit = items.find((it) => it.id === "exit");
+    // Its plane still to be chosen: where to draw, each a word (XY, XZ, YZ, the project's planes, Body draw).
+    const where = items.filter((it) => it.id.startsWith("where-"));
+    if (where.length)
+      return {
+        subject: { key: "s-sketch", kind: "subject", label: "Sketch", icon: "sketch", quiet: true },
+        words: where.map((it) => this.verb(it)),
+        groups: [],
+        exit: exit?.run ? { label: "Exit Sketch", run: () => exit.run!(), pulse: exit.pulse } : undefined,
+        title: { key: "t-title", kind: "subject", label: "Where to draw", quiet: true, on: true },
+        grouped: false,
+        about: "sketch:where",
+      };
     const select = items.find((it) => it.id === "select");
     const tools = items.filter((it) => it !== exit && it !== select);
     const drawing = tools.some((it) => it.active);

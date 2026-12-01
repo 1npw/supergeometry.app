@@ -97,7 +97,7 @@ export class ImprintOp extends FeatureOp<ImprintFeature> {
   constructor(app: AppContext, from: { source: ExtrudeSource } | { edges: EdgeRef[] }, existing?: ImprintFeature) {
     const source = "source" in from ? from.source : undefined;
     // The body the sketch is on, if it is on one; with only one body, that one.
-    const sk = source?.kind === "profile" ? app.store.find<SketchFeature>(source.sketch) : undefined;
+    const sk = source?.kind === "profile" ? app.sketchFeature(source.sketch) : undefined;
     const only = app.view.bodyList.length === 1 ? app.view.bodyList[0].id : "";
     const body = sk?.attachedTo?.body ?? (source?.kind === "face" ? source.face.body : only);
     super(app, { ...app.store.newIdentity("imprint"), type: "imprint", body, ...("source" in from ? { source: from.source } : { edges: from.edges }) }, existing);

@@ -41,7 +41,7 @@ const shapes = async (es: SketchEntity[]) => {
 }
 {
   // Round the block's front top edge: two corners on the top, two down the front - not flat.
-  const { r, regions } = await shapes(loop([[10, 10, 20], [30, 10, 20], [30, 0, 10], [10, 0, 10]]));
+  const { r, regions } = await shapes(loop([[10, 10, 20], [30, 10, 20], [30, 0, 10], [10, 0, 5]]));
   // (A piece of it lies on the top: the top's own outline comes with it, a shape of its own as on any sketch on a face.)
   check("a loop over two faces (not flat): no shape of it (only the top's own outline), no error", !r.errors.length && regions.every((g) => Math.abs(g.area - 1200) < 1e-3), { errors: r.errors, areas: regions.map((g) => +g.area.toFixed(3)) });
 }

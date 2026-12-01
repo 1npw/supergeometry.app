@@ -86,6 +86,8 @@ export interface RegenResult {
   sketchPlanes: Record<string, PlaneDef>;
   /** Outline of the face each face-attached sketch sits on (takes part in its regions). */
   sketchBoundaries: Record<string, SketchEntity[]>;
+  /** 3D Sketch loop planes (see sketch/loopPlanes): their lines, laid on them, by the plane's id (its plane in sketchPlanes). */
+  loops?: Record<string, SketchEntity[]>;
   /** Sketches whose curves the engine moved (they follow a body's edge that changed): their curves as they are now. */
   sketchEntities?: Record<string, SketchEntity[]>;
   /** Subtract / Union / Delete steps that don't say yet which patterns they used whole: those, by step (the page keeps them with the step). */

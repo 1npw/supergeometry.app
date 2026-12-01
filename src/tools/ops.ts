@@ -392,7 +392,7 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
     if (mode === "cut") return true;
     if (mode !== "auto") return false;
     const src = this.feature.source;
-    const sk = src.kind === "profile" ? this.app.store.find<SketchFeature>(src.sketch) : undefined;
+    const sk = src.kind === "profile" ? this.app.sketchFeature(src.sketch) : undefined;
     return !!sk?.attachedTo && dot(sk.attachedTo.normal, sk.plane.normal) > 0.5;
   }
 
@@ -459,7 +459,7 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
     const src = this.feature.source;
     if (src.kind !== "profile") return;
     // What was drawn (not the outline of the face the sketch is on).
-    const drawn = this.app.store.find<SketchFeature>(src.sketch)?.entities ?? [];
+    const drawn = this.app.sketchFeature(src.sketch)?.entities ?? [];
     const regs = drawnRegions(arrangement(this.app.sketchCurves(src.sketch)), arrangement(drawn));
     if (!regs.length) return;
     this.feature.source = { ...src, regions: regs.map(regionRef) };

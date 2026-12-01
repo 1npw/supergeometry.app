@@ -77,6 +77,7 @@ import { loftInLine } from "./loftAlign";
 import { railLoft } from "./loftRails";
 import { edgeOrigins, edgeSteps, faceAliases, faceOrigins, faceSteps, inheritTags, movedTags, oldEdgeSteps, sameSteps, seamEdges, setOrigins, tagBody, type OriginOf } from "./provenance";
 import { closestOnEntity, onPlane } from "../sketch/regions";
+import { isLoop, LOOP, loopKeyLines, loopParent, loopPlanes } from "../sketch/loopPlanes";
 
 import { coneOf, cylinderOf, deleteFace,
  deleteFaces as deleteBodyFaces, editNotes, freeformFace, sameSizesAgain, sheetFace, sheetFaces, hasBlends, inFlatFace, looseBox, offsetFace, onFace as pointOnFace, planeOf, replaceFacePlane, SIDES_MEET, sizeOf, unify } from "./faceEdit";
@@ -1019,13 +1020,15 @@ export async function regenerate(features: Feature[], saved = false, refuse: str
   // Sketches that follow a body: their curves where the engine put them (the page takes them as the sketch's own).
   let sketchEntities: Record<string, SketchEntity[]> | undefined;
   const asGiven = new Map(features.map((f) => [f.id, f]));
+  let loops: Record<string, SketchEntity[]> | undefined;
   for (const [id, s] of ctx.sketches) {
     sketchPlanes[id] = s.plane;
     if (s.boundary.length) sketchBoundaries[id] = s.boundary;
+    if (isLoop(id)) (loops ??= {})[id] = s.entities;
     const f = asGiven.get(id);
     if (f?.type === "sketch" && f.links?.length && s.entities !== f.entities && JSON.stringify(s.entities) !== JSON.stringify(f.entities)) (sketchEntities ??= {})[id] = s.entities;
   }
-  return { bodies: meshes, errors, notes, sketchPlanes, sketchBoundaries, ...(sketchEntities ? { sketchEntities } : {}), ...(whole ? { whole } : {}), planes: [...ctx.planes.values()], axes: [...ctx.axes.values()], ms: performance.now() - t0, ...(features.length && !rebuildStats.kept && !rebuildStats.reused ? { fromNothing: true } : {}) };
+  return { bodies: meshes, errors, notes, sketchPlanes, sketchBoundaries, ...(sketchEntities ? { sketchEntities } : {}), ...(loops ? { loops } : {}), ...(whole ? { whole } : {}), planes: [...ctx.planes.values()], axes: [...ctx.axes.values()], ms: performance.now() - t0, ...(features.length && !rebuildStats.kept && !rebuildStats.reused ? { fromNothing: true } : {}) };
 }
 
 /**
@@ -1310,6 +1313,27 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         sketchWas.set(f.id, { text, state });
         ctx.sketches.set(f.id, state);
       }
+      // A 3D Sketch's lines lying flat together off its plane close shapes there: each such plane a sketch of its own
+      // for them (see loopPlanes), facing out of the body they are drawn on.
+      for (const k of [...ctx.sketches.keys()]) if (k.startsWith(f.id + LOOP)) ctx.sketches.delete(k);
+      const now = ctx.sketches.get(f.id)!;
+      if (now.entities.some((e) => e.kind === "spline" && !!e.on && !onPlane(e))) {
+        const drawnOn = [...new Set(now.entities.flatMap((e) => (e.kind === "spline" && e.on ? [e.on] : [])))].map((b) => bodies.get(b));
+        const key = text;
+        let loops = loopsWas.get(f.id);
+        if (!loops || loops.key !== key || loops.bodies.length !== drawnOn.length || loops.bodies.some((b, i) => b !== drawnOn[i])) {
+          const planes = loopPlanes(f.id, plane, now.entities, (pl, at, id) => {
+            const body = bodies.get(id);
+            if (!body) return false;
+            const step = Math.max(sizeOf(body) * 1e-4, 1e-4);
+            const [ahead, behind] = insideOf(body, [add(at, scale(pl.normal, step)), add(at, scale(pl.normal, -step))]);
+            return ahead && !behind;
+          });
+          loops = { key, bodies: drawnOn, planes };
+          loopsWas.set(f.id, loops);
+        }
+        for (const l of loops.planes) ctx.sketches.set(l.id, { ...now, id: l.id, plane: l.plane, entities: l.entities, boundary: [], attachedTo: undefined, onPlane: undefined, links: undefined, constraints: undefined, outlineOffsets: undefined, fills: undefined, repeats: undefined, refs: undefined });
+      }
       return;
     }
 
@@ -1521,7 +1545,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       // added. (It cut nothing and said so: the triangle was there to fill the step.)
       let inward = distance < 0;
       if (inward && f.mode === "auto" && f.target && f.source.kind === "profile") {
-        const sk = ctx.sketches.get(f.source.sketch);
+        const sk = profileSketch(ctx, f.source.sketch);
         const body = ctx.bodies.get(f.target);
         if (body && sk?.entities.some((e) => e.kind === "spline" && !!e.on)) {
           const spots = startFaces().flatMap(({ face, normal }) => spotsOn(body, face, 5).map(({ p }) => add(p, scale(normal, distance / 2))));
@@ -4446,7 +4470,7 @@ const noSketch = (id: string) => new Error(switchedOff.has(id) ? "Its sketch is 
 /** Faces (with their outward normal) for a profile or a body face. */
 function sourceFaces(src: ExtrudeSource, ctx: Ctx): { face: Face; normal: Vec3 }[] {
   if (src.kind === "profile") {
-    const sketch = ctx.sketches.get(src.sketch);
+    const sketch = profileSketch(ctx, src.sketch);
     if (!sketch) throw noSketch(src.sketch);
     return regionFaces(allCurves(sketch), sketch.plane, src.regions).map((face) => ({ face, normal: sketch.plane.normal }));
   }
@@ -4458,7 +4482,7 @@ function sourceFaces(src: ExtrudeSource, ctx: Ctx): { face: Face; normal: Vec3 }
 /** Plane of a loft section. */
 function sectionFrame(src: ExtrudeSource, ctx: Ctx): { origin: Vec3; normal: Vec3 } {
   if (src.kind === "profile") {
-    const sketch = ctx.sketches.get(src.sketch);
+    const sketch = profileSketch(ctx, src.sketch);
     if (!sketch) throw noSketch(src.sketch);
     return { origin: sketch.plane.origin, normal: norm(sketch.plane.normal) };
   }
@@ -4468,7 +4492,7 @@ function sectionFrame(src: ExtrudeSource, ctx: Ctx): { origin: Vec3; normal: Vec
 
 function sourceWires(src: ExtrudeSource, ctx: Ctx): Wire[] {
   if (src.kind === "profile") {
-    const sketch = ctx.sketches.get(src.sketch);
+    const sketch = profileSketch(ctx, src.sketch);
     if (!sketch) throw noSketch(src.sketch);
     return src.regions.map((r) => regionWire(allCurves(sketch), sketch.plane, r));
   }
@@ -4484,7 +4508,7 @@ function withHoles(src: ExtrudeSource, ctx: Ctx, make: (w: Wire, outer: Wire) =>
   const outers = sourceWires(src, ctx);
   let holes: Wire[][];
   if (src.kind === "profile") {
-    const sketch = ctx.sketches.get(src.sketch)!;
+    const sketch = profileSketch(ctx, src.sketch)!;
     holes = src.regions.map((r) => regionHoleWires(allCurves(sketch), sketch.plane, r));
   } else holes = [resolveFace(need(ctx.bodies, src.face.body), src.face).innerWires()];
   return outers.map((w, i) => {
@@ -5565,6 +5589,26 @@ const DRAFT_SIGN = 1;
 
 /** Each sketch as it was last made (see the sketch step). */
 const sketchWas = new Map<string, { text: string; state: SketchState }>();
+/** A 3D Sketch's loop planes as last worked out: again only when its lines or the bodies they are on change. */
+const loopsWas = new Map<string, { key: string; bodies: (Shape3D | undefined)[]; planes: ReturnType<typeof loopPlanes> }>();
+
+/**
+ * The sketch a shape is of, by its id - a 3D Sketch's loop plane too: one whose key changed since the step was made (one
+ * of the lines naming it taken away) is the one now holding those lines.
+ */
+function profileSketch(ctx: Ctx, id: string): SketchState | undefined {
+  const s = ctx.sketches.get(id);
+  if (s || !isLoop(id)) return s;
+  const want = loopKeyLines(id);
+  let best: SketchState | undefined;
+  let most = 0;
+  for (const [k, v] of ctx.sketches) {
+    if (!k.startsWith(loopParent(id) + LOOP)) continue;
+    const has = want.filter((w) => v.entities.some((e) => e.id === w)).length;
+    if (has > most) (best = v), (most = has);
+  }
+  return best;
+}
 
 /** The same thing, every number within `tol` of the other's. */
 function sameNumbers(a: unknown, b: unknown, tol: number): boolean {
@@ -6167,7 +6211,7 @@ function edgeInfo(edge: Edge): EdgeInfo {
 function originsOf(f: Feature, ctx: Ctx): OriginOf | undefined {
   if ((f.type !== "extrude" && f.type !== "revolve") || f.source.kind !== "profile") return undefined;
   if (f.type === "extrude" && f.taper !== undefined && Math.abs(f.taper - 1) > 1e-9) return undefined;
-  const s = ctx.sketches.get(f.source.sketch);
+  const s = profileSketch(ctx, f.source.sketch);
   if (!s) return undefined;
   // The curves round the shapes it was made from (all of the sketch's, when not known).
   const ids = new Set(f.source.regions.flatMap((r) => r.k ?? []));

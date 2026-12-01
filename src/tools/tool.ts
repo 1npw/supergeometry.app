@@ -74,6 +74,8 @@ export interface AppContext {
   sketchPlane(id: string): PlaneDef | undefined;
   /** A sketch's curves plus the outline of the face it sits on (what regions are made of). */
   sketchCurves(id: string): SketchEntity[];
+  /** A sketch by its id, or a 3D Sketch's loop plane as a sketch of its own. */
+  sketchFeature(id: string): SketchFeature | undefined;
   mainTools(): ToolItem[];
   /** Give a variable another name, everywhere it is used. What is wrong with the name, or null: done. */
   renameVar(from: string, to: string): string | null;
@@ -201,7 +203,7 @@ export function sourcesOf(app: AppContext, sel: Sel[]): ExtrudeSource[] {
     }
   }
   for (const [sketch, idx] of bySketch) {
-    const sk = app.store.find<SketchFeature>(sketch);
+    const sk = app.sketchFeature(sketch);
     if (!sk) continue;
     const curves = app.sketchCurves(sketch);
     const regions = arrangement(curves).regions;
@@ -300,7 +302,7 @@ export function sourceFrame(app: AppContext, src: ExtrudeSource): { base: Vec3; 
 
 /** A 3D Sketch sketch with lines lying on its plane: the body they are drawn on (its shapes are of that body's face). */
 export function drawnOnBody(app: AppContext, sketch: string): string | undefined {
-  const sk = app.store.find<SketchFeature>(sketch);
+  const sk = app.sketchFeature(sketch);
   const drawn = sk?.entities.find((e) => e.kind === "spline" && !!e.on && onPlane(e));
   return drawn?.kind === "spline" && drawn.on && app.view.body(drawn.on) ? drawn.on : undefined;
 }
@@ -309,7 +311,7 @@ export function drawnOnBody(app: AppContext, sketch: string): string | undefined
 export function targetOf(app: AppContext, src: ExtrudeSource): string | undefined {
   if (src.kind === "face") return src.face.body;
   // (Drawn on a face of a body a later step used up - a Subtract: not that one, it is gone; as if drawn on its own.)
-  const sk = app.store.find<SketchFeature>(src.sketch);
+  const sk = app.sketchFeature(src.sketch);
   const on = sk?.attachedTo?.body;
   if (on && app.view.body(on)) return on;
   // A 3D Sketch sketch with lines on a flat face (its plane): its shapes are of that face - that body, as a sketch

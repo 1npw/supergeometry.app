@@ -56,6 +56,7 @@ import { AssemblyTool } from "./assembly/assemblyTool";
 import { definedCurves } from "./sketch/constraints";
 import { keepSizes } from "./doc/unitChange";
 import { bodiesOf, edgeRefOf, edgesOfFace, faceRefOf, sameSel, sourceFrame, sourcesOf, type AppContext, type Sel, type Tool } from "./tools/tool";
+import { isLoop, loopParent } from "./sketch/loopPlanes";
 import { setupRightColumn } from "./ui/panels";
 import type { ToolItem } from "./ui/ui";
 import { el, isExpression, UI } from "./ui/ui";
@@ -828,7 +829,20 @@ export class App implements AppContext {
   }
 
   sketchCurves(id: string): SketchEntity[] {
-    return [...(this.store.find<SketchFeature>(id)?.entities ?? []), ...(this.result?.sketchBoundaries[id] ?? [])];
+    return [...(this.sketchFeature(id)?.entities ?? []), ...(this.result?.sketchBoundaries[id] ?? [])];
+  }
+
+  /**
+   * A sketch, by its id - or a 3D Sketch's loop plane (see sketch/loopPlanes): the sketch's lines lying flat on it, laid
+   * on it, as a sketch of its own (its shapes are picked and extruded as any sketch's).
+   */
+  sketchFeature(id: string): SketchFeature | undefined {
+    const f = this.store.find<SketchFeature>(id);
+    if (f || !isLoop(id)) return f?.type === "sketch" ? f : undefined;
+    const lines = this.result?.loops?.[id];
+    const plane = this.result?.sketchPlanes[id];
+    const parent = this.store.find<SketchFeature>(loopParent(id));
+    return lines && plane && parent?.type === "sketch" ? ({ id, name: parent.name, type: "sketch", plane, entities: lines } as SketchFeature) : undefined;
   }
 
   /**
@@ -1175,7 +1189,7 @@ export class App implements AppContext {
     this.refreshSketches(features);
     // Drop selections that point at geometry that no longer exists.
     this.selection = this.selection.filter((s) => {
-      if (s.kind === "profile" || s.kind === "curve" || s.kind === "point") return !!this.store.find(s.sketch) || features.some((f) => f.id === s.sketch);
+      if (s.kind === "profile" || s.kind === "curve" || s.kind === "point") return !!this.sketchFeature(s.sketch) || features.some((f) => f.id === s.sketch);
       if (s.kind === "plane" || s.kind === "axis") return !!this.view.planeOf(s.id) || !!this.view.axisOf(s.id);
       if (s.kind === "image") return features.some((f) => f.id === s.id);
       if (s.kind === "origin") return true;
@@ -1250,6 +1264,15 @@ export class App implements AppContext {
       .filter((f): f is SketchFeature => f.type === "sketch" && !f.suppressed && !f.rolledBack && ((!hidden.has(f.id) && (!iso || iso.includes(f.id))) || f.id === this.tool.activeSketch || f.id === this.playSketch))
       .map((s) => ({ ...s, entities: this.solved.get(s) ?? s.entities, plane: this.result?.sketchPlanes[s.id] ?? s.plane, boundary: this.result?.sketchBoundaries[s.id] }))
       .map((s) => (s.id === this.tool.activeSketch ? { ...s, defined: this.definedOf(s) } : s));
+    // A 3D Sketch's loop planes, with it: their shapes only (the lines are its own, drawn with it) - given as the plane's
+    // outline, which is not drawn.
+    sketches.push(
+      ...Object.entries(this.result?.loops ?? {}).flatMap(([id, lines]) => {
+        const of = sketches.find((s) => s.id === loopParent(id));
+        const plane = this.result?.sketchPlanes[id];
+        return of && plane && !hidden.has(id) ? [{ id, name: of.name, type: "sketch" as const, plane, entities: [], boundary: lines }] : [];
+      }),
+    );
     // Drawn but not made into anything yet: shown through bodies, and a tap on it finds it there
     // (a pocket sketched on a plane through the middle of a body is inside it). The same
     // for one used, hidden, and shown again in Items: the pocket's sketch shown to fill

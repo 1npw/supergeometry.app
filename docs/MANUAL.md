@@ -207,7 +207,9 @@ a single straight piece, the flat face it lies in. Lines lying on that plane are
 loop of them is a closed shape, and so is a line from one corner of a flat face there to another, with the face's
 edges (two) - they light up and extrude like any drawn shape, a **New** body to begin with (Operation **Add** puts it
 on the body; one in the open beside the face, the triangle above a step, extruded in then fills it). A loop that is
-not flat stays lines. Tap the first point again, or **Close**, to close a line. The open end of a line drawn before
+not flat stays lines; lines lying flat together on any other plane close shapes there just the same (a triangle between
+three corners of a slanted face, the four edges round a side of a box drawn as a wireframe), each extruded square to
+its own plane, out of the body to begin with. Tap the first point again, or **Close**, to close a line. The open end of a line drawn before
 lights up green under the pointer: a tap starts a line there, or joins the one under way to it, so a shape left open
 can be closed. In the sketch each straight piece is a spline through two points, its ends to move like any
 spline's), Rectangle (diagonal / centre / 3 points), Circle

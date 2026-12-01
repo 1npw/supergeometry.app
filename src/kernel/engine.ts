@@ -6060,8 +6060,8 @@ function faceInfo(face: Face): FaceInfo {
  * A face's facts, kept from the last time it was shown: a step changes a few of a body's faces and leaves the rest
  * the very same faces, and each one's exact area was measured again for the whole body all the same (a freeform
  * shoe with a hole cut in it: 1.7 s of measuring faces that hadn't changed). Also for the faces looked through to
- * find the one a step was built on: measured afresh there, every step on a jet engine's casing measured its curved
- * faces again (2.6 s of the 25 s its first build took, most of it each face's exact box).
+ * find the one a step was built on: measured afresh there, each step that looked measured a body's curved faces
+ * again (1.3 s of the 62 s seven test projects took to build).
  */
 let infosNow = new Map<number, { face: { IsEqual(o: unknown): boolean; IsNull(): boolean }; info: FaceInfo }[]>();
 let infosWas = new Map<number, { face: { IsEqual(o: unknown): boolean; IsNull(): boolean }; info: FaceInfo }[]>();

@@ -183,8 +183,8 @@ function sweptFace(f: Face): boolean {
  * the kernel, and the sums below read six for every point of a surface they evaluate: two thirds of their time went
  * on those calls (0.77 µs a point, the point itself 0.38 µs on a plain surface). Read from memory, they are the very
  * same numbers. Null where the kernel's objects can't be read so (another build of it): then they are asked.
+ * (`f64(top)`: the memory as numbers, reaching at least to number `top`; `index`: where an object's are.)
  */
-/** `f64(top)`: the memory as numbers, reaching at least to number `top`. */
 type Heap = { f64(top: number): Float64Array; index(obj: object): number };
 let heapOf: { oc: object; heap: Heap | null } | null = null;
 function kernelHeap(): Heap | null {

@@ -482,7 +482,7 @@ function withoutLoose(face: { Orientation(): unknown; Oriented(o: unknown): unkn
  * A narrow band along the points, standing square to the faces (`n` at each): from h out to h in. In pieces, each
  * piece's points going on from where the one before ended (a loop's two halves: one band, round).
  */
-function ribbon(pieces: { P: Vec3[]; n: Vec3[] }[], h: number, progress: unknown): Shape3D | null {
+export function ribbon(pieces: { P: Vec3[]; n: Vec3[] }[], h: number, progress: unknown): Shape3D | null {
   const oc = getOC();
   if (!pieces.length || pieces.some((x) => x.P.length < 2)) return null;
   const side = (s: number) =>

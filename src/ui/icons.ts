@@ -25,6 +25,8 @@ export const icons = {
   line: svg('<path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/>'),
   arc: svg('<path d="M4 18a10 10 0 0 1 16 0"/><circle cx="4" cy="18" r="1.4"/><circle cx="20" cy="18" r="1.4"/>'),
   spline: svg('<path d="M3 17c4-10 7 2 10-4s5-6 8-6"/>'),
+  // A patch of a face, lifted off it, the arrow up.
+  raise: svg('<path d="M3 17.5l9 4 9-4"/><path d="M6 12.5l6 2.7 6-2.7-6-2.7z" stroke-width="2"/><path d="M12 8V2.5M9.5 5L12 2.5 14.5 5"/>'),
   // A block, a line drawn over two of its faces.
   bodyDraw: svg('<path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8l8.5 4 8.5-4M12 12v8.5" stroke-width="1.2"/><path d="M5.5 13.5c2-2.6 3.5-.4 6.5-2.4 2-1.4 3.5-.6 5.5-2.2" stroke-width="2.2"/>'),
   rect: svg('<rect x="4" y="6" width="16" height="12" rx="0.5"/>'),

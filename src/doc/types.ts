@@ -943,6 +943,18 @@ export interface BodyDrawFeature extends FeatureBase {
 }
 
 /**
+ * Raise / Sink: faces of a body - a patch Body draw cut, or any of its faces - moved out from it by `distance`, square
+ * to them everywhere, the body grown to them: over edges and round curves, one piece with the body. `distance` < 0
+ * sinks them into it.
+ */
+export interface RaiseFeature extends FeatureBase {
+  type: "raise";
+  body: string;
+  faces: FaceRef[];
+  distance: number;
+}
+
+/**
  * Wrap & Emboss: a sketch's shapes wrapped round a round face (lengths kept),
  * raised from it (height > 0) or sunk into it (height < 0).
  */
@@ -975,6 +987,7 @@ export type Feature =
   | FillFeature
   | ImprintFeature
   | BodyDrawFeature
+  | RaiseFeature
   | WrapFeature
   | ConnectFeature
   | FaceFreeformFeature

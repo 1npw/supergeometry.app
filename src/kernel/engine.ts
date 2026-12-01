@@ -90,6 +90,7 @@ import { entitiesWire, pathOf, regionFaces, regionHoleWires, regionWire, withFit
 import { stretchShape } from "./stretch";
 import { drawOnto, imprint, onFace as linesOnFace, seenFrom, wrapOnto } from "./wrap";
 import { entityWorldPolylines } from "../sketch/curves";
+import { raiseFaces } from "./raise";
 import { featureLinks } from "../doc/featureFamily";
 import type { BodyHealth, BodyMesh, BodyProps, ProjectedView, ViewBody, ViewEdge, ViewSpec, ConstructionInfo, EdgeInfo, ExportFormat, FaceInfo, FeatureError, RegenResult } from "./protocol";
 
@@ -2594,6 +2595,13 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       const lines = s.entities.flatMap((e) => (e.kind === "spline" && e.on === f.body ? entityWorldPolylines(e, s.plane).map((pts) => ({ pts: e.closed && pts.length > 2 ? pts.slice(0, -1) : pts, closed: e.closed })) : []));
       if (!lines.length) throw new Error("Nothing is drawn on this body in its sketch");
       bodies.set(f.body, drawOnto(body, lines));
+      return;
+    }
+
+    case "raise": {
+      if (!f.faces.length) throw new Error("Pick the faces to raise");
+      const body = need(bodies, f.body);
+      bodies.set(f.body, raiseFaces(body, f.faces.map((r) => resolveFace(body, r)), f.distance));
       return;
     }
 
@@ -6769,7 +6777,7 @@ function oneAfterAnother(body: Shape3D, runs: Edge[][], work: (body: Shape3D, ed
 }
 
 /** Edits that change a solid in place (their results are checked). */
-const GUARDED = new Set<string>(["extrude", "revolve", "sweep", "loft", "boolean", "fillet", "chamfer", "shell", "moveFace", "scaleFace", "replaceFace", "deleteGeom", "split", "connect", "hole", "boss", "snap", "lip", "rib"]);
+const GUARDED = new Set<string>(["extrude", "revolve", "sweep", "loft", "boolean", "fillet", "chamfer", "shell", "moveFace", "scaleFace", "replaceFace", "deleteGeom", "split", "connect", "hole", "boss", "snap", "lip", "rib", "raise"]);
 /** Edits that must not break a body into pieces (cuts and booleans may). */
 const NO_SPLIT = new Set<string>(["fillet", "chamfer", "shell", "moveFace", "scaleFace", "replaceFace", "deleteGeom"]);
 

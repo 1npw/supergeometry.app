@@ -313,6 +313,11 @@ sketch. A sketch stays in view until every region of it is used.
   profiles.
 - **Shell** - hollow a body; tapped faces become openings (Clear empties the
   list).
+- **Raise / Sink** (Modify, or with faces picked) - the faces picked move out from the body by a
+  **Distance**, square to them everywhere, and the body grows to them; **Sink in** takes them into it
+  instead. Made for the patches Body draw cuts: over an edge (the corner over it filled) and round a
+  curve, one piece with the body. A whole face up to the body's own edge is Move Face's work (pushed or
+  pulled, the sides follow), and it says so.
 - **Starting sizes** - a tool starts at a size taken from what it is used on, so the change shows on a
   small part and on one a metre across: a fillet or chamfer at a tenth of the shortest edge picked, a
   shell at a twentieth of the body, an offset plane at a quarter of its face. If that size cannot be

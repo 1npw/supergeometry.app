@@ -66,6 +66,7 @@ const LABELS: Record<FeatureType, string> = {
   rib: "Rib",
   imprint: "Project as Edge",
   bodyDraw: "Body draw",
+  raise: "Raise",
   wrap: "Wrap & Emboss",
 };
 

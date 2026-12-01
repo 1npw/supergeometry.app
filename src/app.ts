@@ -56,6 +56,7 @@ import { AssemblyTool } from "./assembly/assemblyTool";
 import { definedCurves } from "./sketch/constraints";
 import { keepSizes } from "./doc/unitChange";
 import { bodiesOf, edgeRefOf, edgesOfFace, faceRefOf, sameSel, sourceFrame, sourcesOf, type AppContext, type Sel, type Tool } from "./tools/tool";
+import { RaiseOp } from "./tools/raiseOp";
 import { setupRightColumn } from "./ui/panels";
 import type { ToolItem } from "./ui/ui";
 import { el, isExpression, UI } from "./ui/ui";
@@ -1560,6 +1561,8 @@ export class App implements AppContext {
         return this.setTool(new FillOp(this, f.boundary, f));
       case "imprint":
         return this.setTool(new ImprintOp(this, f.source ? { source: f.source } : { edges: f.edges ?? [] }, f));
+      case "raise":
+        return this.setTool(new RaiseOp(this, f.faces, f));
       // (Its lines are the sketch's: changed there, and the step follows.)
       case "bodyDraw":
         return this.store.find(f.sketch) ? this.setTool(new SketchTool(this, { sketchId: f.sketch })) : undefined;
@@ -1692,6 +1695,8 @@ export class App implements AppContext {
             this.setTool(new ShellOp(this, bodiesOf([s])[0], faces));
           }) },
           { id: "offsetFace", label: "Offset Face", icon: "offsetFace", run: wait("Offset Face", ["face"], () => src() && this.setTool(new ExtrudeOp(this, src()!))) },
+          // Faces picked (a Body draw patch, over edges and curves too) raised from the body or sunk into it.
+          { id: "raise", label: "Raise / Sink", icon: "raise", run: wait("Raise / Sink", ["face"], () => this.setTool(new RaiseOp(this, this.selection.flatMap((x) => (x.kind === "face" ? [faceRefOf(this, x)!] : []))))) },
           { id: "offsetEdge", label: "Offset Edge", icon: "offsetEdge", run: () => {
             const s = this.selection.find((x) => x.kind === "edge");
             this.setTool(new OffsetEdgeOp(this, s?.kind === "edge" ? s : undefined));

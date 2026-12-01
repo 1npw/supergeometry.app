@@ -47,7 +47,7 @@ function resample(pts: Vec3[], step: number): Vec3[] {
 }
 
 /** Light smoothing (hand jitter), the ends kept unless it is a loop. */
-function smooth(p: Vec3[], loop: boolean, passes: number): Vec3[] {
+function smoothed(p: Vec3[], loop: boolean, passes: number): Vec3[] {
   const n = p.length;
   for (let k = 0; k < passes; k++) {
     p = p.map((q, i) => {
@@ -164,9 +164,11 @@ function fitRun(run: Vec3[], loop: boolean, plane: PlaneDef, tol: number): Drawn
 
 /**
  * A line drawn on a body as the sketch's splines through space. `closed`: it came back round to its start (its last
- * point joins its first). Pieces meet end to end (exactly), a loop's last back at its first.
+ * point joins its first). Pieces meet end to end (exactly), a loop's last back at its first. `smooth`: a hand's
+ * stroke is smoothed a little first; the shortest ways between points tapped are not (they are exact, and their
+ * corners - at the points, over the body's edges - stay where they are).
  */
-export function fitBodyLine(raw: Vec3[], closed: boolean, plane: PlaneDef, tol: number): DrawnPiece[] {
+export function fitBodyLine(raw: Vec3[], closed: boolean, plane: PlaneDef, tol: number, smooth = true): DrawnPiece[] {
   const pts: Vec3[] = [];
   for (const p of raw) if (!pts.length || d3(p, pts[pts.length - 1]) > tol * 0.25) pts.push(p);
   if (closed && pts.length > 2 && d3(pts[0], pts[pts.length - 1]) <= tol * 0.25) pts.pop();
@@ -181,7 +183,7 @@ export function fitBodyLine(raw: Vec3[], closed: boolean, plane: PlaneDef, tol: 
     p.pop();
     if (p.length < 6) closed = false;
   }
-  p = smooth(p, closed, 2);
+  p = smoothed(p, closed, smooth ? 2 : 0);
   const k = Math.max(2, Math.round((tol * 5) / step));
   const cut = corners(p, closed, k, (50 * Math.PI) / 180);
   if (closed && !cut.length) return [fitRun(p, true, plane, tol)];

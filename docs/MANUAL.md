@@ -195,9 +195,11 @@ Sketches on a face measure X / Y from the model's origin.
 to close, which ends the line), Arc (two ends, then the bend - or by centre; an end placed on a line's end shows, dashed, the bend that runs smoothly on from that line, and the third point snaps to it), Spline (smooth curve through points;
 *Fit* or *Control* points, or *Draw*: press and drag freehand like a pencil - the stroke
 is cleaned up into a few lines, arcs and smooth curves, corners kept, so an extrusion
-gets a handful of faces, not hundreds; end where you began to close it), **Body draw** (draw on a body's faces, not on
-the sketch's plane: press on the body and draw; let go to turn the view, press again and the line goes on from where it
-stopped, over the faces the shortest way; let go back at its start, or tap **Close**, to close it. A closed line cuts the
+gets a handful of faces, not hundreds; end where you began to close it), **Body draw** (a line on a body's faces, not on
+the sketch's plane. *Points*: tap points on the body, and from each to the next the line goes the shortest way over the
+faces - turn the view between taps to reach any side; tap the first point again, or **Close**, to close it. *Freehand*:
+press on the body and draw; let go to turn the view, press again and the line goes on from where it stopped, the
+shortest way; let go back at its start, or **Close**, to close it. A closed line cuts the
 body's faces along it, so the patch inside is a face of its own to push, pull, colour or delete. The line is a spline
 through space in the sketch, and a **Body draw** step after the sketch does the cut and follows the line when it
 changes), Rectangle (diagonal / centre / 3 points), Circle

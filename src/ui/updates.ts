@@ -19,7 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     added: [
-      "Sketch > Draw > Body draw: draw on a body's faces, not on the sketch's plane. Press on a body and draw; let go to turn the view, then press again and the line goes on from where it stopped, over the faces the shortest way (onto another face, round an edge). Let go back at its start, or tap Close, and the line closes: the body's faces are cut along it, so the patch inside is a face of its own to push, pull, colour or delete. In the sketch the line is a spline through space, its points to move like any spline's; a Body draw step after the sketch does the cut, and follows the line when it changes.",
+      "Sketch > Draw > Body draw: a line on a body's faces, not on the sketch's plane. Points: tap points on the body, and from each to the next the line goes the shortest way over the faces (onto another face, round an edge); turn the view between taps to reach any side. Tap the first point again, or Close, and the line closes: the body's faces are cut along it, so the patch inside is a face of its own to push, pull, colour or delete. Freehand: press on the body and draw; let go to turn the view, press again and the line goes on from where it stopped, the shortest way. In the sketch the line is a spline through space, its points to move like any spline's; a Body draw step after the sketch does the cut, and follows the line when it changes.",
       "More > Feedback posts a bug report on GitHub's issues (a suggestion or a discussion still goes to Reddit). Attach this project downloads it as a zip to drag into your post, so the problem can be seen and fixed on your own model. Like the post, the file is public: it says so.",
     ],
     fixed: [

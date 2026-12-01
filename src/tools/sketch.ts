@@ -166,6 +166,7 @@ function runsAlongside(a: Vec2, b: Vec2, from: Vec2, to: Vec2, minOff: number): 
 
 /** The hint for a tool, as its chosen variant works. */
 function hintOf(kind: Kind): string {
+  if (kind === "bodyDraw" && memory.bodyDraw === "points") return "Tap points on a body: from each to the next the line goes the shortest way over its faces. Tap the first point again (or Close) to close it; a double tap ends it. Drag to turn the view.";
   if (kind === "arc" && memory.arc === "center") return "Tap the centre, then where the arc starts, then where it ends.";
   if (kind === "rect" && memory.rect === "center") return "Tap the centre, then a corner.";
   if (kind === "rect" && memory.rect === "3pt") return "Tap two corners along one side, then tap to set the width.";
@@ -188,7 +189,7 @@ function describePieces(es: SketchEntity[]): string {
   return [part(n("line"), "line", "lines"), part(n("arc"), "arc", "arcs"), part(n("circle"), "circle", "circles"), part(n("spline"), "curve", "curves")].filter(Boolean).join(", ");
 }
 
-const memory = { arc: "3pt" as "3pt" | "center", circle: "center" as "center" | "2pt" | "3pt", corner: "round" as "round" | "chamfer", textFont: "roboto", trim: "cut" as "cut" | "join", offsetMode: "chain" as "edge" | "chain", pattern: "patternLinear" as "patternLinear" | "patternCircular", rect: "diagonal" as "diagonal" | "center" | "3pt", spline: "fit" as "fit" | "control" | "draw", sides: 6, fillet: 2, offset: 2, textSize: storedTextSize(), textAlign: "left" as TextAlign };
+const memory = { arc: "3pt" as "3pt" | "center", circle: "center" as "center" | "2pt" | "3pt", corner: "round" as "round" | "chamfer", textFont: "roboto", trim: "cut" as "cut" | "join", offsetMode: "chain" as "edge" | "chain", pattern: "patternLinear" as "patternLinear" | "patternCircular", rect: "diagonal" as "diagonal" | "center" | "3pt", spline: "fit" as "fit" | "control" | "draw", bodyDraw: "points" as "points" | "draw", sides: 6, fillet: 2, offset: 2, textSize: storedTextSize(), textAlign: "left" as TextAlign };
 
 /** Fill Pattern as it was last used: the next shape filled starts the same. */
 // (Its sizes are shares of the shape filled, in hundredths: 5 is about twenty rows across a shape of any size.)
@@ -198,7 +199,7 @@ const fillMemory: Omit<SketchFill, "id" | "at"> = { kind: "lines", spacing: 5, a
  * The way each tool draws (Rectangle: Center, Diagonal...) survives a reload:
  * a window drawn all by centre rectangles came back to Diagonal halfway through.
  */
-const VARIANTS: Record<string, readonly string[]> = { rect: ["diagonal", "center", "3pt"], circle: ["center", "2pt", "3pt"], arc: ["3pt", "center"], spline: ["fit", "control", "draw"], corner: ["round", "chamfer"], trim: ["cut", "join"] };
+const VARIANTS: Record<string, readonly string[]> = { rect: ["diagonal", "center", "3pt"], circle: ["center", "2pt", "3pt"], arc: ["3pt", "center"], spline: ["fit", "control", "draw"], bodyDraw: ["points", "draw"], corner: ["round", "chamfer"], trim: ["cut", "join"] };
 try {
   const saved = JSON.parse(localStorage.getItem("sg.sketchVariants") ?? "{}") as Record<string, string>;
   for (const [k, v] of Object.entries(saved)) if (VARIANTS[k]?.includes(v)) (memory as unknown as Record<string, string>)[k] = v;
@@ -1307,8 +1308,8 @@ export class SketchTool implements Tool {
       variantsWhenActive: true,
       ...extra,
     });
-    const icons: Partial<Record<Kind, string>> = { rect: "rect", trim: "trim", arc: "arc", circle: "circle", fillet: "sketchFillet" };
-    const variant = <T extends string>(kind: Kind, key: "rect" | "spline" | "trim" | "arc" | "circle" | "corner", options: [T, string, string?][]): ToolItem[] =>
+    const icons: Partial<Record<Kind, string>> = { rect: "rect", trim: "trim", arc: "arc", circle: "circle", fillet: "sketchFillet", bodyDraw: "bodyDraw" };
+    const variant = <T extends string>(kind: Kind, key: "rect" | "spline" | "trim" | "arc" | "circle" | "corner" | "bodyDraw", options: [T, string, string?][]): ToolItem[] =>
       options.map(([v, l, s]) => ({ id: `${kind}-${v}`, label: l, ...(s ? { brief: s } : {}), icon: icons[kind] ?? "spline", active: memory[key] === v, run: () => (((memory as unknown as Record<string, string>)[key] = v), storeVariants(), this.setKind(kind)) }) as ToolItem);
     app.ui.setTools([
       exit,
@@ -1320,7 +1321,8 @@ export class SketchTool implements Tool {
       t("arc", "Arc", "arc", "A", { sub: memory.arc === "center" ? "Center" : "3 Points", children: variant("arc", "arc", [["3pt", "3 Points"], ["center", "Center"]]) }),
       t("spline", "Spline", "spline", "I", { sub: memory.spline === "fit" ? "Fit" : memory.spline === "draw" ? "Draw" : "Control", children: variant("spline", "spline", [["fit", "Fit points", "Fit"], ["control", "Control points", "Control"], ["draw", "Draw (freehand)", "Freehand"]]) }),
       // Drawn on a body's faces, not on the sketch's plane: a spline through space, the faces split along it.
-      t("bodyDraw", "Body draw", "bodyDraw", undefined, { sub: "on a body's faces" }),
+      // Points tapped, the shortest way over the faces between them; or drawn freehand.
+      t("bodyDraw", "Body draw", "bodyDraw", undefined, { sub: memory.bodyDraw === "draw" ? "Freehand" : "Points", children: variant("bodyDraw", "bodyDraw", [["points", "Points (shortest way between)", "Points"], ["draw", "Freehand", "Freehand"]]) }),
       t("rect", "Rectangle", "rect", "R", { sub: { diagonal: "Diagonal", center: "Center", "3pt": "3 Points" }[memory.rect], children: variant("rect", "rect", [["center", "Center"], ["diagonal", "Diagonal"], ["3pt", "3 Points"]]) }),
       t("circle", "Circle", "circle", "C", { sub: { center: "Center", "2pt": "2 Points", "3pt": "3 Points" }[memory.circle], children: variant("circle", "circle", [["center", "Center"], ["2pt", "2 Points"], ["3pt", "3 Points"]]) }),
       t("ellipse", "Ellipse", "ellipse"),
@@ -1962,7 +1964,8 @@ export class SketchTool implements Tool {
         // A line waiting for the next press: closed back to its start over the faces, or left as it is (the next
         // press starts another).
         const bd = this.bd;
-        if (bd && !bd.pressing && bd.pts.length >= 3) {
+        // (Points: three at least - from the second straight back to the first is the same way back, round nothing.)
+        if (bd && !bd.pressing && (bd.marks.length ? bd.marks.length >= 3 : bd.pts.length >= 3)) {
           items.push({ type: "button", label: "Close", icon: "circle", onClick: () => this.closeBodyLine() });
           items.push({ type: "button", label: "New line", icon: "line", onClick: () => (this.endBodyLine(), this.updatePanel()) });
         }
@@ -2262,6 +2265,8 @@ export class SketchTool implements Tool {
     // (Body draw: on the body's faces, not the plane - no snap dot on the plane.)
     if (this.kind === "bodyDraw" && this.phase === "draw") {
       if (this.cursor) ((this.cursor = null), this.refreshPreview());
+      // Points: the way the next tap would add, shown from the last point to the pointer.
+      if (memory.bodyDraw === "points" && this.bd && !this.bd.pressing) this.previewBodyWay(p);
       return;
     }
     // Where the pointer is: what is typed, and the sizes of the shape being drawn, show by it. (Only a drag said
@@ -2344,8 +2349,9 @@ export class SketchTool implements Tool {
   down(p: ToolPointer): boolean {
     this.pen = p.type === "pen";
     if (this.phase !== "draw") return false;
-    // Body draw: a press on a body draws on it; beside it, the view turns as ever.
-    if (this.kind === "bodyDraw") return this.bodyPress(p);
+    // Body draw, freehand: a press on a body draws on it; beside it, the view turns as ever. (Points: a tap places a
+    // point - see tap - and a drag turns the view, on the body too.)
+    if (this.kind === "bodyDraw") return memory.bodyDraw === "draw" ? this.bodyPress(p) : false;
     // The extrude arrow of a tapped shape, grabbed: only now does Extrude start
     // (the sketch closes), and this same drag sizes it.
     if (this.regionArrow?.handle.hit(p)) return this.extrudeFromArrow(p);
@@ -2614,6 +2620,8 @@ export class SketchTool implements Tool {
     from: number;
     ids: string[];
     pressing: boolean;
+    /** Where in pts the points tapped are (Points): the line's corners, the pieces between them shortest ways. */
+    marks: number[];
     screen: { x: number; y: number };
     frame: number;
   } | null = null;
@@ -2640,7 +2648,7 @@ export class SketchTool implements Tool {
     if (this.bd && (this.bd.ids.some((id) => !this.entities.some((e) => e.id === id)) || this.bd.body !== hit.body)) this.endBodyLine();
     const here = { p: hit.point, tri: hit.tri, mesh };
     if (!this.bd) {
-      this.bd = { body: hit.body, pts: [hit.point], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: true, screen: { x: p.x, y: p.y }, frame: 0 };
+      this.bd = { body: hit.body, pts: [hit.point], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: true, screen: { x: p.x, y: p.y }, frame: 0, marks: [] };
     } else {
       const bd = this.bd;
       bd.from = bd.pts.length;
@@ -2705,6 +2713,59 @@ export class SketchTool implements Tool {
     this.updatePanel();
   }
 
+  /**
+   * Body draw, Points: a tap on the body places a point, and the line goes to it from the last one the shortest way
+   * over the faces. The first point tapped again closes it; a double tap ends it there.
+   */
+  private tapBodyPoint(p: ToolPointer, count: number): void {
+    if (count >= 2) {
+      this.endBodyLine();
+      return this.updatePanel();
+    }
+    const hit = this.app.view.surfaceAt(p.x, p.y);
+    if (!hit) return;
+    const mesh = this.app.view.body(hit.body);
+    if (!mesh) return;
+    if (this.bd && (this.bd.ids.some((id) => !this.entities.some((e) => e.id === id)) || this.bd.body !== hit.body)) this.endBodyLine();
+    const here = { p: hit.point, tri: hit.tri, mesh };
+    const bd = this.bd;
+    if (!bd) {
+      this.bd = { body: hit.body, pts: [hit.point], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: false, screen: { x: p.x, y: p.y }, frame: 0, marks: [0] };
+      this.drawBodyLine();
+      return this.updatePanel();
+    }
+    // The first point again (a finger's width from it on the screen): closed.
+    const s0 = this.app.view.toScreen(bd.pts[0]);
+    if (bd.marks.length >= 3 && s0 && Math.hypot(s0[0] - p.x, s0[1] - p.y) < 14) return this.closeBodyLine();
+    const from = bd.last && this.onMesh(bd.last, bd.body);
+    const way = from ? surfacePath(mesh, from, here) : null;
+    bd.pts.push(...(way ? way.slice(1) : [hit.point]));
+    bd.marks.push(bd.pts.length - 1);
+    bd.last = here;
+    this.bdPreview = null;
+    this.commitBodyLine(false);
+    this.drawBodyLine();
+    this.updatePanel();
+  }
+
+  /** The way the next tap would add, from the last point to where the pointer is over the body. */
+  private bdPreview: Vec3[] | null = null;
+  private bdPreviewFrame = 0;
+  private previewBodyWay(p: ToolPointer | null): void {
+    const at = p ? { x: p.x, y: p.y } : null;
+    if (this.bdPreviewFrame) cancelAnimationFrame(this.bdPreviewFrame);
+    this.bdPreviewFrame = requestAnimationFrame(() => {
+      this.bdPreviewFrame = 0;
+      const bd = this.bd;
+      if (!bd || bd.pressing || this.gone) return;
+      const hit = at && this.app.view.surfaceAt(at.x, at.y);
+      const mesh = hit && hit.body === bd.body ? this.app.view.body(bd.body) : null;
+      const from = mesh && bd.last ? this.onMesh(bd.last, bd.body) : null;
+      this.bdPreview = hit && mesh && from ? surfacePath(mesh, from, { p: hit.point, tri: hit.tri }) : null;
+      this.drawBodyLine();
+    });
+  }
+
   /** The line closed: back to its start over the faces, and done (the next press starts another). */
   private closeBodyLine(): void {
     const bd = this.bd;
@@ -2714,6 +2775,7 @@ export class SketchTool implements Tool {
     const to = this.onMesh(bd.first, bd.body);
     const way = mesh && from && to ? surfacePath(mesh, from, to) : null;
     if (way) bd.pts.push(...way.slice(1));
+    if (bd.marks.length) bd.marks.push(bd.pts.length - 1);
     this.commitBodyLine(true);
     this.bd = null;
     this.clearBodyLine();
@@ -2726,8 +2788,18 @@ export class SketchTool implements Tool {
     if (!bd || !this.plane || bd.pts.length < 2) return;
     // As close to where the finger went as two pixels on the screen.
     const tol = this.app.view.cam.worldPerPixel(this.app.view.height) * 2;
-    const pieces = fitBodyLine(bd.pts, closed, this.plane, tol);
+    // Points tapped: from each to the next a piece of its own (the shortest way, as it is - its corners kept);
+    // a stroke drawn freehand: one, smoothed a little.
+    const cuts = [...new Set([0, ...bd.marks.filter((i) => i > 0 && i < bd.pts.length - 1), bd.pts.length - 1])].sort((a, b) => a - b);
+    const pieces = bd.marks.length
+      ? cuts.slice(1).flatMap((c, k) => fitBodyLine(bd.pts.slice(cuts[k], c + 1), false, this.plane!, tol, false))
+      : fitBodyLine(bd.pts, closed, this.plane, tol);
     if (!pieces.length) return;
+    // (Exactly end to end.)
+    for (let i = 1; i < pieces.length; i++) {
+      pieces[i].points[0] = pieces[i - 1].points[pieces[i - 1].points.length - 1];
+      pieces[i].z[0] = pieces[i - 1].z[pieces[i - 1].z.length - 1];
+    }
     const es: SketchEntity[] = pieces.map((q) => ({ id: uid(), kind: "spline", points: q.points, z: q.z, closed: q.closed, mode: "fit", on: bd.body }));
     const cs: SketchConstraint[] = [];
     const end = (e: SketchEntity): PointRef => ({ e: e.id, p: `k${e.kind === "spline" ? e.points.length - 1 : 0}` });
@@ -2743,6 +2815,7 @@ export class SketchTool implements Tool {
 
   /** The line under way left as it is: the next press starts another. */
   private endBodyLine(): void {
+    this.bdPreview = null;
     if (this.bd?.frame) cancelAnimationFrame(this.bd.frame);
     if (this.bd?.pressing) this.commitBodyLine(false);
     this.bd = null;
@@ -2762,15 +2835,18 @@ export class SketchTool implements Tool {
     view.camera.getWorldDirection(fwd);
     const lift = view.cam.worldPerPixel(view.height) * 1.5;
     const up = (q: Vec3): [number, number, number] => [q[0] - fwd.x * lift, q[1] - fwd.y * lift, q[2] - fwd.z * lift];
-    if (bd.pts.length >= 2) {
+    const way = this.bdPreview && !bd.pressing ? this.bdPreview : [];
+    if (bd.pts.length >= 2 || way.length >= 2) {
       const at: number[] = [];
       for (let i = 1; i < bd.pts.length; i++) at.push(...up(bd.pts[i - 1]), ...up(bd.pts[i]));
+      for (let i = 1; i < way.length; i++) at.push(...up(way[i - 1]), ...up(way[i]));
       this.bdMat ??= view.lineMaterial(0xffc23d, 3, true);
       this.bdLine = new LineSegments2(new LineSegmentsGeometry().setPositions(at), this.bdMat);
       this.bdLine.renderOrder = 9;
       view.overlay.add(this.bdLine);
     }
-    const dots = [bd.pts[0], ...(bd.pressing ? [] : [bd.pts[bd.pts.length - 1]])].map((q) => new Vector3(...up(q)));
+    // Where it began, the points tapped, and where it waits.
+    const dots = [bd.pts[0], ...bd.marks.map((i) => bd.pts[i]).filter(Boolean), ...(bd.pressing ? [] : [bd.pts[bd.pts.length - 1]])].map((q) => new Vector3(...up(q)));
     this.bdDots = new Points(new BufferGeometry().setFromPoints(dots), dotMaterial({ color: 0xffc23d, size: 10 }));
     this.bdDots.renderOrder = 10;
     view.overlay.add(this.bdDots);
@@ -3441,6 +3517,7 @@ export class SketchTool implements Tool {
 
   tap(p: ToolPointer, count: number): void {
     if (this.phase === "plane") return this.pickPlane(p);
+    if (this.kind === "bodyDraw" && memory.bodyDraw === "points") return this.tapBodyPoint(p, count);
     // A double tap on something drawn, with the sketch seen at a slant: the view turns to face the sketch.
     if (count === 2 && this.plane && !this.pts.length && this.curveAt(p)) {
       const d = this.app.view.cam.viewDir();

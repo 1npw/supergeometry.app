@@ -8,6 +8,7 @@ import { fitBodyLine } from "../src/sketch/bodyStroke";
 import { entityWorldPolylines } from "../src/sketch/curves";
 import type { Feature, PlaneDef, SketchEntity, Vec3 } from "../src/doc/types";
 import { drawOnto } from "../src/kernel/wrap";
+import { surfacePath, triangleAt } from "../src/sketch/surfacePath";
 
 const ring = (n: number, f: (t: number) => Vec3) => Array.from({ length: n + 1 }, (_, i) => f((i / n) * 2 * Math.PI));
 /** A line as drawn (hundreds of points), made into the sketch's splines, on body "b". */
@@ -73,6 +74,25 @@ for (const [name, plane] of [["on the floor plane", XY()], ["on the front plane"
   const out = drawOnto(makeBaseBox(40, 30, 20).translate([20, 15, 0]) as Shape3D, [{ pts: loop, closed: true }]);
   const small = areas(out).filter((x) => x < 100);
   check("a loop round an upright edge, drawn a hair inside it: a half disc on each face, the body sound", out.faces.length === 8 && small.length === 2 && Math.abs(small[0] + small[1] - Math.PI * 25) < 2.5 && health(out).healthy, { n: out.faces.length, small });
+}
+{
+  // Points tapped (Body draw, Points): four round the block's top front edge, two on the top and two on the front,
+  // the shortest ways over the faces between them - straight on each face, bent over the edge. The pieces from
+  // point to point are fitted as they are (no smoothing: the corners at the points and over the edge stay put).
+  const box = makeBaseBox(40, 30, 20).translate([20, 15, 0]) as Shape3D;
+  const m = box.mesh({ tolerance: 0.01, angularTolerance: 0.1 });
+  const mesh = { positions: Float32Array.from(m.vertices), indices: Uint32Array.from(m.triangles) };
+  const taps: Vec3[] = [[12, 6, 20], [28, 6, 20], [28, 0, 12], [12, 0, 12]];
+  const at = (q: Vec3) => ({ p: q, tri: triangleAt(mesh, q) });
+  const pieces = taps.flatMap((q, i) => {
+    const way = surfacePath(mesh, at(q), at(taps[(i + 1) % taps.length]))!;
+    return fitBodyLine(way, false, XY(), 0.02, false);
+  });
+  const es = pieces.map((p, i) => ({ id: `t${i}`, kind: "spline", points: p.points, z: p.z, closed: false, mode: "fit", on: "b" }) as SketchEntity);
+  const { body, errors } = await after(steps(es, XY()), "b");
+  const small = body ? areas(body).filter((x) => x < 200) : [];
+  // A rectangle 16 wide, 6 deep on the top and 8 down the front.
+  check("points tapped round an edge: the shortest ways between them cut a rectangle on each face", !errors.length && body?.faces.length === 8 && small.length === 2 && small.some((x) => Math.abs(x - 96) < 0.5) && small.some((x) => Math.abs(x - 128) < 0.5) && health(body!).healthy, { errors, pieces: es.length, n: body?.faces.length, small });
 }
 {
   // Drawn on the top of a block 20 high, then the block made 26 high: the loop goes with the top (the nearest face).

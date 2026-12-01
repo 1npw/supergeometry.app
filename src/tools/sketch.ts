@@ -1336,10 +1336,6 @@ export class SketchTool implements Tool {
       t("line", "Line", "line", "L", { pulse: !this.entities.length && this.kind === "select" }),
       t("arc", "Arc", "arc", "A", { sub: memory.arc === "center" ? "Center" : "3 Points", children: variant("arc", "arc", [["3pt", "3 Points"], ["center", "Center"]]) }),
       t("spline", "Spline", "spline", "I", { sub: memory.spline === "fit" ? "Fit" : memory.spline === "draw" ? "Draw" : "Control", children: variant("spline", "spline", [["fit", "Fit points", "Fit"], ["control", "Control points", "Control"], ["draw", "Draw (freehand)", "Freehand"]]) }),
-      // Lines between points on a body, not on the sketch's plane: straight from each to the next, through space - a
-      // wireframe; the body is left as it is. (Points, the shortest way over the faces, and freehand were tried, cutting
-      // the faces along the line: put away.)
-      t("bodyDraw", "3D Sketch", "bodyDraw", undefined, { beta: true }),
       t("rect", "Rectangle", "rect", "R", { sub: { diagonal: "Diagonal", center: "Center", "3pt": "3 Points" }[memory.rect], children: variant("rect", "rect", [["center", "Center"], ["diagonal", "Diagonal"], ["3pt", "3 Points"]]) }),
       t("circle", "Circle", "circle", "C", { sub: { center: "Center", "2pt": "2 Points", "3pt": "3 Points" }[memory.circle], children: variant("circle", "circle", [["center", "Center"], ["2pt", "2 Points"], ["3pt", "3 Points"]]) }),
       t("ellipse", "Ellipse", "ellipse"),
@@ -1352,6 +1348,10 @@ export class SketchTool implements Tool {
       t("project", "Project", "project", "P"),
       t("offset", "Offset Edge", "offset", "O"),
       t("fill", "Fill Pattern", "hatch", undefined, { sub: "lines or shapes in a closed shape" }),
+      // Lines between points on a body, not on the sketch's plane: straight from each to the next, through space - a
+      // wireframe; the body is left as it is. (Points, the shortest way over the faces, and freehand were tried, cutting
+      // the faces along the line: put away.) Last of the drawing tools.
+      t("bodyDraw", "3D Sketch", "bodyDraw", undefined, { beta: true }),
       // Modify tools.
       t("fillet", memory.corner === "chamfer" ? "Chamfer" : "Fillet", "sketchFillet", undefined, { sub: memory.corner === "chamfer" ? "Straight" : "Round", children: variant("fillet", "corner", [["round", "Fillet (round)"], ["chamfer", "Chamfer (straight)"]]) }),
       t("mirror", "Mirror", "mirror"),

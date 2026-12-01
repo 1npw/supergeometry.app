@@ -201,8 +201,9 @@ const WAY_MIN = 56;
 const WAY_END = 130;
 
 const SK_GROUPS: { id: string; label: string; icon: IconName; tools: string[] }[] = [
-  // (Construction last: the switch for the lines drawn next - under More it was not found.)
-  { id: "draw", label: "Draw", icon: "line", tools: ["line", "rect", "circle", "arc", "spline", "bodyDraw", "polygon", "ellipse", "text", "project", "fill", "construction"] },
+  // (Construction near the end: the switch for the lines drawn next - under More it was not found. 3D Sketch last: a way
+  // of drawing of its own, not on the sketch's plane.)
+  { id: "draw", label: "Draw", icon: "line", tools: ["line", "rect", "circle", "arc", "spline", "polygon", "ellipse", "text", "project", "fill", "construction", "bodyDraw"] },
   { id: "modify", label: "Modify", icon: "trim", tools: ["trim", "fillet", "offset", "extend", "split", "align"] },
   { id: "transform", label: "Transform", icon: "transform", tools: ["move", "mirror", "rotate", "pattern", "scale"] },
 ];

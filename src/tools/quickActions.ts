@@ -77,17 +77,17 @@ export interface QuickPlace {
 /**
  * Under More: one order for every pick - a face, an edge, a point, a body, a freeform's - in this order. One the pick
  * has no use for is left out and those after it move up; what is not named here comes after, as the pick lists it.
- * (Each line: the ids one name goes by on a face, an edge, a body.) Thread, Move, Fillet and Chamfer first: a round
- * face's Thread, a face's, an edge's, a body's or a point's Move, then rounding and bevelling. Color and Fade always
- * last, after the tools named here and those not (see `LAST`).
+ * (Each line: the ids one name goes by on a face, an edge, a body.) Thread, Move, Extrude, Fillet and Chamfer first: a
+ * round face's Thread, a face's, an edge's, a body's or a point's Move, a flat face's Extrude right after it, then
+ * rounding and bevelling. Color and Fade always last, after the tools named here and those not (see `LAST`).
  */
 const MORE_ORDER: string[][] = [
   ["thread"],
   ["move", "moveVertex"],
+  ["extrude"],
   ["moveBody"],
   ["fillet"],
   ["chamfer"],
-  ["extrude"],
   ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"],
   ["plane", "planePerp", "planeEdge"],
   ["split"],

@@ -19,9 +19,13 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-01",
     added: [
+      "Sketch on: the pointer over XY, XZ, YZ or one of your planes lights that plane in the view. A plane the pointer is over, there or in the view, shows in its own colour with a yellow frame round it.",
+      "Offset from Edge (a face picked) and Offset Edge have Single and Chain. Single: tap one edge or several, a line beside each, all at the distance. Chain: no edge to tap - the face's whole outline is brought in (out with a negative distance), and follows the face when it changes.",
       "More > Feedback posts a bug report on GitHub's issues (a suggestion or a discussion still goes to Reddit). Attach this project downloads it as a zip to drag into your post, so the problem can be seen and fixed on your own model. Like the post, the file is public: it says so.",
     ],
     fixed: [
+      "A flat face picked: its thickness box shows at once, with the quick buttons, instead of a moment later - and they no longer jump aside when it comes. A double-click for the whole body still reaches the body.",
+      "Quick buttons: under More, Extrude comes second, right after Move (a flat face picked).",
       "Quick buttons: an edge's Move/Rotate button is called Edge (the line at the bottom keeps the whole name).",
       "Sketching on a plane, the view turns to face the plane from the side the model isn't on, so the model is behind the plane and the sketch in front of it (it could look from the model's side, through the model). The same with Sketch view and a double tap, and the view is never upside down. The floor, front and right planes are seen from their usual side (from above, the front, the right), and a plane of your own lying flat from above. A sketch on a face is still looked at from outside the face.",
       "Delete Faces on a body with many faces (a name written in text on it) no longer runs the geometry engine out of memory. Taking off a fillet's face there could use 3.5 GB and break the engine down; it now takes a small part of that, and about half the time.",

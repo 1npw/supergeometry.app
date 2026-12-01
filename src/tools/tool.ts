@@ -62,6 +62,8 @@ export interface AppContext {
   editStep(id: string): void;
   setSelection(sel: Sel[]): void;
   setHover(h: Sel | null): void;
+  /** Light these up as the pointer over them would (a word on the bottom line hovered), or none. */
+  light(sels: Sel[] | null): void;
   /** null returns to the selection tool. */
   setTool(tool: Tool | null): void;
   /** The tool's own undo steps changed: refresh the Undo/Redo buttons. */

@@ -87,6 +87,36 @@ export function offsetLineOnFace(body: BodyMesh, face: number, plane: PlaneDef, 
 }
 
 /** The face's triangles, in its plane. */
+/**
+ * A point on a flat face's outer outline, in its plane (sketch coordinates): the middle of the side of its triangles
+ * furthest from its middle that no other of its triangles shares (a hole's sides are nearer the middle). Null: no face.
+ */
+export function faceOutlinePoint(body: BodyMesh, face: number, plane: PlaneDef): Vec2 | null {
+  const tris = faceTriangles(body, face, plane);
+  if (!tris.length) return null;
+  const mid = centroid(tris);
+  const key = (p: Vec2) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
+  const count = new Map<string, number>();
+  const sides: [Vec2, Vec2][] = [];
+  for (const t of tris)
+    for (let k = 0; k < 3; k++) {
+      const a = t[k];
+      const b = t[(k + 1) % 3];
+      const s = [key(a), key(b)].sort().join("|");
+      count.set(s, (count.get(s) ?? 0) + 1);
+      sides.push([a, b]);
+    }
+  let best: Vec2 | null = null;
+  let far = -1;
+  for (const [a, b] of sides) {
+    if (count.get([key(a), key(b)].sort().join("|")) !== 1) continue;
+    const m: Vec2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const d = Math.hypot(m[0] - mid[0], m[1] - mid[1]);
+    if (d > far) (far = d), (best = m);
+  }
+  return best;
+}
+
 function faceTriangles(body: BodyMesh, face: number, plane: PlaneDef): [Vec2, Vec2, Vec2][] {
   const out: [Vec2, Vec2, Vec2][] = [];
   const v = (i: number): Vec2 => toPlane(plane, [body.positions[i * 3], body.positions[i * 3 + 1], body.positions[i * 3 + 2]]);

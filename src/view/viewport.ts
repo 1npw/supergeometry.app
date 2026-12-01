@@ -128,6 +128,9 @@ export interface PickOptions {
 /** A sketch as drawn: its own curves plus the face outline it sits on (if any). */
 export type SketchView = SketchFeature & { boundary?: SketchEntity[]; /** The sketch being edited: its curves the constraints hold completely (drawn green). */ defined?: ReadonlySet<string> };
 
+/** The frame round a plane the pointer is over (in the view, or its name on the bottom line). */
+const PLANE_FRAME = 0xffd21a;
+
 /** The three origin planes, addressable like construction planes. */
 export const ORIGIN_PLANES: Record<string, PlaneDef> = { XY: GROUND, XZ: FRONT, YZ: RIGHT };
 
@@ -682,6 +685,11 @@ export class Viewport {
     return this.bodies.get(id)?.data;
   }
 
+  /** The bodies shown (not hidden), by id. */
+  get shownBodies(): string[] {
+    return [...this.bodies.keys()].filter((id) => !this.hiddenIds.has(id));
+  }
+
   get bodyList(): BodyMesh[] {
     return [...this.bodies.values()].map((b) => b.data);
   }
@@ -1169,6 +1177,13 @@ export class Viewport {
       m.matrix.copy(mm);
       m.matrixWorldNeedsUpdate = true;
     }
+    // What lights a plane goes with it.
+    for (const o of this.highlightGroup.children) {
+      const src = o.userData.follows as Mesh | undefined;
+      if (!src) continue;
+      o.matrix.copy(src.matrix);
+      o.matrixWorldNeedsUpdate = true;
+    }
   }
 
   planeOf(id: string): PlaneDef | undefined {
@@ -1248,7 +1263,7 @@ export class Viewport {
   private lastSelKey = "";
   private pulse: { t0: number; mats: { m: MeshBasicMaterial | LineMaterial | PointsMaterial; base: number }[] } | null = null;
 
-  setHighlights(selected: Highlight[], hover: Highlight | null): void {
+  setHighlights(selected: Highlight[], hover: Highlight | Highlight[] | null): void {
     // The curves picked changed: a spline among them shows its points, one let go only its ends (the sketch is drawn again).
     const open = new Set(selected.flatMap((h) => (h.kind === "curve" || h.kind === "point" ? [h.entity] : [])));
     if (open.size !== this.openCurves.size || [...open].some((id) => !this.openCurves.has(id))) {
@@ -1268,6 +1283,7 @@ export class Viewport {
     this.lineMaterials = this.lineMaterials.filter((m) => m.userData.keep);
     let width = 4;
     let cased = false;
+    let hovering = false;
     const fatLines = (pts: number[], color: number) => {
       const geo = new LineSegmentsGeometry().setPositions(pts);
       const mat = new LineMaterial({ color, linewidth: width, depthTest: false });
@@ -1329,15 +1345,35 @@ export class Viewport {
       if (h.kind === "plane") {
         const src = this.planeMeshes.find((m) => m.userData.plane === h.id);
         if (!src) return;
-        // Just a tint (the plane stays see-through), so it doesn't cover the model.
-        const mat = overlayMat(color, Math.min(0.22, opacity * 0.5));
+        // Just a tint (the plane stays see-through), so it doesn't cover the model. The pointer over it: in its own
+        // colour (XY blue, XZ green, YZ red), stronger, and a yellow frame round it - the hover's pale blue over each
+        // made the three alike, and hardly more than they were.
+        const own = (src.material as MeshBasicMaterial).color.getHex();
+        const mat = hovering ? overlayMat(own, 0.4) : overlayMat(color, Math.min(0.22, opacity * 0.5));
         // Planes are picked through bodies, so their highlight must show through too.
         mat.depthTest = false;
         const m = new Mesh(src.geometry.clone(), mat);
         m.matrixAutoUpdate = false;
         m.matrix.copy(src.matrix);
+        m.matrixWorldNeedsUpdate = true;
         m.renderOrder = src.userData.origin ? 61 : 9;
+        // (An origin plane keeps its size on screen as the view zooms: what lights it keeps to it.)
+        m.userData.follows = src;
         this.highlightGroup.add(m);
+        if (hovering) {
+          const sq = [-0.5, -0.5, 0.5, -0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, -0.5, 0.5, -0.5, -0.5];
+          const geo = new LineSegmentsGeometry().setPositions(sq.flatMap((v, i) => (i % 2 ? [v, 0] : [v])));
+          const lm = new LineMaterial({ color: PLANE_FRAME, linewidth: 3, depthTest: false });
+          lm.resolution.set(this.width, this.height);
+          this.lineMaterials.push(lm);
+          const frame = new LineSegments2(geo, lm);
+          frame.matrixAutoUpdate = false;
+          frame.matrix.copy(src.matrix);
+          frame.matrixWorldNeedsUpdate = true;
+          frame.renderOrder = m.renderOrder + 0.5;
+          frame.userData.follows = src;
+          this.highlightGroup.add(frame);
+        }
         return;
       }
       if (h.kind === "origin") {
@@ -1403,7 +1439,9 @@ export class Viewport {
       }
     };
     width = 5;
-    if (hover) add(hover, COLORS.hover, 0.3);
+    hovering = true;
+    for (const h of hover ? (Array.isArray(hover) ? hover : [hover]) : []) add(h, COLORS.hover, 0.3);
+    hovering = false;
     width = 4;
     const firstSel = this.highlightGroup.children.length;
     cased = true;

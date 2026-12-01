@@ -2,7 +2,7 @@
 // them everywhere, a freeform skin from the drawn outline to the moved copy (or in: a pocket). A disc Body draw cut on
 // a block's top raised and sunk; two half discs over the block's edge raised as one piece, round the edge in a curve,
 // and sunk (the copies cut back where they meet under it); a patch on a cylinder's side; a whole face raised (sunk:
-// Move Face's work, said); sunk deeper than the block (through it), raised into a wall beside it (joined to the wall).
+// Move Face's work, said); sunk deeper than the block (through it), raised into a wall beside it (joined to the wall), raised into a shelf over it.
 // Then the same through the engine, as steps: Body draw, then Raise.
 import { after, block, check, done, health, sketch, XY } from "./kit";
 import { getOC, makeBaseBox, makeCylinder, type Face, type Shape3D } from "replicad";
@@ -90,6 +90,14 @@ const run = (name: string, body: Shape3D, faces: Face[], d: number, want: number
   const c = drawOnto(L, [{ pts: ring(120, (t) => [26 + 4 * Math.cos(t), 15 + 4 * Math.sin(t), 10]), closed: true }]);
   // Moved closer: the disc's outline is 0 from the wall at x 30 - touching it; raised, it is joined to the wall.
   run("a disc on an L's floor touching the wall, raised into it", c, small(c, 100), 5, Math.PI * 16 * 5, 1);
+}
+{
+  // Under an overhang: a floor 10 high, a post at one end up to 20, and from it a shelf 14 to 20 over the floor. A
+  // disc on the floor under the shelf, raised 6, comes up into the shelf - the check finds the copy inside the body, and
+  // it is joined to it: what is added is the disc from the floor up to the shelf, 4.
+  const shelf = (makeBaseBox(40, 30, 10).translate([20, 15, 0]) as Shape3D).fuse(makeBaseBox(5, 30, 20).translate([2.5, 15, 0]) as Shape3D).fuse(makeBaseBox(30, 30, 6).translate([15, 15, 14]) as Shape3D) as Shape3D;
+  const b = drawOnto(shelf, [{ pts: ring(120, (t) => [20 + 4 * Math.cos(t), 15 + 4 * Math.sin(t), 10]), closed: true }]);
+  run("a disc on a floor under a shelf, raised into the shelf", b, small(b, 100), 6, Math.PI * 16 * 4, 1);
 }
 {
   // Through the engine: Body draw a loop on the top, then Raise its disc 2 (and the block made taller after: the

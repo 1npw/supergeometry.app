@@ -12,12 +12,13 @@ import type { Vec3 } from "../doc/types";
 import { add, dist, dot, norm, scale } from "../geom";
 import { subShapes } from "./health";
 import { quickVolume } from "./ocFree";
+import { looseBox, sizeOf as looseSize } from "./faceEdit";
 
 const tup = (v: { toTuple(): number[] }) => v.toTuple() as Vec3;
 
+/** About how big a body is (the kernel's quick box: its exact one took most of a second on a body of curved faces). */
 function sizeOf(s: Shape3D): number {
-  const bb = s.boundingBox;
-  return Math.hypot(bb.width, bb.height, bb.depth) || 1;
+  return looseSize(s) || 1;
 }
 
 /** How far a point is from a shape. */
@@ -323,34 +324,78 @@ function sewn(faces: unknown[], tol: number): Shape3D | null {
 }
 
 /**
- * Whether the new faces run into the body anywhere: points spread over each, away from its edges, all outside the
- * body (raised) or all inside it (sunk). (Cut with the body's faces instead, the kernel took seconds over where they
- * meet along the outline.)
+ * Whether the new faces run into the body anywhere: points spread over them, away from their edges, all outside the
+ * body (raised) or all inside it (sunk) - which side, by the way out of the body's face nearest each. Only the body's
+ * faces about the new ones are asked: the rest are too far off to be met. (Asked of the whole solid, the kernel tried
+ * each point against every face to know if it was inside - 0.4 s on a shoe of curved faces; cut with the body's faces
+ * instead, it took seconds over where they meet along the outline.)
  */
-function runsInto(made: Face[], body: Shape3D, out: boolean, tol: number): boolean {
+function runsInto(made: Face[], far: Face[], body: Shape3D, out: boolean, tol: number): boolean {
   const oc = getOC();
+  const boxes = made.map((f) => looseBox(f as unknown as Shape3D));
+  const lo = [0, 1, 2].map((k) => Math.min(...boxes.map((b) => b[0][k])));
+  const hi = [0, 1, 2].map((k) => Math.max(...boxes.map((b) => b[1][k])));
+  // (Grown by as much again: the face nearest a point may lie a little outside the new faces' box.)
+  const grow = Math.max(Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * 0.5, tol);
+  const near = body.faces.filter((f) => {
+    const [a, b] = looseBox(f as unknown as Shape3D);
+    return [0, 1, 2].every((k) => a[k] <= hi[k] + grow && b[k] >= lo[k] - grow);
+  });
+  if (!near.length) return false;
+  const skin = makeCompound(near.map((f) => f.clone()));
   const ds = new oc.BRepExtrema_DistShapeShape();
+  const gp = new oc.BRepGProp_Face(false);
+  const pnt = new oc.gp_Pnt();
+  const vec = new oc.gp_Vec();
+  const progress = new oc.Message_ProgressRange();
+  // (Nearest an edge or a corner of the body - round an edge the copy curves over - which side is not plain from one
+  // face: the whole solid asked for those few.)
+  let whole: InstanceType<typeof oc.BRepExtrema_DistShapeShape> | null = null;
   try {
-    ds.LoadS1(body.wrapped);
-    for (const f of made)
-      for (let i = 1; i < 3; i++)
-        for (let j = 1; j < 3; j++) {
-          const p = tup(f.pointOnSurface(i / 3, j / 3));
-          if (distTo(f, p) > tol) continue;
-          const v = makeVertex(p);
-          try {
-            ds.LoadS2(v.wrapped);
-            ds.Perform(new oc.Message_ProgressRange());
-            if (!ds.IsDone()) continue;
-            const inner = ds.InnerSolution();
-            if (out ? inner || ds.Value() < tol : !inner) return true;
-          } finally {
-            v.delete();
+    ds.LoadS1(skin.wrapped);
+    // The moved copy: four points on each of its faces. (Not the skins between: they stand on the drawn outline, the
+    // body's nearest place to any of their points an edge of it - which says nothing about which side they are on.
+    // Where they would run into the body, the copy does too.)
+    const spots = far.flatMap((f) => [[1 / 3, 1 / 3], [2 / 3, 1 / 3], [1 / 3, 2 / 3], [2 / 3, 2 / 3]].map(([u, v]) => tup(f.pointOnSurface(u, v))).filter((p) => distTo(f, p) <= tol));
+    for (const p of spots) {
+      const v = makeVertex(p);
+      try {
+        ds.LoadS2(v.wrapped);
+        if (!ds.Perform(progress) || ds.NbSolution() < 1) continue;
+        // On the body's skin: it meets the body there.
+        if (ds.Value() < tol) return true;
+        const sup = ds.SupportOnShape1(1);
+        if (sup.ShapeType() !== oc.TopAbs_ShapeEnum.TopAbs_FACE) {
+          if (!whole) {
+            whole = new oc.BRepExtrema_DistShapeShape();
+            whole.LoadS1(body.wrapped);
           }
+          whole.LoadS2(v.wrapped);
+          if (!whole.Perform(progress)) return true;
+          const inside = whole.InnerSolution();
+          if (out ? inside : !inside) return true;
+          continue;
         }
+        const { u, v: w } = ds.ParOnFaceS1(1, 0, 0);
+        gp.Load(oc.TopoDS.Face(sup));
+        gp.Normal(u, w, pnt, vec);
+        const q = ds.PointOnShape1(1);
+        const side = (p[0] - q.X()) * vec.X() + (p[1] - q.Y()) * vec.Y() + (p[2] - q.Z()) * vec.Z();
+        q.delete();
+        const inside = side < 0;
+        if (out ? inside : !inside) return true;
+      } finally {
+        v.delete();
+      }
+    }
     return false;
   } finally {
     ds.delete();
+    whole?.delete();
+    gp.delete();
+    pnt.delete();
+    vec.delete();
+    progress.delete();
   }
 }
 
@@ -454,7 +499,7 @@ export function raiseFaces(body: Shape3D, faces: Face[], d: number): Shape3D {
   const made = [...walls, ...far];
   const sewTol = Math.max(t * 1e-4, tol * 10);
   // Sewn on along the drawn outline - unless it would run into the body elsewhere.
-  if (!runsInto(made, body, out, Math.max(t * 1e-3, tol * 100))) {
+  if (!runsInto(made, far, body, out, Math.max(t * 1e-3, tol * 100))) {
     const whole = sewn([...others.map((f) => f.wrapped), ...made.map((f) => f.wrapped)], sewTol);
     if (whole) return whole;
   }

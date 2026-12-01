@@ -1309,7 +1309,7 @@ export class SketchTool implements Tool {
         { id: "where-XZ", label: "XZ", sub: "Front", icon: "plane", hover: plane("XZ"), run: () => this.usePlane("XZ") },
         { id: "where-YZ", label: "YZ", sub: "Side", icon: "plane", hover: plane("YZ"), run: () => this.usePlane("YZ") },
         ...(planes.length ? [{ id: "where-plane", label: "Plane", icon: "planeOffset", hover: light(() => planes.map((f) => ({ kind: "plane", id: f.id }) as Sel)), children: planes.map((f) => ({ id: `where-${f.id}`, label: f.name, icon: "plane", hover: plane(f.id), run: () => this.usePlane(f.id) }) as ToolItem) } as ToolItem] : []),
-        { id: "where-body", label: "Body draw", sub: "on a body's faces", icon: "bodyDraw", hover: light(() => app.view.shownBodies.map((body) => ({ kind: "body", body }) as Sel)), run: () => this.startBodyDraw() },
+        { id: "where-body", label: "Body draw", sub: "on a body's faces", icon: "bodyDraw", beta: true, hover: light(() => app.view.shownBodies.map((body) => ({ kind: "body", body }) as Sel)), run: () => this.startBodyDraw() },
       ]);
       app.ui.setBottom([]);
       return;
@@ -1340,7 +1340,7 @@ export class SketchTool implements Tool {
       // Drawn on a body's faces, not on the sketch's plane: points tapped, the shortest way over the faces between them
       // - or Line, straight between them through space (on one flat face: on it). The faces are split along what lies
       // on them. (Drawn freehand too, once: put away until it works well.)
-      t("bodyDraw", "Body draw", "bodyDraw", undefined, { sub: memory.bodyDraw === "line" ? "Line" : "Points", children: variant("bodyDraw", "bodyDraw", [["points", "Points (shortest way between)", "Points"], ["line", "Line (straight between)", "Line"]]) }),
+      t("bodyDraw", "Body draw", "bodyDraw", undefined, { beta: true, sub: memory.bodyDraw === "line" ? "Line" : "Points", children: variant("bodyDraw", "bodyDraw", [["points", "Points (shortest way between)", "Points"], ["line", "Line (straight between)", "Line"]]) }),
       t("rect", "Rectangle", "rect", "R", { sub: { diagonal: "Diagonal", center: "Center", "3pt": "3 Points" }[memory.rect], children: variant("rect", "rect", [["center", "Center"], ["diagonal", "Diagonal"], ["3pt", "3 Points"]]) }),
       t("circle", "Circle", "circle", "C", { sub: { center: "Center", "2pt": "2 Points", "3pt": "3 Points" }[memory.circle], children: variant("circle", "circle", [["center", "Center"], ["2pt", "2 Points"], ["3pt", "3 Points"]]) }),
       t("ellipse", "Ellipse", "ellipse"),

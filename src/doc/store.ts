@@ -71,7 +71,7 @@ const LABELS: Record<FeatureType, string> = {
 };
 
 /** Steps still being tried out: shown with a BETA tag wherever they appear. */
-export const BETA_TYPES: ReadonlySet<string> = new Set(["connect", "faceFreeform", "imprint", "wrap"]);
+export const BETA_TYPES: ReadonlySet<string> = new Set(["connect", "faceFreeform", "imprint", "wrap", "bodyDraw"]);
 
 /**
  * Holds the document and its undo/redo history. Every change goes through

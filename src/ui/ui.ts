@@ -1198,14 +1198,14 @@ export class UI {
   onPanel: (() => void) | null = null;
 
   /** What the tool's window holds now: its parts in order, Done and Cancel, its own actions. */
-  panelContent(): { title: string; items: PanelItem[]; actions: ToolItem[]; done?: () => void; cancel?: () => void } | null {
+  panelContent(): { title: string; beta?: boolean; items: PanelItem[]; actions: ToolItem[]; done?: () => void; cancel?: () => void } | null {
     const spec = this.panelSpec;
     if (!spec) return null;
     const items: PanelItem[] = [
       ...(spec.fields ?? []).map((f): PanelItem => ({ type: "number", label: f.label, value: f.value, kind: f.kind ?? (f.integer ? "int" : f.unit ? "length" : "number"), min: f.min, onInput: f.onInput })),
       ...(spec.items ?? []),
     ];
-    return { title: spec.title, items, actions: spec.actions ?? [], done: spec.onDone, cancel: spec.onCancel };
+    return { title: spec.title, beta: spec.beta, items, actions: spec.actions ?? [], done: spec.onDone, cancel: spec.onCancel };
   }
 
   /**
@@ -2228,7 +2228,7 @@ function renderTools(host: HTMLElement, all: ToolItem[], onFlyout: (item: ToolIt
 }
 
 /** The small BETA tag on a tool still being tried out. */
-function betaTag(): HTMLElement {
+export function betaTag(): HTMLElement {
   const t = el("span", "beta-tag", "BETA");
   t.title = "New and still being tried out: it may change, or not work on every shape";
   return t;

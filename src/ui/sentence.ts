@@ -31,7 +31,7 @@ import type { Viewport } from "../view/viewport";
 import { iconNameFor, icons, type IconName } from "./icons";
 import { numpadInput, openNumpad } from "./numpad";
 import { selectAll } from "./textField";
-import { el, isExpression, usable, type ToolItem, type UI } from "./ui";
+import { betaTag, el, isExpression, usable, type ToolItem, type UI } from "./ui";
 import { ALIAS, GROUP_OF, RANK } from "./toolGroups";
 
 export interface SentenceHost {
@@ -66,6 +66,8 @@ interface Word {
   key: string;
   /** What it would do to the pick, as dashed lines on the model, shown while the pointer is over it. */
   peek?: () => number[];
+  /** Still being tried out: the BETA tag after its name. */
+  beta?: boolean;
   /** The pointer over it and off it (the tool's own `hover`). */
   hover?: (on: boolean) => void;
   /** A group with something picked: its other tools - not for this pick as it is, each asks for its own as it starts - under the pick's own in its list. */
@@ -449,6 +451,7 @@ export class Sentence {
       soon: it.soon,
       peek: it.peek,
       hover: it.hover,
+      beta: it.beta,
       first: !!it.variantsWhenActive && !!it.run,
       value: v ? { now: Number(v.now) || 0, text: v.now, kind: v.int ? "int" : "number", put: (n) => v.put(n), min: v.min, max: v.max } : undefined,
     };
@@ -647,7 +650,7 @@ export class Sentence {
       cancel: panel?.cancel ? { label: "Cancel", run: panel.cancel } : undefined,
       exit: !drawing && exit?.run ? { label: "Exit Sketch", run: () => exit.run!(), pulse: exit.pulse } : undefined,
       // (What of the sketch is being worked on: the curves picked, else the tool that is on - "Sketch > Line".)
-      title: panel && mine.length ? { key: "t-title", kind: "subject", label: panel.title, quiet: true, on: true } : at ? { key: "t-title", kind: "subject", label: at.label, quiet: true, on: true } : undefined,
+      title: panel && mine.length ? { key: "t-title", kind: "subject", label: panel.title, quiet: true, on: true, beta: panel.beta } : at ? { key: "t-title", kind: "subject", label: at.label, quiet: true, on: true, beta: at.beta } : undefined,
       grouped: !mine.length,
       about: `sketch:${picked > 0 ? "picked" : drawing ? "draw" : "idle"}`,
     };
@@ -677,7 +680,7 @@ export class Sentence {
     const cancel = panel?.cancel ?? (out?.run ? () => out.run!() : undefined);
     const name = panel?.cancel ? "Cancel" : (out?.label ?? "Cancel");
     return {
-      subject: { key: "s-tool", kind: "subject", label: title, on: true, quiet: true },
+      subject: { key: "s-tool", kind: "subject", label: title, on: true, quiet: true, beta: panel?.beta },
       // (Its own name is said once.)
       words: words.filter((w) => !(w.label === title && w.on && !w.kids)),
       groups: [],
@@ -961,7 +964,7 @@ export class Sentence {
     let at: Element | null = box.firstElementChild;
     for (const w of words) {
       let d = fresh ? undefined : old.get(w.key);
-      const sig = `${w.kind}|${w.label}|${w.cap ?? ""}|${w.on ? 1 : 0}|${w.blank ? 1 : 0}|${w.pulse ? 1 : 0}|${w.kids?.length ?? 0}|${w.swatch ?? ""}|${w.off ? 1 : 0}|${w.soon ? 1 : 0}`;
+      const sig = `${w.kind}|${w.label}|${w.cap ?? ""}|${w.on ? 1 : 0}|${w.blank ? 1 : 0}|${w.pulse ? 1 : 0}|${w.kids?.length ?? 0}|${w.swatch ?? ""}|${w.off ? 1 : 0}|${w.soon ? 1 : 0}|${w.beta ? 1 : 0}`;
       if (!d) {
         d = this.wordEl(w);
         if (!calm()) {
@@ -1077,6 +1080,7 @@ export class Sentence {
       body.append(ic);
     }
     body.append(el("span", "sn-text", w.label));
+    if (w.beta) body.append(betaTag());
     if (w.kids?.length && !w.first) body.append(el("span", "sn-more", "▾"));
     if (w.lets) body.append(el("span", "sn-x", "×"));
     if (w.soon) body.append(el("span", "sn-kbd sn-soon", "soon"));

@@ -26,6 +26,7 @@ export const UPDATES: Update[] = [
       "More > Feedback posts a bug report on GitHub's issues (a suggestion or a discussion still goes to Reddit). Attach this project downloads it as a zip to drag into your post, so the problem can be seen and fixed on your own model. Like the post, the file is public: it says so.",
     ],
     fixed: [
+      "The bottom line shows the BETA tag on tools still being tried out - Freeform Face, Connect, Wrap & Emboss, Project as Edge, More > BIM > Assemblies - as their menus and History already did.",
       "A flat face picked: its thickness box shows at once, with the quick buttons, instead of a moment later - and they no longer jump aside when it comes. A double-click for the whole body still reaches the body.",
       "Quick buttons: under More, Extrude comes second, right after Move (a flat face picked).",
       "Quick buttons: an edge's Move/Rotate button is called Edge (the line at the bottom keeps the whole name).",

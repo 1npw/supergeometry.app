@@ -1,7 +1,9 @@
 // Run: npx tsx tests/raise.test.ts - Raise / Sink: faces picked on a body moved out from it by a distance, square to
-// them everywhere, the body grown to them (or in, the body cut back). A disc Body draw cut on a block's top raised and
-// sunk; two half discs over the block's edge raised as one piece, the corner over the edge filled, and sunk; a patch
-// on a cylinder's side; a whole face raised (sunk: Move Face's work, said). Then the same through the engine, as steps: Body draw, then Raise.
+// them everywhere, a freeform skin from the drawn outline to the moved copy (or in: a pocket). A disc Body draw cut on
+// a block's top raised and sunk; two half discs over the block's edge raised as one piece, round the edge in a curve,
+// and sunk (the copies cut back where they meet under it); a patch on a cylinder's side; a whole face raised (sunk:
+// Move Face's work, said); sunk deeper than the block (through it), raised into a wall beside it (joined to the wall).
+// Then the same through the engine, as steps: Body draw, then Raise.
 import { after, block, check, done, health, sketch, XY } from "./kit";
 import { getOC, makeBaseBox, makeCylinder, type Face, type Shape3D } from "replicad";
 import { drawOnto } from "../src/kernel/wrap";
@@ -49,10 +51,10 @@ const run = (name: string, body: Shape3D, faces: Face[], d: number, want: number
   });
   const b = drawOnto(box(), [{ pts: over, closed: true }]);
   const halves = small(b, 100);
-  // Raised: both halves, and the corner over the edge between them filled (2 x 2 along the 12 of edge).
-  run("two half discs over an edge, one piece", b, halves, 2, Math.PI * 18 * 2 * 2 + 48, 3);
+  // Raised: both halves, and round the edge between them a quarter round of radius 2 along the 12 of edge.
+  run("two half discs over an edge, one piece", b, halves, 2, Math.PI * 18 * 2 * 2 + (Math.PI * 4 * 12) / 4, 1.5);
   // Sunk: both halves, less the corner inside the edge they share (1 x 1 along 12).
-  run("two half discs over an edge, one piece", b, halves, -1, -(Math.PI * 18 * 2 - 12), 2);
+  run("two half discs over an edge, one piece", b, halves, -1, -(Math.PI * 18 * 2 - 12), 1);
 }
 {
   const cyl = makeCylinder(10, 20) as Shape3D;
@@ -72,6 +74,22 @@ const run = (name: string, body: Shape3D, faces: Face[], d: number, want: number
     said = String(e);
   }
   check("a whole face sunk up to the body's edge: Move Face's work, said (the sides would lose a strip)", /Move Face/.test(said), said);
+}
+{
+  // Sunk 25 into a block 20 high: a hole right through (taken off as a piece - the copy is out below it).
+  const b = drawOnto(box(), [{ pts: ring(120, (t) => [20 + 6 * Math.cos(t), 15 + 6 * Math.sin(t), 20]), closed: true }]);
+  run("a disc on the top, sunk past the bottom", b, small(b, 200), -25, -Math.PI * 36 * 20, 1);
+}
+{
+  // An L: a disc drawn on the floor 2 from the wall, raised 5 - into the wall beside it, joined to it (put on as a
+  // piece: the wall's own faces are in the way of the skin).
+  const L = (makeBaseBox(40, 30, 10).translate([20, 15, 0]) as Shape3D).fuse(makeBaseBox(10, 30, 30).translate([35, 15, 0]) as Shape3D) as Shape3D;
+  const b = drawOnto(L, [{ pts: ring(120, (t) => [24 + 4 * Math.cos(t), 15 + 4 * Math.sin(t), 10]), closed: true }]);
+  // (The disc reaches x 28; the wall starts at 30: the raised disc 5 high clears it - all of it is added.)
+  run("a disc on an L's floor, raised beside the wall", b, small(b, 100), 5, Math.PI * 16 * 5, 1);
+  const c = drawOnto(L, [{ pts: ring(120, (t) => [26 + 4 * Math.cos(t), 15 + 4 * Math.sin(t), 10]), closed: true }]);
+  // Moved closer: the disc's outline is 0 from the wall at x 30 - touching it; raised, it is joined to the wall.
+  run("a disc on an L's floor touching the wall, raised into it", c, small(c, 100), 5, Math.PI * 16 * 5, 1);
 }
 {
   // Through the engine: Body draw a loop on the top, then Raise its disc 2 (and the block made taller after: the

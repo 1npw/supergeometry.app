@@ -198,10 +198,10 @@ to close, which ends the line), Arc (two ends, then the bend - or by centre; an 
 *Fit* or *Control* points, or *Draw*: press and drag freehand like a pencil - the stroke
 is cleaned up into a few lines, arcs and smooth curves, corners kept, so an extrusion
 gets a handful of faces, not hundreds; end where you began to close it), **Body draw** (also offered when a sketch
-starts, beside XY, XZ, YZ and Plane, with no plane to pick: a line on a body's faces, not on the sketch's plane. *Points*: tap points on the body, and from each to the next the line goes the shortest way over the
-faces - turn the view between taps to reach any side; tap the first point again, or **Close**, to close it. *Freehand*:
-press on the body and draw; let go to turn the view, press again and the line goes on from where it stopped, the
-shortest way; let go back at its start, or **Close**, to close it. A closed line cuts the
+starts, beside XY, XZ, YZ and Plane, with no plane to pick: a line on a body's faces, not on the sketch's plane. Tap points on the body, and from each to the next the line goes the shortest way over the
+faces - turn the view between taps to reach any side; tap the first point again, or **Close**, to close it. The open
+end of a line drawn before lights up green under the pointer: a tap starts a line there, or joins the one under way to
+it, so a shape left open can be closed. A closed line cuts the
 body's faces along it, so the patch inside is a face of its own to push, pull, colour or delete. The line is a spline
 through space in the sketch, and a **Body draw** step after the sketch does the cut and follows the line when it
 changes), Rectangle (diagonal / centre / 3 points), Circle
@@ -319,9 +319,10 @@ sketch. A sketch stays in view until every region of it is used.
   distance (drag the double arrow or type). **Chain**: no edge to tap - the face's whole outline brought
   in (a negative distance takes it out), made again from the face whenever the face changes.
 - **Raise / Sink** (Modify, or with faces picked) - the faces picked move out from the body by a
-  **Distance**, square to them everywhere, and the body grows to them; **Sink in** takes them into it
-  instead. Made for the patches Body draw cuts: over an edge (the corner over it filled) and round a
-  curve, one piece with the body. A whole face up to the body's own edge is Move Face's work (pushed or
+  **Distance**, square to them everywhere, and a freeform skin joins the drawn outline to them; **Sink in**
+  takes them into the body instead (a pocket, its floor the faces moved in). Made for the patches Body draw
+  cuts: over an edge the raised faces go round it in a curve, round a curved face they follow it - one piece
+  with the body. A whole face up to the body's own edge is Move Face's work (pushed or
   pulled, the sides follow), and it says so.
 - **Starting sizes** - a tool starts at a size taken from what it is used on, so the change shows on a
   small part and on one a metre across: a fillet or chamfer at a tenth of the shortest edge picked, a

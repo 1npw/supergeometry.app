@@ -612,15 +612,17 @@ export class SketchTool implements Tool {
         this.app.ui.showPanel(null);
         this.beginDrawing();
       };
+      // The pointer over one: its plane lit in the view, in its colour with a yellow frame.
+      const light = (id: string) => (on: boolean) => this.app.light(on && this.phase === "plane" ? [{ kind: "plane", id } as Sel] : null);
       this.app.ui.showPanel({
         title: "Sketch on",
         items: [
-          { type: "button", label: "XY (floor)", onClick: pick("XY") },
-          { type: "button", label: "XZ (front)", onClick: pick("XZ") },
-          { type: "button", label: "YZ (side)", onClick: pick("YZ") },
+          { type: "button", label: "XY (floor)", onClick: pick("XY"), hover: light("XY") },
+          { type: "button", label: "XZ (front)", onClick: pick("XZ"), hover: light("XZ") },
+          { type: "button", label: "YZ (side)", onClick: pick("YZ"), hover: light("YZ") },
           // The project's own planes by name: on a phone a plane 211 up is a
           // thin sheet among the bodies, easy to miss with a finger.
-          ...this.app.view.construction.planes.map((c) => ({ type: "button" as const, label: c.name, onClick: pick(c.id) })),
+          ...this.app.view.construction.planes.map((c) => ({ type: "button" as const, label: c.name, onClick: pick(c.id), hover: light(c.id) })),
         ],
       });
       this.updateMenu();
@@ -1244,6 +1246,7 @@ export class SketchTool implements Tool {
 
   private beginDrawing(): void {
     this.phase = "draw";
+    this.app.light(null);
     this.app.view.setOriginPlanesVisible(false);
     const p = this.plane!;
     this.app.view.grid.setPlane(p);

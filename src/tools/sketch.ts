@@ -1208,11 +1208,14 @@ export class SketchTool implements Tool {
    * The way to look at the sketch's plane from: square to it, from the side the model is not on - the model behind
    * the plane, not between it and the eye. (A plane's own way could have the model in front: a sketch on the floor
    * plane under a body was looked at from above, through the body.) A sketch on a face: from outside the face, as
-   * ever - its way points out of the body. No model, or as much of it either side: the plane's own way.
+   * ever - its way points out of the body. No model, or as much of it either side: the plane's own way. A plane lying
+   * flat - the floor, or one level with it - is looked down on, from above, wherever the model is (the floor under a
+   * body was looked at from underneath).
    */
   private lookFrom(): Vec3 {
     const p = this.plane!;
     if (this.attachedTo) return p.normal;
+    if (Math.abs(p.normal[2]) > 0.999) return [0, 0, 1];
     const b = this.app.view.modelBounds();
     if (!b) return p.normal;
     // How far the model's box reaches past the plane, each side.

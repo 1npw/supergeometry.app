@@ -1526,6 +1526,18 @@ export class Viewport {
     return out;
   }
 
+  /**
+   * Where the pointer is on a body's surface (Body draw): the body, the triangle of its mesh under it (its number in
+   * the mesh's indices / 3) and the point - the nearest face in front, a part cut away by the section view not.
+   */
+  surfaceAt(x: number, y: number): { body: string; tri: number; point: Vec3 } | null {
+    if (settings.value.shader === "wireframe") return null;
+    this.setRay(x, y);
+    const hit = this.raycaster.intersectObjects(this.visibleBodies().map((b) => b.mesh), false).find((h) => !this.clip || this.clip.distanceToPoint(h.point) >= 0);
+    if (!hit || hit.faceIndex == null) return null;
+    return { body: hit.object.userData.body as string, tri: hit.faceIndex, point: hit.point.toArray() as Vec3 };
+  }
+
   pick(x: number, y: number, opts: PickOptions = {}): PickHit | null {
     const { edgeTolPx = 8, profiles = true, bodies = true, edges = true, curves = false, planes = true, axes = true, vertices = edges, planesFirst = false } = opts;
     this.setRay(x, y);

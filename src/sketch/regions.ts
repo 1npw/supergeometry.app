@@ -56,7 +56,9 @@ export function arrangement(entities: SketchEntity[]): Arrangement {
   const key = JSON.stringify(entities);
   const hit = cache.get(key);
   if (hit) return hit;
-  const result = compute(entities.filter((e) => !e.construction));
+  // (Not a line drawn on a body (Body draw): its shadow on the plane is no shape to extrude - its own step cuts the
+  // body's faces along it.)
+  const result = compute(entities.filter((e) => !e.construction && !(e.kind === "spline" && e.on)));
   cache.set(key, result);
   if (cache.size > 64) cache.delete(cache.keys().next().value!);
   return result;

@@ -2,8 +2,11 @@ import { acceptFor, createVariable } from "../io/insert";
 import { QuickActions } from "./quickActions";
 import { isTouchDevice } from "../device";
 import { simplifyStroke } from "../sketch/freehand";
+import { surfacePath, triangleAt, type SurfacePoint } from "../sketch/surfacePath";
+import { fitBodyLine } from "../sketch/bodyStroke";
+import { bodyDrawsChange, syncBodyDraws } from "../doc/bodyDraw";
 import { Box3, BufferGeometry, DoubleSide, Line, LineBasicMaterial, LineDashedMaterial, Mesh, MeshBasicMaterial, Points, PointsMaterial, ShapeUtils, Vector2, Vector3 } from "three";
-import type { EdgeLink, EdgeRef, ExtrudeSource, FaceRef, OutlineOffset, PlaneDef, PointRef, SketchConstraint, SketchEntity, SketchFeature, SketchFill, SketchRedo, SketchRef, SketchRepeat, Vec2, Vec3 } from "../doc/types";
+import type { EdgeLink, EdgeRef, ExtrudeSource, FaceRef, Feature, OutlineOffset, PlaneDef, PointRef, SketchConstraint, SketchEntity, SketchFeature, SketchFill, SketchRedo, SketchRef, SketchRepeat, Vec2, Vec3 } from "../doc/types";
 import { add as add3, dot, GROUND, niceStep as niceStepOf, originOnPlane, patternSpacing, planeY, roundSig, scale as scale3, startSize, sub as sub3, toPlane } from "../geom";
 import { addForUser, addStrict, constraintError, constraintName, copiedConstraints, LINKED, pointOf, pointsOf, refsOf, lengthFromHeldEnd, setValueStrict, sizeStrict, sizeOf as sizeOfFn, solve, swapLineEnds, touchingEnds } from "../sketch/constraints";
 import { isExpression } from "../ui/ui";
@@ -82,6 +85,7 @@ type Kind =
   | "line"
   | "arc"
   | "spline"
+  | "bodyDraw"
   | "rect"
   | "circle"
   | "ellipse"
@@ -116,6 +120,7 @@ const HINTS: Record<Kind, string> = {
   line: "Tap to place points. Closing a shape ends the line; a double tap ends it sooner.",
   arc: isCoarse ? "Drag from one end of the arc to the other, then drag to bend it." : "Click where the arc starts and ends, then a third point to bend it.",
   spline: "Tap points for the curve to pass through. Tap the first point to close it, or double-tap to stop.",
+  bodyDraw: "Press on a body and draw on its faces. Let go to turn the view (drag beside the body); press again and the line goes on from where it stopped, over the faces. Back at its start, it closes.",
   rect: "Tap one corner, then the opposite corner.",
   circle: "Tap the centre, then tap again to set the size.",
   ellipse: "Tap the centre, then the end of the long side, then tap to set the width.",
@@ -629,6 +634,9 @@ export class SketchTool implements Tool {
 
   exit(): void {
     this.gone = true;
+    this.endBodyLine();
+    if (this.bdMat) this.app.view.releaseLineMaterial(this.bdMat);
+    this.bdMat = null;
     if (this.overlapMat) this.app.view.releaseLineMaterial(this.overlapMat);
     this.overlapMat = null;
     this.clearQuick();
@@ -1311,6 +1319,8 @@ export class SketchTool implements Tool {
       t("line", "Line", "line", "L", { pulse: !this.entities.length && this.kind === "select" }),
       t("arc", "Arc", "arc", "A", { sub: memory.arc === "center" ? "Center" : "3 Points", children: variant("arc", "arc", [["3pt", "3 Points"], ["center", "Center"]]) }),
       t("spline", "Spline", "spline", "I", { sub: memory.spline === "fit" ? "Fit" : memory.spline === "draw" ? "Draw" : "Control", children: variant("spline", "spline", [["fit", "Fit points", "Fit"], ["control", "Control points", "Control"], ["draw", "Draw (freehand)", "Freehand"]]) }),
+      // Drawn on a body's faces, not on the sketch's plane: a spline through space, the faces split along it.
+      t("bodyDraw", "Body draw", "bodyDraw", undefined, { sub: "on a body's faces" }),
       t("rect", "Rectangle", "rect", "R", { sub: { diagonal: "Diagonal", center: "Center", "3pt": "3 Points" }[memory.rect], children: variant("rect", "rect", [["center", "Center"], ["diagonal", "Diagonal"], ["3pt", "3 Points"]]) }),
       t("circle", "Circle", "circle", "C", { sub: { center: "Center", "2pt": "2 Points", "3pt": "3 Points" }[memory.circle], children: variant("circle", "circle", [["center", "Center"], ["2pt", "2 Points"], ["3pt", "3 Points"]]) }),
       t("ellipse", "Ellipse", "ellipse"),
@@ -1397,6 +1407,8 @@ export class SketchTool implements Tool {
   }
 
   setKind(kind: Kind): void {
+    // (Body draw put down: its line under way is done - kept as it is.)
+    if (this.kind === "bodyDraw" && kind !== "bodyDraw") this.endBodyLine();
     // Phones: once a tool is picked the column shows just icons (names are back on the next sketch).
     document.body.classList.add("sketch-compact");
     // A shape tapped (its extrude arrow up) and then Project: its outline is what gets projected.
@@ -1946,6 +1958,16 @@ export class SketchTool implements Tool {
         if (this.fillAt && this.sketch?.fills?.some((f) => f.id === this.fillId)) items.push({ type: "button", label: "Remove pattern", icon: "trash", onClick: () => this.applyFill(true) });
         break;
       }
+      case "bodyDraw": {
+        // A line waiting for the next press: closed back to its start over the faces, or left as it is (the next
+        // press starts another).
+        const bd = this.bd;
+        if (bd && !bd.pressing && bd.pts.length >= 3) {
+          items.push({ type: "button", label: "Close", icon: "circle", onClick: () => this.closeBodyLine() });
+          items.push({ type: "button", label: "New line", icon: "line", onClick: () => (this.endBodyLine(), this.updatePanel()) });
+        }
+        break;
+      }
       case "offset":
         // Edge: just the tapped curve. Chain: the whole connected outline, kept closed.
         items.push({ type: "choice", options: [{ id: "edge", label: "Edge" }, { id: "chain", label: "Chain" }], value: memory.offsetMode, onChange: (m) => {
@@ -2165,6 +2187,7 @@ export class SketchTool implements Tool {
    */
   private doneTool(): void {
     const k = this.kind;
+    if (k === "bodyDraw") return this.setKind("select");
     if (k === "text") {
       if (!this.pts.length || !this.text.trim()) return this.setKind("select");
       return void this.commitText().then(() => this.kind === "text" && this.setKind("select"));
@@ -2236,6 +2259,11 @@ export class SketchTool implements Tool {
 
   hover(p: ToolPointer | null): void {
     if (p) this.pen = p.type === "pen";
+    // (Body draw: on the body's faces, not the plane - no snap dot on the plane.)
+    if (this.kind === "bodyDraw" && this.phase === "draw") {
+      if (this.cursor) ((this.cursor = null), this.refreshPreview());
+      return;
+    }
     // Where the pointer is: what is typed, and the sizes of the shape being drawn, show by it. (Only a drag said
     // where: a size typed with the mouse just moved showed in the top left corner of the page.)
     if (p) this.typing.track(p);
@@ -2316,6 +2344,8 @@ export class SketchTool implements Tool {
   down(p: ToolPointer): boolean {
     this.pen = p.type === "pen";
     if (this.phase !== "draw") return false;
+    // Body draw: a press on a body draws on it; beside it, the view turns as ever.
+    if (this.kind === "bodyDraw") return this.bodyPress(p);
     // The extrude arrow of a tapped shape, grabbed: only now does Extrude start
     // (the sketch closes), and this same drag sizes it.
     if (this.regionArrow?.handle.hit(p)) return this.extrudeFromArrow(p);
@@ -2367,6 +2397,7 @@ export class SketchTool implements Tool {
   }
 
   drag(p: ToolPointer): void {
+    if (this.bd?.pressing) return this.bodyDragTo(p);
     if (this.offsetGrip?.dragging) return this.dragOffset(p);
     if (this.swipe) {
       // Along the way from the last spot (a quick swipe skips over thin curves otherwise).
@@ -2405,6 +2436,15 @@ export class SketchTool implements Tool {
 
   /** A second finger came down to pinch: whatever was being placed isn't. */
   breakOff(): void {
+    // A second finger: what this press drew on the body was the start of a pinch (the line waits as it was).
+    if (this.bd?.pressing) {
+      const bd = this.bd;
+      bd.pressing = false;
+      bd.pts.length = Math.max(bd.from, bd.pts.length ? 1 : 0);
+      bd.last = bd.lastBefore;
+      if (!bd.ids.length && bd.pts.length < 2) this.bd = null;
+      this.drawBodyLine();
+    }
     // A second finger: the stroke was the start of a pinch, not a drawing.
     if (this.stroke) {
       this.stroke = null;
@@ -2486,6 +2526,7 @@ export class SketchTool implements Tool {
   }
 
   up(p: ToolPointer): void {
+    if (this.bd?.pressing) return this.bodyRelease();
     if (this.offsetGrip?.dragging) {
       this.offsetGrip.dragging = false;
       // (The line at the bottom shows the distance it was left at.)
@@ -2553,6 +2594,198 @@ export class SketchTool implements Tool {
     const ax = Array.isArray(a) ? a[0] : a?.x;
     const ay = Array.isArray(a) ? a[1] : a?.y;
     if (ax !== undefined && ay !== undefined && Math.hypot(ax - p.x, ay - p.y) > 12) this.addPoint(this.cursor.uv, 1);
+  }
+
+  // ------------------------------------------- Body draw
+
+  /**
+   * Body draw: the line under way, drawn on a body's faces - its points where they are on the faces, and the curves
+   * of the sketch it is so far (made again each time the finger lifts). Let go, it waits: the view can be turned,
+   * and the next press on the body carries it on from where it stopped, over the faces the shortest way.
+   */
+  private bd: {
+    body: string;
+    pts: Vec3[];
+    /** Where it began (to close it) and where it is now, on the body's mesh. */
+    first: SurfacePoint & { mesh: object };
+    last: (SurfacePoint & { mesh: object }) | null;
+    /** As it was before this press (a press that turns out to be a pinch is taken back). */
+    lastBefore: (SurfacePoint & { mesh: object }) | null;
+    from: number;
+    ids: string[];
+    pressing: boolean;
+    screen: { x: number; y: number };
+    frame: number;
+  } | null = null;
+  private bdLine: LineSegments2 | null = null;
+  private bdDots: Points | null = null;
+  private bdMat: LineMaterial | null = null;
+
+  /** A place on the body as its mesh is now (the mesh is made again when the faces are split: its triangle found again). */
+  private onMesh(at: SurfacePoint & { mesh: object }, body: string): SurfacePoint | null {
+    const mesh = this.app.view.body(body);
+    if (!mesh) return null;
+    if (at.mesh === mesh) return at;
+    const tri = triangleAt(mesh, at.p);
+    return tri >= 0 ? { p: at.p, tri } : null;
+  }
+
+  private bodyPress(p: ToolPointer): boolean {
+    const hit = this.app.view.surfaceAt(p.x, p.y);
+    // Beside the body: the view turns.
+    if (!hit) return false;
+    const mesh = this.app.view.body(hit.body);
+    if (!mesh) return false;
+    // The line under way was undone (its curves are gone), or this is another body: a new line.
+    if (this.bd && (this.bd.ids.some((id) => !this.entities.some((e) => e.id === id)) || this.bd.body !== hit.body)) this.endBodyLine();
+    const here = { p: hit.point, tri: hit.tri, mesh };
+    if (!this.bd) {
+      this.bd = { body: hit.body, pts: [hit.point], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: true, screen: { x: p.x, y: p.y }, frame: 0 };
+    } else {
+      const bd = this.bd;
+      bd.from = bd.pts.length;
+      bd.lastBefore = bd.last;
+      // From where it stopped to here, over the faces.
+      const from = bd.last && this.onMesh(bd.last, bd.body);
+      const way = from ? surfacePath(mesh, from, here) : null;
+      bd.pts.push(...(way ? way.slice(1) : [hit.point]));
+      bd.last = here;
+      bd.pressing = true;
+      bd.screen = { x: p.x, y: p.y };
+    }
+    this.app.ui.showPanel(null);
+    this.drawBodyLine();
+    return true;
+  }
+
+  private bodyDragTo(p: ToolPointer): void {
+    const bd = this.bd!;
+    // Every pixel or so is plenty (the fit thins it anyway).
+    if (Math.hypot(p.x - bd.screen.x, p.y - bd.screen.y) < 1.5) return;
+    bd.screen = { x: p.x, y: p.y };
+    const hit = this.app.view.surfaceAt(p.x, p.y);
+    // Off the body (or over another): the line waits for the finger to come back onto it - then over the faces.
+    if (!hit || hit.body !== bd.body) return;
+    const mesh = this.app.view.body(bd.body);
+    if (!mesh) return;
+    const here = { p: hit.point, tri: hit.tri, mesh };
+    const from = bd.last && this.onMesh(bd.last, bd.body);
+    // From one triangle to another: over the faces between (past an edge onto a face behind it, back from beside
+    // the body - a straight line there would go through the body).
+    if (from && from.tri !== hit.tri) {
+      const way = surfacePath(mesh, from, here);
+      bd.pts.push(...(way ? way.slice(1) : [hit.point]));
+    } else bd.pts.push(hit.point);
+    bd.last = here;
+    // One redraw per frame, however often the pointer reports.
+    bd.frame ||= requestAnimationFrame(() => {
+      bd.frame = 0;
+      if (this.bd === bd) this.drawBodyLine();
+    });
+  }
+
+  private bodyRelease(): void {
+    const bd = this.bd!;
+    bd.pressing = false;
+    if (bd.frame) cancelAnimationFrame(bd.frame);
+    bd.frame = 0;
+    // Back round to where it began - near it for the size it is on the screen (a finger's width from it at most),
+    // after going some way round: closed.
+    const view = this.app.view;
+    const a = view.toScreen(bd.pts[0]);
+    const b = view.toScreen(bd.pts[bd.pts.length - 1]);
+    let far = 0;
+    for (const q of bd.pts) {
+      const s = view.toScreen(q);
+      if (s && a) far = Math.max(far, Math.hypot(s[0] - a[0], s[1] - a[1]));
+    }
+    if (a && b && bd.pts.length > 8 && far > 12 && Math.hypot(a[0] - b[0], a[1] - b[1]) < Math.min(18, far * 0.4)) return this.closeBodyLine();
+    this.commitBodyLine(false);
+    this.drawBodyLine();
+    this.updatePanel();
+  }
+
+  /** The line closed: back to its start over the faces, and done (the next press starts another). */
+  private closeBodyLine(): void {
+    const bd = this.bd;
+    if (!bd) return;
+    const mesh = this.app.view.body(bd.body);
+    const from = bd.last && this.onMesh(bd.last, bd.body);
+    const to = this.onMesh(bd.first, bd.body);
+    const way = mesh && from && to ? surfacePath(mesh, from, to) : null;
+    if (way) bd.pts.push(...way.slice(1));
+    this.commitBodyLine(true);
+    this.bd = null;
+    this.clearBodyLine();
+    this.updatePanel();
+  }
+
+  /** The line as the sketch's curves: splines through space, on the body (the ones it was so far replaced). */
+  private commitBodyLine(closed: boolean): void {
+    const bd = this.bd;
+    if (!bd || !this.plane || bd.pts.length < 2) return;
+    // As close to where the finger went as two pixels on the screen.
+    const tol = this.app.view.cam.worldPerPixel(this.app.view.height) * 2;
+    const pieces = fitBodyLine(bd.pts, closed, this.plane, tol);
+    if (!pieces.length) return;
+    const es: SketchEntity[] = pieces.map((q) => ({ id: uid(), kind: "spline", points: q.points, z: q.z, closed: q.closed, mode: "fit", on: bd.body }));
+    const cs: SketchConstraint[] = [];
+    const end = (e: SketchEntity): PointRef => ({ e: e.id, p: `k${e.kind === "spline" ? e.points.length - 1 : 0}` });
+    const start = (e: SketchEntity): PointRef => ({ e: e.id, p: "k0" });
+    // The pieces stay joined where one ends and the next begins (and round a loop).
+    for (let i = 1; i < es.length; i++) cs.push({ id: uid(), type: "coincident", pts: [end(es[i - 1]), start(es[i])] });
+    if (closed && es.length > 1) cs.push({ id: uid(), type: "coincident", pts: [end(es[es.length - 1]), start(es[0])] });
+    const old = new Set(bd.ids);
+    this.opLabel = "Body draw";
+    this.commit([...this.entities.filter((e) => !old.has(e.id)), ...es], [...this.constraints.filter((c) => !refsOf(c).some((id) => old.has(id))), ...cs]);
+    bd.ids = es.map((e) => e.id);
+  }
+
+  /** The line under way left as it is: the next press starts another. */
+  private endBodyLine(): void {
+    if (this.bd?.frame) cancelAnimationFrame(this.bd.frame);
+    if (this.bd?.pressing) this.commitBodyLine(false);
+    this.bd = null;
+    this.clearBodyLine();
+  }
+
+  /**
+   * The line under way as it is drawn, a hair off the faces towards the eye (the faces don't hide it, the body does
+   * where it goes round the back) - and where it waits for the next press, and where it began.
+   */
+  private drawBodyLine(): void {
+    this.clearBodyLine();
+    const bd = this.bd;
+    if (!bd || this.gone) return;
+    const view = this.app.view;
+    const fwd = new Vector3();
+    view.camera.getWorldDirection(fwd);
+    const lift = view.cam.worldPerPixel(view.height) * 1.5;
+    const up = (q: Vec3): [number, number, number] => [q[0] - fwd.x * lift, q[1] - fwd.y * lift, q[2] - fwd.z * lift];
+    if (bd.pts.length >= 2) {
+      const at: number[] = [];
+      for (let i = 1; i < bd.pts.length; i++) at.push(...up(bd.pts[i - 1]), ...up(bd.pts[i]));
+      this.bdMat ??= view.lineMaterial(0xffc23d, 3, true);
+      this.bdLine = new LineSegments2(new LineSegmentsGeometry().setPositions(at), this.bdMat);
+      this.bdLine.renderOrder = 9;
+      view.overlay.add(this.bdLine);
+    }
+    const dots = [bd.pts[0], ...(bd.pressing ? [] : [bd.pts[bd.pts.length - 1]])].map((q) => new Vector3(...up(q)));
+    this.bdDots = new Points(new BufferGeometry().setFromPoints(dots), dotMaterial({ color: 0xffc23d, size: 10 }));
+    this.bdDots.renderOrder = 10;
+    view.overlay.add(this.bdDots);
+    view.requestRender();
+  }
+
+  private clearBodyLine(): void {
+    for (const o of [this.bdLine, this.bdDots]) {
+      if (!o) continue;
+      this.app.view.overlay.remove(o);
+      o.geometry.dispose();
+    }
+    this.bdLine = null;
+    this.bdDots = null;
+    this.app.view.requestRender();
   }
 
   // ------------------------------------------- Spline > Draw (freehand)
@@ -4349,6 +4582,14 @@ export class SketchTool implements Tool {
    * spline, an arc's ends): the last point goes. True when that was the undo.
    */
   undoPoint(): boolean {
+    // (Body draw: the line waiting for the next press is let go - the undo takes back its last part in the sketch,
+    // and the next press starts a new line.)
+    if (this.kind === "bodyDraw" && this.bd && !this.bd.pressing) {
+      this.bd = null;
+      this.clearBodyLine();
+      this.updatePanel();
+      return false;
+    }
     if (!this.pts.length || this.kind === "line") return false;
     this.pts.pop();
     if (!this.pts.length) this.resetDrawing();
@@ -5218,13 +5459,38 @@ export class SketchTool implements Tool {
     const refs = [...(this.sketch?.refs ?? []).filter((r) => wasNow.get(r.id) === entities.find((e) => e.id === r.id) || JSON.stringify(wasNow.get(r.id)) === JSON.stringify(entities.find((e) => e.id === r.id))), ...this.newRefs].filter((r) => entities.some((e) => e.id === r.id));
     this.newRefs = [];
     const patch = { entities, constraints: cs.length ? cs : undefined, log, links: links.length ? links : undefined, fills: fills?.length ? fills : undefined, repeats: repeats?.length ? repeats : undefined, refs: refs.length ? refs : undefined };
+    // Lines drawn on a body (Body draw): a Body draw step for each body, in the same step as the lines - it lays them
+    // onto the faces and splits them; one whose lines are all gone goes with them.
+    const withDraws = (fs: Feature[], sid: string): Feature[] => {
+      let k = 0;
+      return syncBodyDraws(fs, sid, entities, (body) => {
+        const ident = store.newIdentity("bodyDraw");
+        const n = (Number(ident.name.split(" ").pop()) || 1) + k;
+        k++;
+        return { id: k > 1 ? `${ident.id}-${k}` : ident.id, name: `Body draw ${String(n).padStart(2, "0")}`, type: "bodyDraw", body, sketch: sid };
+      });
+    };
     if (this.sketchId && this.sketch) {
-      store.update(this.sketchId, patch);
+      const sid = this.sketchId;
+      if (bodyDrawsChange(store.doc.features, sid, entities))
+        store.commit((d) => {
+          const i = d.features.findIndex((f) => f.id === sid);
+          if (i >= 0) d.features[i] = { ...d.features[i], ...patch } as Feature;
+          d.features = withDraws(d.features, sid);
+        });
+      else store.update(sid, patch);
     } else {
       // (No plane yet: nothing stored - a sketch without one broke every project switch after it.)
       if (!this.plane) return;
       const f: SketchFeature = { ...(this.pending ?? store.newIdentity("sketch")), type: "sketch", plane: this.plane, attachedTo: this.attachedTo, onPlane: this.onPlane, ...patch };
-      store.add(f);
+      if (bodyDrawsChange(store.doc.features, f.id, entities))
+        store.commit((d) => {
+          const at = d.features.findIndex((x) => x.id === f.id);
+          if (at >= 0) d.features[at] = f;
+          else d.features.push(f);
+          d.features = withDraws(d.features, f.id);
+        });
+      else store.add(f);
       this.sketchId = f.id;
     }
     this.refreshConstraintUI();
@@ -7114,7 +7380,7 @@ function phoneScreen(): boolean {
 }
 
 function titleOf(k: string): string {
-  const t: Record<string, string> = { patternLinear: "Pattern – Linear", patternCircular: "Pattern – Circular", rotate: "Rotate About", rect: "Rectangle", offset: "Offset Edge", fill: "Fill Pattern", polyline: "Outline" };
+  const t: Record<string, string> = { bodyDraw: "Body draw", patternLinear: "Pattern – Linear", patternCircular: "Pattern – Circular", rotate: "Rotate About", rect: "Rectangle", offset: "Offset Edge", fill: "Fill Pattern", polyline: "Outline" };
   return t[k] ?? k[0].toUpperCase() + k.slice(1);
 }
 

@@ -33,8 +33,9 @@ export type SketchEntity = EntityBase &
      * `z`: how far each of its points is off the sketch's plane (mm along the plane's normal; missing, or not one
      * for each point: flat). The curve then runs through space - a path for a sweep, a guide for a loft. Everything
      * that works in the plane (shapes to extrude, constraints, snapping, DXF) goes by its shadow on the plane.
+     * `on`: drawn on that body's faces (Body draw) - its Body draw step lays it onto them and splits them along it.
      */
-    | { kind: "spline"; points: Vec2[]; closed: boolean; mode: "fit" | "control"; z?: number[] }
+    | { kind: "spline"; points: Vec2[]; closed: boolean; mode: "fit" | "control"; z?: number[]; on?: string }
     | { kind: "rect"; center: Vec2; w: number; h: number; rotation: number }
     | { kind: "polygon"; center: Vec2; radius: number; sides: number; angle: number }
     | { kind: "polyline"; points: Vec2[]; closed: boolean }
@@ -931,6 +932,17 @@ export interface ImprintFeature extends FeatureBase {
 }
 
 /**
+ * Body draw: the lines a sketch has drawn on a body (its splines `on` it) laid onto the body's faces, and the faces
+ * split along them - a loop drawn round a patch makes the patch a face of its own. Made and taken away with the
+ * lines themselves, one for each body drawn on.
+ */
+export interface BodyDrawFeature extends FeatureBase {
+  type: "bodyDraw";
+  body: string;
+  sketch: string;
+}
+
+/**
  * Wrap & Emboss: a sketch's shapes wrapped round a round face (lengths kept),
  * raised from it (height > 0) or sunk into it (height < 0).
  */
@@ -962,6 +974,7 @@ export const fillEdgeKey = (r: EdgeRef): string => `${r.body}@${r.mid.map((x) =>
 export type Feature =
   | FillFeature
   | ImprintFeature
+  | BodyDrawFeature
   | WrapFeature
   | ConnectFeature
   | FaceFreeformFeature

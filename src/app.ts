@@ -1560,6 +1560,9 @@ export class App implements AppContext {
         return this.setTool(new FillOp(this, f.boundary, f));
       case "imprint":
         return this.setTool(new ImprintOp(this, f.source ? { source: f.source } : { edges: f.edges ?? [] }, f));
+      // (Its lines are the sketch's: changed there, and the step follows.)
+      case "bodyDraw":
+        return this.store.find(f.sketch) ? this.setTool(new SketchTool(this, { sketchId: f.sketch })) : undefined;
       case "wrap":
         return this.setTool(new WrapOp(this, f.source, f));
       case "thread":

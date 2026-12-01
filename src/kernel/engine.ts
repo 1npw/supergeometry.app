@@ -88,7 +88,8 @@ import { holeFromLines } from "../doc/holeSizes";
 import { anchorOf, freeformFaces, meshViews, viewEdge } from "./viewLines";
 import { entitiesWire, pathOf, regionFaces, regionHoleWires, regionWire, withFittedSplines } from "./sketchGeom";
 import { stretchShape } from "./stretch";
-import { imprint, onFace as linesOnFace, seenFrom, wrapOnto } from "./wrap";
+import { drawOnto, imprint, onFace as linesOnFace, seenFrom, wrapOnto } from "./wrap";
+import { entityWorldPolylines } from "../sketch/curves";
 import { featureLinks } from "../doc/featureFamily";
 import type { BodyHealth, BodyMesh, BodyProps, ProjectedView, ViewBody, ViewEdge, ViewSpec, ConstructionInfo, EdgeInfo, ExportFormat, FaceInfo, FeatureError, RegenResult } from "./protocol";
 
@@ -2582,6 +2583,17 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       const F = resolveFace(body, f.face);
       const curves = f.edges.map((r) => resolveEdge(need(bodies, r.body), r));
       bodies.set(f.body, imprint(body, curves, F.normalAt(F.center).toTuple() as Vec3, linesOnFace(body, F)));
+      return;
+    }
+
+    case "bodyDraw": {
+      const body = need(bodies, f.body);
+      const s = ctx.sketches.get(f.sketch);
+      if (!s) throw new Error("The sketch it was drawn in is gone");
+      // Its lines where they are in space (a sketch on a face that moved: with the face).
+      const lines = s.entities.flatMap((e) => (e.kind === "spline" && e.on === f.body ? entityWorldPolylines(e, s.plane).map((pts) => ({ pts: e.closed && pts.length > 2 ? pts.slice(0, -1) : pts, closed: e.closed })) : []));
+      if (!lines.length) throw new Error("Nothing is drawn on this body in its sketch");
+      bodies.set(f.body, drawOnto(body, lines));
       return;
     }
 

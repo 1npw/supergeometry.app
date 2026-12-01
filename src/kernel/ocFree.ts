@@ -178,6 +178,52 @@ function sweptFace(f: Face): boolean {
   }
 }
 
+/**
+ * The kernel's points and vectors read straight out of its memory. Each X(), Y(), Z() asked of one is a call into
+ * the kernel, and the sums below read six for every point of a surface they evaluate: two thirds of their time went
+ * on those calls (0.77 µs a point, the point itself 0.38 µs on a plain surface). Read from memory, they are the very
+ * same numbers. Null where the kernel's objects can't be read so (another build of it): then they are asked.
+ */
+type Heap = { f64(): Float64Array; index(obj: object): number };
+let heapOf: { oc: object; heap: Heap | null } | null = null;
+function kernelHeap(): Heap | null {
+  const oc = getOC() as any;
+  if (heapOf && heapOf.oc === oc) return heapOf.heap;
+  let heap: Heap | null = null;
+  try {
+    const mem = oc.wasmMemory as WebAssembly.Memory | undefined;
+    if (mem) {
+      let h = new Float64Array(mem.buffer);
+      // (Memory grown since, the old view is empty: a new one.)
+      const f64 = () => (h.length ? h : (h = new Float64Array(mem.buffer)));
+      // Where an object's address is kept: found on a point made for it, and checked on each kind read so.
+      const probe = [new oc.gp_Pnt(1.25, -2.5, 3.75), new oc.gp_Vec(-4.5, 5.25, 6.125), new oc.gp_Pnt2d(7.5, -8.25), new oc.gp_Vec2d(-9.75, 10.5)];
+      try {
+        const own = Object.getOwnPropertyNames(probe[0]);
+        const rec = own.length === 1 ? probe[0][own[0]] : null;
+        const want = [[1.25, -2.5, 3.75], [-4.5, 5.25, 6.125], [7.5, -8.25], [-9.75, 10.5]];
+        const fits = (k: string) =>
+          probe.every((o, i) => {
+            const r = o[own[0]];
+            const at = r && typeof r[k] === "number" && r[k] % 8 === 0 ? r[k] / 8 : -1;
+            return at > 0 && want[i].every((x, j) => f64()[at + j] === x);
+          });
+        const field = rec ? Object.keys(rec).find(fits) : undefined;
+        if (field) {
+          const key = own[0];
+          heap = { f64, index: (obj: any) => obj[key][field] / 8 };
+        }
+      } finally {
+        for (const o of probe) o.delete();
+      }
+    }
+  } catch {
+    heap = null;
+  }
+  heapOf = { oc, heap };
+  return heap;
+}
+
 /** Breaks of [a, b]: its ends and the given joints inside, each piece cut in `k`. */
 function pieces(a: number, b: number, joints: number[], k: number): number[] {
   const lo = Math.min(a, b);
@@ -202,6 +248,13 @@ function faceSums(f: Face, R: Vec3, size: number): Sums {
   const n = new oc.gp_Vec();
   const q = new oc.gp_Pnt2d();
   const d = new oc.gp_Vec2d();
+  // (Their coordinates read from the kernel's memory where that can be done: see kernelHeap.)
+  const heap = kernelHeap();
+  const [ip, iN, iq, id] = heap ? [p, n, q, d].map((o) => heap.index(o)) : [-1, -1, -1, -1];
+  const qX = heap ? () => heap.f64()[iq] : () => q.X();
+  const qY = heap ? () => heap.f64()[iq + 1] : () => q.Y();
+  const dX = heap ? () => heap.f64()[id] : () => d.X();
+  const dY = heap ? () => heap.f64()[id + 1] : () => d.Y();
   const ex = new oc.TopExp_Explorer(f.wrapped, oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
   const intervals = (count: number, fill: (arr: InstanceType<typeof oc.NCollection_Array1_double>) => void) => {
     const arr = new oc.NCollection_Array1_double(1, count + 1);
@@ -241,7 +294,7 @@ function faceSums(f: Face, R: Vec3, size: number): Sums {
       if (!across.length) continue;
       const other = (t: number) => {
         c.D1(t, q, d);
-        return alongV ? q.X() : q.Y();
+        return alongV ? qX() : qY();
       };
       const base = [...tJoints];
       for (let i = 0; i + 1 < base.length; i++) {
@@ -302,12 +355,23 @@ function faceSums(f: Face, R: Vec3, size: number): Sums {
       for (const [x, wt] of GAUSS) {
         if (alongV) g.Normal(o, c + h * x, p, n);
         else g.Normal(c + h * x, o, p, n);
-        const nx = n.X();
-        const ny = n.Y();
-        const nz = n.Z();
-        const X = p.X();
-        const Y = p.Y();
-        const Z = p.Z();
+        let nx: number, ny: number, nz: number, X: number, Y: number, Z: number;
+        if (heap) {
+          const H = heap.f64();
+          nx = H[iN];
+          ny = H[iN + 1];
+          nz = H[iN + 2];
+          X = H[ip];
+          Y = H[ip + 1];
+          Z = H[ip + 2];
+        } else {
+          nx = n.X();
+          ny = n.Y();
+          nz = n.Z();
+          X = p.X();
+          Y = p.Y();
+          Z = p.Z();
+        }
         const dx = X - R[0];
         const dy = Y - R[1];
         const dz = Z - R[2];
@@ -365,9 +429,9 @@ function faceSums(f: Face, R: Vec3, size: number): Sums {
       const m = (b + a) / 2;
       for (const [x, wt] of GAUSS) {
         c.D1(m + h * x, q, d);
-        const dOther = alongV ? d.X() : d.Y();
+        const dOther = alongV ? dX() : dY();
         if (dOther === 0) continue;
-        const got = alongV ? inner(q.Y(), q.X()) : inner(q.X(), q.Y());
+        const got = alongV ? inner(qY(), qX()) : inner(qX(), qY());
         const f2 = sign * dOther * wt * h;
         for (let j = 0; j < 8; j++) out[j] += got[j] * f2;
       }

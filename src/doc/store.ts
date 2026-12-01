@@ -65,13 +65,11 @@ const LABELS: Record<FeatureType, string> = {
   lip: "Lip",
   rib: "Rib",
   imprint: "Project as Edge",
-  bodyDraw: "3D Sketch",
-  raise: "Raise",
   wrap: "Wrap & Emboss",
 };
 
 /** Steps still being tried out: shown with a BETA tag wherever they appear. */
-export const BETA_TYPES: ReadonlySet<string> = new Set(["connect", "faceFreeform", "imprint", "wrap", "bodyDraw"]);
+export const BETA_TYPES: ReadonlySet<string> = new Set(["connect", "faceFreeform", "imprint", "wrap"]);
 
 /**
  * Holds the document and its undo/redo history. Every change goes through
@@ -281,8 +279,7 @@ export class DocStore {
   remove(id: string): void {
     this.commit((d) => {
       const gone = d.features.find((f) => f.id === id);
-      // (A sketch's 3D Sketch steps go with it: its lines on the bodies are gone.)
-      d.features = d.features.filter((f) => f.id !== id && !(f.type === "bodyDraw" && f.sketch === id));
+      d.features = d.features.filter((f) => f.id !== id);
       // Its sketches, now used by nothing, come back into view to be used again
       // (they were hidden once used: deleting a cut left its sketch invisible).
       const used = (f: Feature) => sketchesOf(f);
@@ -458,12 +455,11 @@ export function migrate(raw: unknown): ProjectDoc {
   // in again) is kept where it first stands - the others built nothing and only crowded History.
   const seen = new Set<string>();
   out.features = out.features.filter((f) => !seen.has(f.id) && !!seen.add(f.id));
-  // Body draw is called 3D Sketch now: its steps still named so by default take the new name, and so does its line in
-  // a sketch's own list of what was done in it. (A name typed by hand is kept.)
-  for (const f of out.features) {
-    if (f.type === "bodyDraw" && typeof f.name === "string" && /^Body draw( \d+)?$/.test(f.name)) f.name = f.name.replace(/^Body draw/, "3D Sketch");
-    if (f.type === "sketch" && Array.isArray(f.log)) for (const e of f.log) if (e?.op === "Body draw") e.op = "3D Sketch";
-  }
+  // 3D Sketch draws lines between points, the body left as it is: steps that split a body's faces along its lines, and
+  // Raise / Sink's, from projects saved while they were tried, are taken out. (A sketch's own list of what was done in
+  // it said Body draw for 3D Sketch then.)
+  out.features = out.features.filter((f) => !["bodyDraw", "raise"].includes((f as { type: string }).type));
+  for (const f of out.features) if (f.type === "sketch" && Array.isArray(f.log)) for (const e of f.log) if (e?.op === "Body draw") e.op = "3D Sketch";
   return out;
 }
 

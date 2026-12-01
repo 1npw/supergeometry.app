@@ -188,7 +188,7 @@ tap it to type.
 Tap **Sketch** and pick where to draw: an origin plane (tap it, or the
 **XY** floor / **XZ** front / **YZ** side buttons), a flat face of a part, or
 one of your construction planes (all of them under **Plane** on the line) -
-or **3D Sketch**, to draw on a part's faces with no plane to pick. The floor,
+or **3D Sketch**, to draw lines between points on a part with no plane to pick. The floor,
 front and side planes are seen from above, the front and the side. In a
 straight-on view (Front, Top…) Sketch goes on the face you're looking at.
 Sketches on a face measure X / Y from the model's origin.
@@ -198,22 +198,19 @@ to close, which ends the line), Arc (two ends, then the bend - or by centre; an 
 *Fit* or *Control* points, or *Draw*: press and drag freehand like a pencil - the stroke
 is cleaned up into a few lines, arcs and smooth curves, corners kept, so an extrusion
 gets a handful of faces, not hundreds; end where you began to close it), **3D Sketch** (also offered when a sketch
-starts, beside XY, XZ, YZ and Plane, with no plane to pick: a line on a body's faces, not on the sketch's plane. *Points*: tap points on the body, and from each to the next the line goes the shortest way over the
-faces - turn the view between taps to reach any side. *Line*: from each point to the next the line is
-straight, through space - on one flat face it lies on it and cuts it; from one face to another it is a line of the
-sketch only and cuts nothing. Each point of a *Line* snaps onto the points of 3D Sketch lines already drawn on
-the body, in any sketch, and onto the body's corners - lit yellow under the pointer (switch between the two as the
-line goes on). A line lying on a flat face is also a curve of the sketch: with that face's edges it makes closed
-shapes (a line from one corner of the face to another: two), which light up and extrude like any drawn shape - a
-**New** body to begin with (Operation **Add** puts it on the body; one in the open beside the face, the triangle above
-a step, extruded in then fills it). The sketch's plane comes from its first line, as a plane through 3 points would (none is made): through
-its first three points not in a line - a triangle between three corners, on a face or across the open, is a closed
-shape - or, for a single straight piece, the flat face it lies in. Either way, tap the first point again, or **Close**, to close it. The open
-end of a line drawn before lights up green under the pointer: a tap starts a line there, or joins the one under way to
-it, so a shape left open can be closed. A closed line cuts the
-body's faces along it, so the patch inside is a face of its own to push, pull, colour or delete. The line is a spline
-through space in the sketch, and a **3D Sketch** step after the sketch does the cut and follows the line when it
-changes), Rectangle (diagonal / centre / 3 points), Circle
+starts, beside XY, XZ, YZ and Plane, with no plane to pick: straight lines between points on a body, a wireframe -
+the body itself is left as it is. Tap points on the body, turning the view between taps to reach any side: from each
+to the next the line is straight, through space. Each point snaps onto the body's corners and onto the points of 3D
+Sketch lines already drawn on it, in any sketch - lit yellow under the pointer. The sketch's plane comes from its
+first line, as a plane through 3 points would (none is made): through its first three points not in a line - or, for
+a single straight piece, the flat face it lies in. Lines lying on that plane are curves of the sketch like any other: a
+loop of them is a closed shape, and so is a line from one corner of a flat face there to another, with the face's
+edges (two) - they light up and extrude like any drawn shape, a **New** body to begin with (Operation **Add** puts it
+on the body; one in the open beside the face, the triangle above a step, extruded in then fills it). A loop that is
+not flat stays lines. Tap the first point again, or **Close**, to close a line. The open end of a line drawn before
+lights up green under the pointer: a tap starts a line there, or joins the one under way to it, so a shape left open
+can be closed. In the sketch each straight piece is a spline through two points, its ends to move like any
+spline's), Rectangle (diagonal / centre / 3 points), Circle
 (centre, 2 points or 3 points), Ellipse (with an Angle), Polygon, Text (pick a font - Sans, Serif, Mono, Narrow, Bold caps,
 Script - or **Import font…** a .ttf / .otf / .woff of your own; each letter keeps the font's curves as
 a few lines, arcs and smooth curves, so extruded text has a face per side, not hundreds), Project
@@ -327,13 +324,6 @@ sketch. A sketch stays in view until every region of it is used.
   **Single**: tap one straight edge or several - a line alongside each, right across the face, all at the
   distance (drag the double arrow or type). **Chain**: no edge to tap - the face's whole outline brought
   in (a negative distance takes it out), made again from the face whenever the face changes.
-- **Raise / Sink** (Modify, or with faces picked) - the faces picked move out from the body by a
-  **Distance**, square to them everywhere, and a freeform skin joins the drawn outline to them; **Sink in**
-  takes them into the body instead (a pocket, its floor the faces moved in). Made for the patches a 3D Sketch
-  cuts: over an edge the raised faces go round it in a curve, round a curved face they follow it, and raised
-  into a corner (or sunk under an edge) they meet in a round of the distance - as a sink into a corner does -
-  one piece with the body. A whole face up to the body's own edge is Move Face's work (pushed or
-  pulled, the sides follow), and it says so.
 - **Starting sizes** - a tool starts at a size taken from what it is used on, so the change shows on a
   small part and on one a metre across: a fillet or chamfer at a tenth of the shortest edge picked, a
   shell at a twentieth of the body, an offset plane at a quarter of its face. If that size cannot be

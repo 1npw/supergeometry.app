@@ -2,11 +2,8 @@ import { acceptFor, createVariable } from "../io/insert";
 import { QuickActions } from "./quickActions";
 import { isTouchDevice } from "../device";
 import { simplifyStroke } from "../sketch/freehand";
-import { surfacePath, triangleAt, type SurfacePoint } from "../sketch/surfacePath";
-import { fitBodyLine } from "../sketch/bodyStroke";
-import { bodyDrawsChange, syncBodyDraws } from "../doc/bodyDraw";
 import { Box3, BufferGeometry, DoubleSide, Line, LineBasicMaterial, LineDashedMaterial, Mesh, MeshBasicMaterial, Points, PointsMaterial, ShapeUtils, Vector2, Vector3 } from "three";
-import type { EdgeLink, EdgeRef, ExtrudeSource, FaceRef, Feature, OutlineOffset, PlaneDef, PointRef, SketchConstraint, SketchEntity, SketchFeature, SketchFill, SketchRedo, SketchRef, SketchRepeat, Vec2, Vec3 } from "../doc/types";
+import type { EdgeLink, EdgeRef, ExtrudeSource, FaceRef, OutlineOffset, PlaneDef, PointRef, SketchConstraint, SketchEntity, SketchFeature, SketchFill, SketchRedo, SketchRef, SketchRepeat, Vec2, Vec3 } from "../doc/types";
 import { add as add3, dot, GROUND, niceStep as niceStepOf, originOnPlane, patternSpacing, planeY, roundSig, scale as scale3, startSize, sub as sub3, toPlane, toWorld } from "../geom";
 import { addForUser, addStrict, constraintError, constraintName, copiedConstraints, LINKED, pointOf, pointsOf, refsOf, lengthFromHeldEnd, setValueStrict, sizeStrict, sizeOf as sizeOfFn, solve, swapLineEnds, touchingEnds } from "../sketch/constraints";
 import { isExpression } from "../ui/ui";
@@ -120,7 +117,7 @@ const HINTS: Record<Kind, string> = {
   line: "Tap to place points. Closing a shape ends the line; a double tap ends it sooner.",
   arc: isCoarse ? "Drag from one end of the arc to the other, then drag to bend it." : "Click where the arc starts and ends, then a third point to bend it.",
   spline: "Tap points for the curve to pass through. Tap the first point to close it, or double-tap to stop.",
-  bodyDraw: "Tap points on a body: from each to the next the line goes the shortest way over its faces. Tap the first point again (or Close) to close it; tap the end of a line drawn before and it joins it; a double tap ends it. Drag to turn the view.",
+  bodyDraw: "Tap points on a body: from each to the next the line is straight, through space. A point snaps onto the body's corners and the points of lines drawn before (lit yellow). Tap the first point again (or Close) to close it; tap the open end of a line drawn before and it joins it; a double tap ends it. Drag to turn the view.",
   rect: "Tap one corner, then the opposite corner.",
   circle: "Tap the centre, then tap again to set the size.",
   ellipse: "Tap the centre, then the end of the long side, then tap to set the width.",
@@ -166,7 +163,6 @@ function runsAlongside(a: Vec2, b: Vec2, from: Vec2, to: Vec2, minOff: number): 
 
 /** The hint for a tool, as its chosen variant works. */
 function hintOf(kind: Kind): string {
-  if (kind === "bodyDraw" && memory.bodyDraw === "line") return "Tap points on a body: from each to the next the line is straight, through space - on one flat face it lies on it and cuts it, between faces it is a line of the sketch only. A point snaps onto the points of lines drawn before and the body's corners (lit yellow). Tap the first point again to close it; tap the open end of a line drawn before and it joins it; a double tap ends it.";
   if (kind === "arc" && memory.arc === "center") return "Tap the centre, then where the arc starts, then where it ends.";
   if (kind === "rect" && memory.rect === "center") return "Tap the centre, then a corner.";
   if (kind === "rect" && memory.rect === "3pt") return "Tap two corners along one side, then tap to set the width.";
@@ -189,7 +185,7 @@ function describePieces(es: SketchEntity[]): string {
   return [part(n("line"), "line", "lines"), part(n("arc"), "arc", "arcs"), part(n("circle"), "circle", "circles"), part(n("spline"), "curve", "curves")].filter(Boolean).join(", ");
 }
 
-const memory = { arc: "3pt" as "3pt" | "center", circle: "center" as "center" | "2pt" | "3pt", corner: "round" as "round" | "chamfer", textFont: "roboto", trim: "cut" as "cut" | "join", offsetMode: "chain" as "edge" | "chain", pattern: "patternLinear" as "patternLinear" | "patternCircular", rect: "diagonal" as "diagonal" | "center" | "3pt", spline: "fit" as "fit" | "control" | "draw", bodyDraw: "points" as "points" | "line", sides: 6, fillet: 2, offset: 2, textSize: storedTextSize(), textAlign: "left" as TextAlign };
+const memory = { arc: "3pt" as "3pt" | "center", circle: "center" as "center" | "2pt" | "3pt", corner: "round" as "round" | "chamfer", textFont: "roboto", trim: "cut" as "cut" | "join", offsetMode: "chain" as "edge" | "chain", pattern: "patternLinear" as "patternLinear" | "patternCircular", rect: "diagonal" as "diagonal" | "center" | "3pt", spline: "fit" as "fit" | "control" | "draw", sides: 6, fillet: 2, offset: 2, textSize: storedTextSize(), textAlign: "left" as TextAlign };
 
 /** Fill Pattern as it was last used: the next shape filled starts the same. */
 // (Its sizes are shares of the shape filled, in hundredths: 5 is about twenty rows across a shape of any size.)
@@ -199,7 +195,7 @@ const fillMemory: Omit<SketchFill, "id" | "at"> = { kind: "lines", spacing: 5, a
  * The way each tool draws (Rectangle: Center, Diagonal...) survives a reload:
  * a window drawn all by centre rectangles came back to Diagonal halfway through.
  */
-const VARIANTS: Record<string, readonly string[]> = { rect: ["diagonal", "center", "3pt"], circle: ["center", "2pt", "3pt"], arc: ["3pt", "center"], spline: ["fit", "control", "draw"], bodyDraw: ["points", "line"], corner: ["round", "chamfer"], trim: ["cut", "join"] };
+const VARIANTS: Record<string, readonly string[]> = { rect: ["diagonal", "center", "3pt"], circle: ["center", "2pt", "3pt"], arc: ["3pt", "center"], spline: ["fit", "control", "draw"], corner: ["round", "chamfer"], trim: ["cut", "join"] };
 try {
   const saved = JSON.parse(localStorage.getItem("sg.sketchVariants") ?? "{}") as Record<string, string>;
   for (const [k, v] of Object.entries(saved)) if (VARIANTS[k]?.includes(v)) (memory as unknown as Record<string, string>)[k] = v;
@@ -1326,7 +1322,7 @@ export class SketchTool implements Tool {
       ...extra,
     });
     const icons: Partial<Record<Kind, string>> = { rect: "rect", trim: "trim", arc: "arc", circle: "circle", fillet: "sketchFillet", bodyDraw: "bodyDraw" };
-    const variant = <T extends string>(kind: Kind, key: "rect" | "spline" | "trim" | "arc" | "circle" | "corner" | "bodyDraw", options: [T, string, string?][]): ToolItem[] =>
+    const variant = <T extends string>(kind: Kind, key: "rect" | "spline" | "trim" | "arc" | "circle" | "corner", options: [T, string, string?][]): ToolItem[] =>
       options.map(([v, l, s]) => ({ id: `${kind}-${v}`, label: l, ...(s ? { brief: s } : {}), icon: icons[kind] ?? "spline", active: memory[key] === v, run: () => (((memory as unknown as Record<string, string>)[key] = v), storeVariants(), this.setKind(kind)) }) as ToolItem);
     app.ui.setTools([
       exit,
@@ -1337,10 +1333,10 @@ export class SketchTool implements Tool {
       t("line", "Line", "line", "L", { pulse: !this.entities.length && this.kind === "select" }),
       t("arc", "Arc", "arc", "A", { sub: memory.arc === "center" ? "Center" : "3 Points", children: variant("arc", "arc", [["3pt", "3 Points"], ["center", "Center"]]) }),
       t("spline", "Spline", "spline", "I", { sub: memory.spline === "fit" ? "Fit" : memory.spline === "draw" ? "Draw" : "Control", children: variant("spline", "spline", [["fit", "Fit points", "Fit"], ["control", "Control points", "Control"], ["draw", "Draw (freehand)", "Freehand"]]) }),
-      // Drawn on a body's faces, not on the sketch's plane: points tapped, the shortest way over the faces between them
-      // - or Line, straight between them through space (on one flat face: on it). The faces are split along what lies
-      // on them. (Drawn freehand too, once: put away until it works well.)
-      t("bodyDraw", "3D Sketch", "bodyDraw", undefined, { beta: true, sub: memory.bodyDraw === "line" ? "Line" : "Points", children: variant("bodyDraw", "bodyDraw", [["points", "Points (shortest way between)", "Points"], ["line", "Line (straight between)", "Line"]]) }),
+      // Lines between points on a body, not on the sketch's plane: straight from each to the next, through space - a
+      // wireframe; the body is left as it is. (Points, the shortest way over the faces, and freehand were tried, cutting
+      // the faces along the line: put away.)
+      t("bodyDraw", "3D Sketch", "bodyDraw", undefined, { beta: true }),
       t("rect", "Rectangle", "rect", "R", { sub: { diagonal: "Diagonal", center: "Center", "3pt": "3 Points" }[memory.rect], children: variant("rect", "rect", [["center", "Center"], ["diagonal", "Diagonal"], ["3pt", "3 Points"]]) }),
       t("circle", "Circle", "circle", "C", { sub: { center: "Center", "2pt": "2 Points", "3pt": "3 Points" }[memory.circle], children: variant("circle", "circle", [["center", "Center"], ["2pt", "2 Points"], ["3pt", "3 Points"]]) }),
       t("ellipse", "Ellipse", "ellipse"),
@@ -1979,11 +1975,10 @@ export class SketchTool implements Tool {
         break;
       }
       case "bodyDraw": {
-        // A line waiting for the next press: closed back to its start over the faces, or left as it is (the next
-        // press starts another).
+        // A line waiting for the next tap: closed back to its start, or left as it is (the next tap starts another).
+        // (Three points at least - from the second straight back to the first is the same way back, round nothing.)
         const bd = this.bd;
-        // (Points: three at least - from the second straight back to the first is the same way back, round nothing.)
-        if (bd && !bd.pressing && (bd.marks.length ? bd.marks.length >= 3 : bd.pts.length >= 3)) {
+        if (bd && bd.pts.length >= 3) {
           items.push({ type: "button", label: "Close", icon: "circle", onClick: () => this.closeBodyLine() });
           items.push({ type: "button", label: "New line", icon: "line", onClick: () => (this.endBodyLine(), this.updatePanel()) });
         }
@@ -2285,7 +2280,7 @@ export class SketchTool implements Tool {
       if (this.cursor) ((this.cursor = null), this.refreshPreview());
       // The way the next tap would add, shown from the last point to the pointer - and an end of a line drawn before,
       // lit, with the pointer on it (a tap starts there, or joins it).
-      if (!this.bd?.pressing) this.previewBodyWay(p);
+      this.previewBodyWay(p);
       return;
     }
     // Where the pointer is: what is typed, and the sizes of the shape being drawn, show by it. (Only a drag said
@@ -2421,7 +2416,6 @@ export class SketchTool implements Tool {
   }
 
   drag(p: ToolPointer): void {
-    if (this.bd?.pressing) return this.bodyDragTo(p);
     if (this.offsetGrip?.dragging) return this.dragOffset(p);
     if (this.swipe) {
       // Along the way from the last spot (a quick swipe skips over thin curves otherwise).
@@ -2460,15 +2454,6 @@ export class SketchTool implements Tool {
 
   /** A second finger came down to pinch: whatever was being placed isn't. */
   breakOff(): void {
-    // A second finger: what this press drew on the body was the start of a pinch (the line waits as it was).
-    if (this.bd?.pressing) {
-      const bd = this.bd;
-      bd.pressing = false;
-      bd.pts.length = Math.max(bd.from, bd.pts.length ? 1 : 0);
-      bd.last = bd.lastBefore;
-      if (!bd.ids.length && bd.pts.length < 2) this.bd = null;
-      this.drawBodyLine();
-    }
     // A second finger: the stroke was the start of a pinch, not a drawing.
     if (this.stroke) {
       this.stroke = null;
@@ -2550,7 +2535,6 @@ export class SketchTool implements Tool {
   }
 
   up(p: ToolPointer): void {
-    if (this.bd?.pressing) return this.bodyRelease();
     if (this.offsetGrip?.dragging) {
       this.offsetGrip.dragging = false;
       // (The line at the bottom shows the distance it was left at.)
@@ -2623,101 +2607,27 @@ export class SketchTool implements Tool {
   // ------------------------------------------- 3D Sketch
 
   /**
-   * 3D Sketch: the line under way, drawn on a body's faces - its points where they are on the faces, and the curves
-   * of the sketch it is so far (made again each time the finger lifts). Let go, it waits: the view can be turned,
-   * and the next press on the body carries it on from where it stopped, over the faces the shortest way.
+   * 3D Sketch: the line under way - straight from each point tapped to the next, through space: a wireframe between
+   * points on a body (on its faces, its corners, the points of lines drawn before); the body is left as it is. Its
+   * curves in the sketch are made again at each tap.
    */
   private bd: {
     body: string;
+    /** The points tapped, in order. */
     pts: Vec3[];
-    /** Where it began (to close it) and where it is now, on the body's mesh. */
-    first: SurfacePoint & { mesh: object };
-    last: (SurfacePoint & { mesh: object }) | null;
-    /** As it was before this press (a press that turns out to be a pinch is taken back). */
-    lastBefore: (SurfacePoint & { mesh: object }) | null;
-    from: number;
+    /** Its curves in the sketch so far (replaced at the next tap). */
     ids: string[];
-    pressing: boolean;
-    /** Where in pts the points tapped are: the line's corners, the pieces between them shortest ways (or straight). */
-    marks: number[];
-    /** Each piece between two of the marks: straight through space (Line), or the shortest way over the faces. */
-    straight: boolean[];
-    /** Freehand: how far (on the screen) the finger has gone from where the line began. */
-    far: number;
     /** The pointer is on the first point (the line closes there): it is lit, and the way to it shown. */
     near: boolean;
-    screen: { x: number; y: number };
-    frame: number;
   } | null = null;
   private bdLine: LineSegments2 | null = null;
   private bdDots: Points | null = null;
   private bdStart: Points | null = null;
   private bdMat: LineMaterial | null = null;
 
-  /** A place on the body as its mesh is now (the mesh is made again when the faces are split: its triangle found again). */
-  private onMesh(at: SurfacePoint & { mesh: object }, body: string): SurfacePoint | null {
-    const mesh = this.app.view.body(body);
-    if (!mesh) return null;
-    if (at.mesh === mesh) return at;
-    const tri = triangleAt(mesh, at.p);
-    return tri >= 0 ? { p: at.p, tri } : null;
-  }
-
-  private bodyDragTo(p: ToolPointer): void {
-    const bd = this.bd!;
-    // Every pixel or so is plenty (the fit thins it anyway).
-    if (Math.hypot(p.x - bd.screen.x, p.y - bd.screen.y) < 1.5) return;
-    bd.screen = { x: p.x, y: p.y };
-    const s0 = this.app.view.toScreen(bd.pts[0]);
-    if (s0) bd.far = Math.max(bd.far, Math.hypot(s0[0] - p.x, s0[1] - p.y));
-    // Back on the first point: it lights up, the way to it shown - let go and the line closes there.
-    const near = this.nearStart(p.x, p.y, p.tol);
-    // (The way to it from where the line is now: worked out again as the line goes on.)
-    if (near) this.bdPreview = null;
-    if (near !== bd.near) {
-      bd.near = near;
-      this.bdPreview = null;
-      bd.frame ||= requestAnimationFrame(() => {
-        bd.frame = 0;
-        if (this.bd === bd) this.drawBodyLine();
-      });
-    }
-    const hit = this.app.view.surfaceAt(p.x, p.y);
-    // Off the body (or over another): the line waits for the finger to come back onto it - then over the faces.
-    if (!hit || hit.body !== bd.body) return;
-    const mesh = this.app.view.body(bd.body);
-    if (!mesh) return;
-    const here = { p: hit.point, tri: hit.tri, mesh };
-    const from = bd.last && this.onMesh(bd.last, bd.body);
-    // From one triangle to another: over the faces between (past an edge onto a face behind it, back from beside
-    // the body - a straight line there would go through the body).
-    if (from && from.tri !== hit.tri) {
-      const way = surfacePath(mesh, from, here);
-      bd.pts.push(...(way ? way.slice(1) : [hit.point]));
-    } else bd.pts.push(hit.point);
-    bd.last = here;
-    // One redraw per frame, however often the pointer reports.
-    bd.frame ||= requestAnimationFrame(() => {
-      bd.frame = 0;
-      if (this.bd === bd) this.drawBodyLine();
-    });
-  }
-
-  private bodyRelease(): void {
-    const bd = this.bd!;
-    bd.pressing = false;
-    if (bd.frame) cancelAnimationFrame(bd.frame);
-    bd.frame = 0;
-    // Let go on the first point (it was lit): closed there.
-    if (bd.near) return this.closeBodyLine();
-    this.commitBodyLine(false);
-    this.drawBodyLine();
-    this.updatePanel();
-  }
-
   /**
-   * 3D Sketch, Points: a tap on the body places a point, and the line goes to it from the last one the shortest way
-   * over the faces. The first point tapped again closes it; a double tap ends it there.
+   * 3D Sketch: a tap on the body places a point, and the line goes to it straight from the last one. The first point
+   * tapped again closes it; a double tap ends it there.
    */
   private tapBodyPoint(p: ToolPointer, count: number): void {
     if (count >= 2) {
@@ -2730,16 +2640,13 @@ export class SketchTool implements Tool {
     if (!mesh) return;
     if (this.bd && (this.bd.ids.some((id) => !this.entities.some((e) => e.id === id)) || this.bd.body !== hit.body)) this.endBodyLine();
     // On an end of a line drawn before (one nothing goes on from): exactly there - started from it, or joined to it.
-    // Line: else on a point of a 3D Sketch line already drawn on the body (any sketch's), or one of its vertices.
+    // Else on a point of a 3D Sketch line already drawn on the body (any sketch's), or one of the body's corners.
     const end = this.endNear(p.x, p.y, p.tol, hit);
-    const snap = !end && memory.bodyDraw === "line" ? this.snapNear(p.x, p.y, p.tol, hit) : null;
-    const target = end ?? snap;
-    const at = target ? (this.onMesh({ p: target, tri: hit.tri, mesh: {} }, hit.body) ?? { p: target, tri: hit.tri }) : null;
-    const here = at ? { ...at, mesh } : { p: hit.point, tri: hit.tri, mesh };
+    const here = end ?? this.snapNear(p.x, p.y, p.tol, hit) ?? hit.point;
     const bd = this.bd;
     if (!bd) {
-      this.planeFromFirst(here.p, here.tri, mesh);
-      this.bd = { body: hit.body, pts: [here.p], first: here, last: here, lastBefore: null, from: 0, ids: [], pressing: false, screen: { x: p.x, y: p.y }, frame: 0, marks: [0], straight: [], far: 0, near: false };
+      this.planeFromFirst(here, hit.tri, mesh);
+      this.bd = { body: hit.body, pts: [here], ids: [], near: false };
       this.endLit = null;
       this.snapLit = null;
       this.drawBodyLine();
@@ -2747,25 +2654,17 @@ export class SketchTool implements Tool {
     }
     // The first point again (a finger's width from it on the screen): closed, the last point on the first.
     if (this.nearStart(p.x, p.y, p.tol)) return this.closeBodyLine();
-    const from = bd.last && this.onMesh(bd.last, bd.body);
-    // Line: straight from the last point, through space; Points: the shortest way over the faces.
-    const straight = memory.bodyDraw === "line";
-    const way = !from ? null : straight ? [from.p, here.p] : surfacePath(mesh, from, here);
-    bd.pts.push(...(way ? way.slice(1) : [here.p]));
-    // (On the end it joins, the point it snapped to: exactly.)
-    if (at) bd.pts[bd.pts.length - 1] = at.p;
-    bd.marks.push(bd.pts.length - 1);
-    bd.straight.push(straight);
-    bd.last = here;
+    // (On the last point again: no piece.)
+    const last = bd.pts[bd.pts.length - 1];
+    if (Math.hypot(here[0] - last[0], here[1] - last[1], here[2] - last[2]) < this.app.view.cam.worldPerPixel(this.app.view.height) * 0.5) return;
+    bd.pts.push(here);
     if (this.planeLoose) {
-      const taps = bd.marks.map((i) => bd.pts[i]);
-      if (taps.length === 2) this.planeOfPiece(taps[0], taps[1], bd.body);
-      else if (taps.length >= 3 && this.planeThrough(taps)) this.planeLoose = false;
+      if (bd.pts.length === 2) this.planeOfPiece(bd.pts[0], bd.pts[1], bd.body);
+      else if (bd.pts.length >= 3 && this.planeThrough(bd.pts)) this.planeLoose = false;
     }
     this.bdPreview = null;
-    this.commitBodyLine(false);
-    // Joined to a line drawn before: this one ends there (and if that closes a loop, the faces are cut along it).
-    // (Snapped to a point or a vertex, it goes on.)
+    this.commitBodyLine();
+    // Joined to a line drawn before: this one ends there. (Snapped to a point or a corner, it goes on.)
     if (end) {
       this.planeLoose = false;
       this.bd = null;
@@ -2813,7 +2712,7 @@ export class SketchTool implements Tool {
    * already drawn on the body begins and ends (the points tapped, in this sketch or any other), and the body's vertices.
    */
   private snapNear(x: number, y: number, tol: number, hit: { body: string; point: Vec3 }): Vec3 | null {
-    const last = this.bd?.last?.p;
+    const last = this.bd?.pts[this.bd.pts.length - 1];
     const tiny = this.app.view.cam.worldPerPixel(this.app.view.height) * 0.5;
     const pts = this.snapTargets(hit.body).filter((q) => !last || Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]) > tiny);
     return this.nearestOf(x, y, tol, hit, pts);
@@ -2877,15 +2776,11 @@ export class SketchTool implements Tool {
   private snapLit: Vec3 | null = null;
   private bdSnap: Points | null = null;
 
-  /**
-   * The pointer on the line's first point (a finger's width from it on the screen), with the line far enough along
-   * to close there: three points tapped, or a stroke that has gone some way from it.
-   */
+  /** The pointer on the line's first point (a finger's width from it on the screen), three points down at least. */
   private nearStart(x: number, y: number, tol: number): boolean {
     const bd = this.bd;
-    if (!bd || bd.pts.length < 2) return false;
+    if (!bd || bd.pts.length < 3) return false;
     const r = Math.max(14, tol);
-    if (bd.marks.length ? bd.marks.length < 3 : bd.far < r * 2.5) return false;
     const s0 = this.app.view.toScreen(bd.pts[0]);
     return !!s0 && Math.hypot(s0[0] - x, s0[1] - y) < r;
   }
@@ -2893,11 +2788,7 @@ export class SketchTool implements Tool {
   /** The way back to the first point (the line closed there), from where the line is now. */
   private wayToStart(): Vec3[] | null {
     const bd = this.bd;
-    const mesh = bd && this.app.view.body(bd.body);
-    const from = bd && mesh && bd.last ? this.onMesh(bd.last, bd.body) : null;
-    const to = bd && mesh ? this.onMesh(bd.first, bd.body) : null;
-    if (!mesh || !from || !to) return null;
-    return memory.bodyDraw === "line" ? [from.p, to.p] : surfacePath(mesh, from, to);
+    return bd && bd.pts.length >= 2 ? [bd.pts[bd.pts.length - 1], bd.pts[0]] : null;
   }
 
   /** The way the next tap would add, from the last point to where the pointer is over the body. */
@@ -2910,13 +2801,13 @@ export class SketchTool implements Tool {
     this.bdPreviewFrame = requestAnimationFrame(() => {
       this.bdPreviewFrame = 0;
       const bd = this.bd;
-      if (this.gone || bd?.pressing) return;
+      if (this.gone) return;
       const same = (a: Vec3 | null, b: Vec3 | null) => (!a && !b) || (!!a && !!b && a.every((v, k) => v === b[k]));
       if (!bd) {
-        // Nothing under way: an open end under the pointer lit - a tap starts there (Line: a point or vertex too).
+        // Nothing under way: an open end under the pointer lit - a tap starts there (or a point or corner).
         const hit = at && this.app.view.surfaceAt(at.x, at.y);
         const end = hit ? this.endNear(at!.x, at!.y, tol, hit) : null;
-        const snap = hit && !end && memory.bodyDraw === "line" ? this.snapNear(at!.x, at!.y, tol, hit) : null;
+        const snap = hit && !end ? this.snapNear(at!.x, at!.y, tol, hit) : null;
         if (same(end, this.endLit) && same(snap, this.snapLit)) return;
         this.endLit = end;
         this.snapLit = snap;
@@ -2931,88 +2822,58 @@ export class SketchTool implements Tool {
         return this.drawBodyLine();
       }
       const hit = at && this.app.view.surfaceAt(at.x, at.y);
-      const mesh = hit && hit.body === bd.body ? this.app.view.body(bd.body) : null;
-      const from = mesh && bd.last ? this.onMesh(bd.last, bd.body) : null;
-      // On an open end of another line: the way goes onto it, and it lights up - a tap joins the line to it. (Line: on a
-      // point or vertex it snaps to, the same - lit yellow.)
-      const end = hit && mesh ? this.endNear(at!.x, at!.y, tol, hit) : null;
-      const snap = hit && mesh && !end && memory.bodyDraw === "line" ? this.snapNear(at!.x, at!.y, tol, hit) : null;
-      const target = end ?? snap;
-      const onIt = target && mesh ? (this.onMesh({ p: target, tri: hit!.tri, mesh: {} }, bd.body) ?? { p: target, tri: hit!.tri }) : null;
+      const on = !!hit && hit.body === bd.body;
+      // On an open end of another line: the way goes onto it, and it lights up - a tap joins the line to it. (On a
+      // point or corner it snaps to, the same - lit yellow.)
+      const end = on ? this.endNear(at!.x, at!.y, tol, hit!) : null;
+      const snap = on && !end ? this.snapNear(at!.x, at!.y, tol, hit!) : null;
       this.endLit = end;
       this.snapLit = snap;
-      const to = onIt ?? { p: hit?.point ?? [0, 0, 0], tri: hit?.tri ?? 0 };
-      this.bdPreview = hit && mesh && from ? (memory.bodyDraw === "line" ? [from.p, to.p] : surfacePath(mesh, from, to)) : null;
+      this.bdPreview = on ? [bd.pts[bd.pts.length - 1], end ?? snap ?? hit!.point] : null;
       this.drawBodyLine();
     });
   }
 
-  /** The line closed: back to its start over the faces, and done (the next press starts another). */
+  /** The line closed: straight back to its start, and done (the next tap starts another). */
   private closeBodyLine(): void {
     const bd = this.bd;
     if (!bd) return;
     this.planeLoose = false;
-    const way = this.wayToStart();
-    if (way) bd.pts.push(...way.slice(1));
-    // (Its last point exactly on the first.)
-    bd.pts[bd.pts.length - 1] = bd.pts[0];
-    if (bd.marks.length) {
-      bd.marks.push(bd.pts.length - 1);
-      bd.straight.push(memory.bodyDraw === "line");
-    }
-    this.commitBodyLine(true);
+    bd.pts.push(bd.pts[0]);
+    this.commitBodyLine();
     this.bd = null;
     this.clearBodyLine();
     this.updatePanel();
   }
 
-  /** The line as the sketch's curves: splines through space, on the body (the ones it was so far replaced). */
-  private commitBodyLine(closed: boolean): void {
+  /** The line as the sketch's curves: a straight spline through space from each point to the next, on the body. */
+  private commitBodyLine(): void {
     const bd = this.bd;
     if (!bd || !this.plane || bd.pts.length < 2) return;
-    // As close to where the finger went as two pixels on the screen.
-    const tol = this.app.view.cam.worldPerPixel(this.app.view.height) * 2;
-    // Points tapped: from each to the next a piece of its own (the shortest way, as it is - its corners kept);
-    // a stroke drawn freehand: one, smoothed a little.
-    const cuts = [...new Set([0, ...bd.marks.filter((i) => i > 0 && i < bd.pts.length - 1), bd.pts.length - 1])].sort((a, b) => a - b);
-    // (A straight piece - Line - is the two points as they are: a spline through two points is straight.)
     const plane = this.plane;
     const flat = (q: Vec3) => q[0] * plane.normal[0] + q[1] * plane.normal[1] + q[2] * plane.normal[2] - (plane.origin[0] * plane.normal[0] + plane.origin[1] * plane.normal[1] + plane.origin[2] * plane.normal[2]);
-    const straightPiece = (a: Vec3, b: Vec3) => [{ points: [toPlane(plane, a), toPlane(plane, b)], z: [flat(a), flat(b)], closed: false }];
-    const pieces = bd.marks.length
-      ? cuts.slice(1).flatMap((c, k) => (bd.straight[k] ? straightPiece(bd.pts[cuts[k]], bd.pts[c]) : fitBodyLine(bd.pts.slice(cuts[k], c + 1), false, plane, tol, false)))
-      : fitBodyLine(bd.pts, closed, plane, tol);
-    if (!pieces.length) return;
-    // (Exactly end to end.)
-    for (let i = 1; i < pieces.length; i++) {
-      pieces[i].points[0] = pieces[i - 1].points[pieces[i - 1].points.length - 1];
-      pieces[i].z[0] = pieces[i - 1].z[pieces[i - 1].z.length - 1];
-    }
-    // (A loop's last point exactly on its first.)
-    if (closed && pieces.length > 1) {
-      const [f, l] = [pieces[0], pieces[pieces.length - 1]];
-      l.points[l.points.length - 1] = f.points[0];
-      l.z[l.z.length - 1] = f.z[0];
-    }
-    const es: SketchEntity[] = pieces.map((q) => ({ id: uid(), kind: "spline", points: q.points, z: q.z, closed: q.closed, mode: "fit", on: bd.body }));
+    // (A spline through two points is straight. One point and the next made the same way: exactly end to end.)
+    const es: SketchEntity[] = bd.pts.slice(1).map((b, k) => ({ id: uid(), kind: "spline", points: [toPlane(plane, bd.pts[k]), toPlane(plane, b)], z: [flat(bd.pts[k]), flat(b)], closed: false, mode: "fit", on: bd.body }));
     const cs: SketchConstraint[] = [];
     const end = (e: SketchEntity): PointRef => ({ e: e.id, p: `k${e.kind === "spline" ? e.points.length - 1 : 0}` });
     const start = (e: SketchEntity): PointRef => ({ e: e.id, p: "k0" });
     // The pieces stay joined where one ends and the next begins (and round a loop).
     for (let i = 1; i < es.length; i++) cs.push({ id: uid(), type: "coincident", pts: [end(es[i - 1]), start(es[i])] });
-    if (closed && es.length > 1) cs.push({ id: uid(), type: "coincident", pts: [end(es[es.length - 1]), start(es[0])] });
+    const closed = bd.pts.length > 3 && bd.pts[bd.pts.length - 1] === bd.pts[0];
+    if (closed) cs.push({ id: uid(), type: "coincident", pts: [end(es[es.length - 1]), start(es[0])] });
     const old = new Set(bd.ids);
     this.opLabel = "3D Sketch";
     this.commit([...this.entities.filter((e) => !old.has(e.id)), ...es], [...this.constraints.filter((c) => !refsOf(c).some((id) => old.has(id))), ...cs]);
     bd.ids = es.map((e) => e.id);
   }
 
-  /** The line under way left as it is: the next press starts another. */
+  /** The line under way left as it is: the next tap starts another. */
   private endBodyLine(): void {
+    // (A line begun and left with nothing drawn: the next first point takes the sketch's plane again - it kept the one
+    // from where this began, and the next line's loop was off it.)
+    if (this.planeLoose && !this.sketchId && !this.entities.length) this.planeFromBody = true;
     this.planeLoose = false;
     this.bdPreview = null;
-    if (this.bd?.frame) cancelAnimationFrame(this.bd.frame);
-    if (this.bd?.pressing) this.commitBodyLine(false);
     this.bd = null;
     this.clearBodyLine();
   }
@@ -3034,9 +2895,7 @@ export class SketchTool implements Tool {
     view.camera.getWorldDirection(fwd);
     const lift = view.cam.worldPerPixel(view.height) * 1.5;
     const up = (q: Vec3): [number, number, number] => [q[0] - fwd.x * lift, q[1] - fwd.y * lift, q[2] - fwd.z * lift];
-    // (The way to the first point shows while the finger is on it, drawing too.)
-    if (bd.near && bd.pressing && !this.bdPreview) this.bdPreview = this.wayToStart();
-    const way = this.bdPreview && (!bd.pressing || bd.near) ? this.bdPreview : [];
+    const way = this.bdPreview ?? [];
     if (bd.pts.length >= 2 || way.length >= 2) {
       const at: number[] = [];
       for (let i = 1; i < bd.pts.length; i++) at.push(...up(bd.pts[i - 1]), ...up(bd.pts[i]));
@@ -3046,8 +2905,8 @@ export class SketchTool implements Tool {
       this.bdLine.renderOrder = 9;
       view.overlay.add(this.bdLine);
     }
-    // Where it began, the points tapped, and where it waits.
-    const dots = [bd.pts[0], ...bd.marks.map((i) => bd.pts[i]).filter(Boolean), ...(bd.pressing ? [] : [bd.pts[bd.pts.length - 1]])].map((q) => new Vector3(...up(q)));
+    // The points tapped.
+    const dots = bd.pts.map((q) => new Vector3(...up(q)));
     this.bdDots = new Points(new BufferGeometry().setFromPoints(dots), dotMaterial({ color: 0xffc23d, size: 10 }));
     this.bdDots.renderOrder = 10;
     view.overlay.add(this.bdDots);
@@ -5042,7 +4901,7 @@ export class SketchTool implements Tool {
   undoPoint(): boolean {
     // (3D Sketch: the line waiting for the next press is let go - the undo takes back its last part in the sketch,
     // and the next press starts a new line.)
-    if (this.kind === "bodyDraw" && this.bd && !this.bd.pressing) {
+    if (this.kind === "bodyDraw" && this.bd) {
       this.bd = null;
       this.clearBodyLine();
       this.updatePanel();
@@ -5920,38 +5779,13 @@ export class SketchTool implements Tool {
     const replaned = this.replaned && this.plane ? { plane: this.plane } : {};
     this.replaned = false;
     const patch = { ...replaned, entities, constraints: cs.length ? cs : undefined, log, links: links.length ? links : undefined, fills: fills?.length ? fills : undefined, repeats: repeats?.length ? repeats : undefined, refs: refs.length ? refs : undefined };
-    // Lines drawn on a body (3D Sketch): a 3D Sketch step for each body, in the same step as the lines - it lays them
-    // onto the faces and splits them; one whose lines are all gone goes with them.
-    const withDraws = (fs: Feature[], sid: string): Feature[] => {
-      let k = 0;
-      return syncBodyDraws(fs, sid, entities, (body) => {
-        const ident = store.newIdentity("bodyDraw");
-        const n = (Number(ident.name.split(" ").pop()) || 1) + k;
-        k++;
-        return { id: k > 1 ? `${ident.id}-${k}` : ident.id, name: `3D Sketch ${String(n).padStart(2, "0")}`, type: "bodyDraw", body, sketch: sid };
-      });
-    };
     if (this.sketchId && this.sketch) {
-      const sid = this.sketchId;
-      if (bodyDrawsChange(store.doc.features, sid, entities))
-        store.commit((d) => {
-          const i = d.features.findIndex((f) => f.id === sid);
-          if (i >= 0) d.features[i] = { ...d.features[i], ...patch } as Feature;
-          d.features = withDraws(d.features, sid);
-        });
-      else store.update(sid, patch);
+      store.update(this.sketchId, patch);
     } else {
       // (No plane yet: nothing stored - a sketch without one broke every project switch after it.)
       if (!this.plane) return;
       const f: SketchFeature = { ...(this.pending ?? store.newIdentity("sketch")), type: "sketch", plane: this.plane, attachedTo: this.attachedTo, onPlane: this.onPlane, ...patch };
-      if (bodyDrawsChange(store.doc.features, f.id, entities))
-        store.commit((d) => {
-          const at = d.features.findIndex((x) => x.id === f.id);
-          if (at >= 0) d.features[at] = f;
-          else d.features.push(f);
-          d.features = withDraws(d.features, f.id);
-        });
-      else store.add(f);
+      store.add(f);
       this.sketchId = f.id;
     }
     this.refreshConstraintUI();

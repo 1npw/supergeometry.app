@@ -117,7 +117,7 @@ const HINTS: Record<Kind, string> = {
   line: "Tap to place points. Closing a shape ends the line; a double tap ends it sooner.",
   arc: isCoarse ? "Drag from one end of the arc to the other, then drag to bend it." : "Click where the arc starts and ends, then a third point to bend it.",
   spline: "Tap points for the curve to pass through. Tap the first point to close it, or double-tap to stop.",
-  bodyDraw: "Tap points on a body, or on another to go on to it: from each to the next the line is straight, through space. A point snaps onto the body's corners and the points of lines drawn before (lit yellow). Tap the first point again (or Close) to close it; tap the open end of a line drawn before and it joins it; a double tap or a right-click ends it, and the next tap starts another. Drag to turn the view.",
+  bodyDraw: "Tap points on a body - or on to another - for straight lines. Tap the first point to close; right-click or double-tap ends the line.",
   rect: "Tap one corner, then the opposite corner.",
   circle: "Tap the centre, then tap again to set the size.",
   ellipse: "Tap the centre, then the end of the long side, then tap to set the width.",
@@ -1508,7 +1508,7 @@ export class SketchTool implements Tool {
   }
 
   private setHint(extra?: string): void {
-    const hint = this.phase === "plane" ? "Where to draw: tap a plane or a flat face, pick XY, XZ, YZ or one of your planes below - or 3D Sketch, to draw on a body's faces and through space." : extra ?? this.stepHint() ?? this.journeyHint() ?? hintOf(this.kind);
+    const hint = this.phase === "plane" ? "Where to draw: tap a plane or a flat face, pick XY, XZ, YZ or one of your planes below - or 3D Sketch, to draw lines between points on bodies." : extra ?? this.stepHint() ?? this.journeyHint() ?? hintOf(this.kind);
     this.app.ui.setHint(hint);
   }
 

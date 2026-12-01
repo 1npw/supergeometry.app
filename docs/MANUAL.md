@@ -188,7 +188,7 @@ tap it to type.
 Tap **Sketch** and pick where to draw: an origin plane (tap it, or the
 **XY** floor / **XZ** front / **YZ** side buttons), a flat face of a part, or
 one of your construction planes (all of them under **Plane** on the line) -
-or **3D Sketch**, to draw lines between points on a part with no plane to pick. The floor,
+or **3D Sketch**, to draw lines between points on parts. The floor,
 front and side planes are seen from above, the front and the side. In a
 straight-on view (Front, Top…) Sketch goes on the face you're looking at.
 Sketches on a face measure X / Y from the model's origin.
@@ -197,28 +197,13 @@ Sketches on a face measure X / Y from the model's origin.
 to close, which ends the line), Arc (two ends, then the bend - or by centre; an end placed on a line's end shows, dashed, the bend that runs smoothly on from that line, and the third point snaps to it), Spline (smooth curve through points;
 *Fit* or *Control* points, or *Draw*: press and drag freehand like a pencil - the stroke
 is cleaned up into a few lines, arcs and smooth curves, corners kept, so an extrusion
-gets a handful of faces, not hundreds; end where you began to close it), **3D Sketch** (also offered when a sketch
-starts, beside XY, XZ, YZ and Plane, with no plane to pick: straight lines between points on a body, a wireframe -
-the body itself is left as it is. Tap points on the body - or go on to another body, a wireframe between them - turning
-the view between taps to reach any side: from each
-to the next the line is straight, through space. Each point snaps onto the corners of any body in view (with the pointer just beside it
-too; one hidden behind a body is left out) and onto the points of 3D
-Sketch lines already drawn, in any sketch and on any body - lit yellow under the pointer. The sketch's plane comes from its
-first line, as a plane through 3 points would (none is made): through its first three points not in a line - or, for
-a single straight piece, the flat face it lies in. Lines lying on that plane are curves of the sketch like any other: a
-loop of them is a closed shape, and so is a line from one corner of a flat face there to another, with the face's
-edges (two) - they light up and extrude like any drawn shape, a **New** body to begin with (Operation **Add** puts it
-on the body; one in the open beside the face, the triangle above a step, extruded in then fills it). A loop that is
-not flat stays lines; lines lying flat together on any other plane close shapes there just the same (a triangle between
-three corners of a slanted face, the four edges round a side of a box drawn as a wireframe), each extruded square to
-its own plane, out of the body to begin with. **Generate Geometry**, on the line beside **Draw**, makes the
-sketch's closed shapes into geometry: each a face, sewn to the others along the lines they share - where they close
-all round, what is inside is a solid (a new body); shapes that close nothing in stay a surface. It is a step after the
-sketch, so changing the lines changes the geometry. Tap the first point again, or **Close**, to close a line; a double tap, a right-click or **New line** ends it open,
-3D Sketch staying on for the next line. The open end of a line drawn before
-lights up green under the pointer: a tap starts a line there, or joins the one under way to it, so a shape left open
-can be closed. In the sketch each straight piece is a spline through two points, its ends to move like any
-spline's), Rectangle (diagonal / centre / 3 points), Circle
+gets a handful of faces, not hundreds; end where you began to close it), **3D Sketch** (also offered when a sketch starts,
+beside XY, XZ and YZ: straight lines between points on bodies, like a wireframe. Tap points on a body - a line can go
+on to another body. Points snap to corners and to lines already drawn, lit yellow. Tap the first point again (or
+**Close**) to close a shape; a right-click or a double tap ends the line, and the next tap starts another. Closed
+shapes that lie flat extrude like any sketch's - a **New** body to begin with. **Generate Geometry**, beside **Draw**,
+turns all the shapes into faces, and makes a solid where they close all round; it follows the lines when they change),
+Rectangle (diagonal / centre / 3 points), Circle
 (centre, 2 points or 3 points), Ellipse (with an Angle), Polygon, Text (pick a font - Sans, Serif, Mono, Narrow, Bold caps,
 Script - or **Import font…** a .ttf / .otf / .woff of your own; each letter keeps the font's curves as
 a few lines, arcs and smooth curves, so extruded text has a face per side, not hundreds), Project

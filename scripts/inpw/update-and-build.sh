@@ -2,7 +2,8 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+SCRIPT_PATH="$(realpath "${BASH_SOURCE[0]}")"
+ROOT="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 cd "$ROOT"
 
 echo "========================================"

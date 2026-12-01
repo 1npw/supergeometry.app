@@ -1,3 +1,4 @@
+import { viewportColor } from "../ui/appearance";
 import { uniqueEnds } from "./corners";
 import { isHeadset } from "../device";
 import {
@@ -243,7 +244,12 @@ export class Viewport {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, isHeadset ? 1.25 : 2));
     this.renderer.localClippingEnabled = true;
     this.cam = new CameraController(1);
-    this.scene.background = new Color(0x2b2d31);
+    this.scene.background = new Color(viewportColor());
+
+    window.addEventListener("sg-appearance", (event) => {
+      const color = (event as CustomEvent).detail.bg;
+      (this.scene.background as Color).set(color);
+    });
 
     this.scene.add(new HemisphereLight(0xffffff, 0x3a3d44, 1.1));
     this.scene.add(new AmbientLight(0xffffff, 0.25));

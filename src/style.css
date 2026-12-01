@@ -8546,3 +8546,71 @@ body.tut-on .numpad {
 .icon-btn.off {
   opacity: 0.5;
 }
+
+/* Optional appearance settings */
+
+.sg-appearance-dialog {
+  width: min(420px, 92vw);
+  max-height: 85dvh;
+  overflow-y: auto;
+  background: var(--chrome-solid);
+  color: var(--text);
+  padding: 18px;
+}
+
+.sg-appearance-label {
+  color: var(--muted);
+  margin: 8px 0 14px;
+}
+
+.sg-appearance-presets {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.sg-appearance-presets > button {
+  flex: 1;
+}
+
+.sg-appearance-button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chrome);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sg-appearance-button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sg-appearance-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.sg-appearance-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid var(--muted);
+}
+
+html[data-appearance] .brand {
+  color: var(--text);
+}
+
+html[data-appearance] .project-name:focus {
+  background: var(--chrome-solid);
+}

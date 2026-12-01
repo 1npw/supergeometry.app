@@ -1,3 +1,4 @@
+import { initAppearance } from "./ui/appearance";
 import "./style.css";
 import { App } from "./app";
 import { outerScrollbars } from "./ui/scrollbars";
@@ -27,3 +28,5 @@ const app = new App(document.getElementById("view") as HTMLCanvasElement);
 (window as unknown as { supergeometry: App }).supergeometry = app;
 // And sg: read and work the app from the console (sg.help()).
 installDebug(app);
+
+initAppearance();

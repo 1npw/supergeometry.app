@@ -313,6 +313,11 @@ sketch. A sketch stays in view until every region of it is used.
   profiles.
 - **Shell** - hollow a body; tapped faces become openings (Clear empties the
   list).
+- **Offset Edge** (an edge picked), or **Offset from Edge** (a flat face picked) - lines on a flat face at a
+  distance from its edges, made as a sketch on the face (they split it into shapes to extrude or cut).
+  **Single**: tap one straight edge or several - a line alongside each, right across the face, all at the
+  distance (drag the double arrow or type). **Chain**: no edge to tap - the face's whole outline brought
+  in (a negative distance takes it out), made again from the face whenever the face changes.
 - **Raise / Sink** (Modify, or with faces picked) - the faces picked move out from the body by a
   **Distance**, square to them everywhere, and the body grows to them; **Sink in** takes them into it
   instead. Made for the patches Body draw cuts: over an edge (the corner over it filled) and round a

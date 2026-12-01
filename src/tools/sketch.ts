@@ -117,7 +117,7 @@ const HINTS: Record<Kind, string> = {
   line: "Tap to place points. Closing a shape ends the line; a double tap ends it sooner.",
   arc: isCoarse ? "Drag from one end of the arc to the other, then drag to bend it." : "Click where the arc starts and ends, then a third point to bend it.",
   spline: "Tap points for the curve to pass through. Tap the first point to close it, or double-tap to stop.",
-  bodyDraw: "Tap points on a body, or on another to go on to it: from each to the next the line is straight, through space. A point snaps onto the body's corners and the points of lines drawn before (lit yellow). Tap the first point again (or Close) to close it; tap the open end of a line drawn before and it joins it; a double tap ends it. Drag to turn the view.",
+  bodyDraw: "Tap points on a body, or on another to go on to it: from each to the next the line is straight, through space. A point snaps onto the body's corners and the points of lines drawn before (lit yellow). Tap the first point again (or Close) to close it; tap the open end of a line drawn before and it joins it; a double tap or a right-click ends it, and the next tap starts another. Drag to turn the view.",
   rect: "Tap one corner, then the opposite corner.",
   circle: "Tap the centre, then tap again to set the size.",
   ellipse: "Tap the centre, then the end of the long side, then tap to set the width.",
@@ -3619,6 +3619,11 @@ export class SketchTool implements Tool {
 
   /** Right-click: end the current chain/shape (and keep what's drawn). */
   context(p?: ToolPointer): void {
+    // 3D Sketch: the line under way ends there - the tool stays on, the next tap starts another.
+    if (this.kind === "bodyDraw" && this.bd) {
+      this.endBodyLine();
+      return this.updatePanel();
+    }
     if (this.kind === "spline" && this.pts.length >= 2) return this.finishSpline(false);
     if (this.pts.length) return this.resetDrawing();
     // Right-click on empty space, in any tool: let go of everything picked

@@ -213,7 +213,8 @@ three corners of a slanted face, the four edges round a side of a box drawn as a
 its own plane, out of the body to begin with. **Generate Geometry**, on the line beside **Draw**, makes the
 sketch's closed shapes into geometry: each a face, sewn to the others along the lines they share - where they close
 all round, what is inside is a solid (a new body); shapes that close nothing in stay a surface. It is a step after the
-sketch, so changing the lines changes the geometry. Tap the first point again, or **Close**, to close a line. The open end of a line drawn before
+sketch, so changing the lines changes the geometry. Tap the first point again, or **Close**, to close a line; a double tap, a right-click or **New line** ends it open,
+3D Sketch staying on for the next line. The open end of a line drawn before
 lights up green under the pointer: a tap starts a line there, or joins the one under way to it, so a shape left open
 can be closed. In the sketch each straight piece is a spline through two points, its ends to move like any
 spline's), Rectangle (diagonal / centre / 3 points), Circle

@@ -1200,10 +1200,20 @@ export class SketchTool implements Tool {
    * the plane, not between it and the eye. (A plane's own way could have the model in front: a sketch on the floor
    * plane under a body was looked at from above, through the body.) A sketch on a face: from outside the face, as
    * ever - its way points out of the body. No model, or as much of it either side: the plane's own way.
+   *
+   * The origin planes from their own side, wherever the model is - the floor from above, the front plane from the
+   * front, the right plane from the right, as the Top, Front and Right views (the floor under a body was looked at from
+   * underneath, the front plane from behind: the model stood mostly in front of it). Started looking straight along an
+   * axis, the plane taken faces the view, so that is where it is seen from. A plane of the project's own lying flat is
+   * looked down on, from above.
    */
   private lookFrom(): Vec3 {
     const p = this.plane!;
     if (this.attachedTo) return p.normal;
+    const n = p.normal;
+    const onAxis = [0, 1, 2].some((k) => Math.abs(n[k]) > 0.999);
+    if (!this.onPlane && onAxis && Math.hypot(...p.origin) < 1e-9) return n;
+    if (Math.abs(n[2]) > 0.999) return [0, 0, 1];
     const b = this.app.view.modelBounds();
     if (!b) return p.normal;
     // How far the model's box reaches past the plane, each side.
@@ -1219,6 +1229,19 @@ export class SketchTool implements Tool {
     return ahead > behind + 1e-9 ? [-p.normal[0], -p.normal[1], -p.normal[2]] : p.normal;
   }
 
+  /**
+   * Looking at the sketch's plane from `from` (see lookFrom), the way that goes across the screen: the sketch's X, or
+   * the other way along it if that keeps the view the right way up. (Seen from behind, its X pointed left, and the
+   * view was turned over to point it right: the front plane, looked at from behind, came out upside down.)
+   */
+  private lookAcross(from: Vec3): Vec3 {
+    const x = this.plane!.xDir;
+    // Upright: the screen's right is world up × the way the eye looks from (as the camera puts it).
+    if (Math.abs(from[2]) > 0.999) return x;
+    const right: Vec3 = [-from[1], from[0], 0];
+    return right[0] * x[0] + right[1] * x[1] < 0 ? [-x[0], -x[1], -x[2]] : x;
+  }
+
   private beginDrawing(): void {
     this.phase = "draw";
     this.app.view.setOriginPlanesVisible(false);
@@ -1227,7 +1250,8 @@ export class SketchTool implements Tool {
     this.app.view.cam.setOrtho(true);
     // Look straight at the plane - from the side the model isn't on - centred on where the camera already looked.
     const uv = toPlane(p, this.app.view.cam.target.toArray() as [number, number, number]);
-    this.app.view.cam.lookAlong(this.lookFrom(), p.xDir, sketchToWorld(p, uv).toArray() as [number, number, number]);
+    const from = this.lookFrom();
+    this.app.view.cam.lookAlong(from, this.lookAcross(from), sketchToWorld(p, uv).toArray() as [number, number, number]);
     this.updateMenu();
     this.updatePanel();
     this.setHint();
@@ -1363,7 +1387,7 @@ export class SketchTool implements Tool {
         active: isCons,
         run: () => this.toggleConstruction(),
       } as ToolItem]),
-      { id: "look", label: "Sketch view", icon: "normal", run: () => this.plane && app.view.cam.lookAlong(this.lookFrom(), this.plane.xDir) },
+      { id: "look", label: "Sketch view", icon: "normal", run: () => this.plane && app.view.cam.lookAlong(this.lookFrom(), this.lookAcross(this.lookFrom())) },
     ]);
   }
 
@@ -3212,7 +3236,7 @@ export class SketchTool implements Tool {
     if (count === 2 && this.plane && !this.pts.length && this.curveAt(p)) {
       const d = this.app.view.cam.viewDir();
       const n = this.plane.normal;
-      if (Math.abs(d.x * n[0] + d.y * n[1] + d.z * n[2]) < 0.999) this.app.view.cam.lookAlong(this.lookFrom(), this.plane.xDir);
+      if (Math.abs(d.x * n[0] + d.y * n[1] + d.z * n[2]) < 0.999) this.app.view.cam.lookAlong(this.lookFrom(), this.lookAcross(this.lookFrom()));
     }
     if (this.edit.picking) return this.pickForEdit(p);
     // A linear pattern's arrow, tapped: the copies run that way. (No drag needed - and tapped again on another

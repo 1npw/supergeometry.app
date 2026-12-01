@@ -2,7 +2,7 @@
 // them everywhere, a freeform skin from the drawn outline to the moved copy (or in: a pocket). A disc Body draw cut on
 // a block's top raised and sunk; two half discs over the block's edge raised as one piece, round the edge in a curve,
 // and sunk (the copies cut back where they meet under it); a patch on a cylinder's side; a whole face raised (sunk:
-// Move Face's work, said); sunk deeper than the block (through it), raised into a wall beside it (joined to the wall), raised into a shelf over it.
+// Move Face's work, said); sunk deeper than the block (through it), raised into a wall beside it (joined to the wall), raised into a shelf over it; three squares round an inside corner raised and sunk, both rounded there.
 // Then the same through the engine, as steps: Body draw, then Raise.
 import { after, block, check, done, health, sketch, XY } from "./kit";
 import { getOC, makeBaseBox, makeCylinder, type Face, type Shape3D } from "replicad";
@@ -54,7 +54,9 @@ const run = (name: string, body: Shape3D, faces: Face[], d: number, want: number
   // Raised: both halves, and round the edge between them a quarter round of radius 2 along the 12 of edge.
   run("two half discs over an edge, one piece", b, halves, 2, Math.PI * 18 * 2 * 2 + (Math.PI * 4 * 12) / 4, 1.5);
   // Sunk: both halves, less the corner inside the edge they share (1 x 1 along 12).
-  run("two half discs over an edge, one piece", b, halves, -1, -(Math.PI * 18 * 2 - 12), 1);
+  // Sunk: both halves, less the corner inside the edge they share (1 x 1 along 12) - and the floor's ridge under the edge
+  // rounded, as the raise is over it (radius 1: a little more taken).
+  run("two half discs over an edge, one piece", b, halves, -1, -(Math.PI * 18 * 2 - 12) - (1 - Math.PI / 4) * 12, 1);
 }
 {
   const cyl = makeCylinder(10, 20) as Shape3D;
@@ -98,6 +100,28 @@ const run = (name: string, body: Shape3D, faces: Face[], d: number, want: number
   const shelf = (makeBaseBox(40, 30, 10).translate([20, 15, 0]) as Shape3D).fuse(makeBaseBox(5, 30, 20).translate([2.5, 15, 0]) as Shape3D).fuse(makeBaseBox(30, 30, 6).translate([15, 15, 14]) as Shape3D) as Shape3D;
   const b = drawOnto(shelf, [{ pts: ring(120, (t) => [20 + 4 * Math.cos(t), 15 + 4 * Math.sin(t), 10]), closed: true }]);
   run("a disc on a floor under a shelf, raised into the shelf", b, small(b, 100), 6, Math.PI * 16 * 4, 1);
+}
+{
+  // Into an inside corner: a floor, a wall on its right and one at its back - three squares of 6 round the corner where
+  // they meet, raised 2: one piece, its creases rounded (cylinders along them, a ball at the corner), as the sink comes
+  // out of the same corner by itself.
+  const corner = (makeBaseBox(40, 30, 10).translate([20, 15, 0]) as Shape3D).fuse(makeBaseBox(10, 30, 30).translate([35, 15, 0]) as Shape3D).fuse(makeBaseBox(40, 10, 30).translate([20, 25, 0]) as Shape3D) as Shape3D;
+  const loop: Vec3[] = [[24, 14, 10], [30, 14, 10], [30, 14, 16], [30, 20, 16], [24, 20, 16], [24, 20, 10]];
+  const pts = loop.flatMap((p, i) => Array.from({ length: 20 }, (_, k) => [0, 1, 2].map((j) => p[j] + ((loop[(i + 1) % 6][j] - p[j]) * k) / 20) as Vec3));
+  const b = drawOnto(corner, [{ pts, closed: true }]);
+  const squares = b.faces.filter((f) => Math.abs(areaOf(f) - 36) < 0.5);
+  for (const d of [2, -2]) {
+    const t0 = Date.now();
+    try {
+      const out = raiseFaces(b, squares, d);
+      const h = health(out);
+      const kinds = new Set(out.faces.map((f) => f.geomType));
+      const dv = h.volume - vol(b);
+      check(`three squares round an inside corner, ${d > 0 ? "raised" : "sunk"} 2: one piece, sound, its corner rounded (a ball where the three meet)`, squares.length === 3 && h.healthy && kinds.has("SPHERE") && Math.abs(dv) > 150 && Math.abs(dv) < 300 && Math.sign(dv) === Math.sign(d), { squares: squares.length, healthy: h.healthy, dv: +dv.toFixed(1), kinds: [...kinds], ms: Date.now() - t0 });
+    } catch (e) {
+      check(`three squares round an inside corner, ${d > 0 ? "raised" : "sunk"} 2: ${String(e)}`, false);
+    }
+  }
 }
 {
   // Through the engine: Body draw a loop on the top, then Raise its disc 2 (and the block made taller after: the

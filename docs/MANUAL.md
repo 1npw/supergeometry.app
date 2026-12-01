@@ -329,9 +329,10 @@ sketch. A sketch stays in view until every region of it is used.
   in (a negative distance takes it out), made again from the face whenever the face changes.
 - **Raise / Sink** (Modify, or with faces picked) - the faces picked move out from the body by a
   **Distance**, square to them everywhere, and a freeform skin joins the drawn outline to them; **Sink in**
-  takes them into the body instead (a pocket, its floor the faces moved in). Made for the patches 3D Sketch
-  cuts: over an edge the raised faces go round it in a curve, round a curved face they follow it - one piece
-  with the body. A whole face up to the body's own edge is Move Face's work (pushed or
+  takes them into the body instead (a pocket, its floor the faces moved in). Made for the patches a 3D Sketch
+  cuts: over an edge the raised faces go round it in a curve, round a curved face they follow it, and raised
+  into a corner (or sunk under an edge) they meet in a round of the distance - as a sink into a corner does -
+  one piece with the body. A whole face up to the body's own edge is Move Face's work (pushed or
   pulled, the sides follow), and it says so.
 - **Starting sizes** - a tool starts at a size taken from what it is used on, so the change shows on a
   small part and on one a metre across: a fillet or chamfer at a tenth of the shortest edge picked, a

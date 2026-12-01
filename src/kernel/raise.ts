@@ -7,10 +7,10 @@
 // of the body, a rounded corner piece closes the turn. All of it sewn onto the body along the drawn outline (sunk: the
 // same, inwards: a pocket). Where it would run into the body elsewhere, it is put on (taken off) as a piece instead.
 
-import { assembleWire, cast, getOC, makeCompound, makeVertex, type Edge, type Face, type Shape3D } from "replicad";
+import { assembleWire, cast, getOC, makeCompound, makeVertex, measureArea, type Edge, type Face, type Shape3D } from "replicad";
 import type { Vec3 } from "../doc/types";
 import { add, dist, dot, norm, scale } from "../geom";
-import { subShapes } from "./health";
+import { subShapes, validNow } from "./health";
 import { quickVolume } from "./ocFree";
 import { looseBox, sizeOf as looseSize } from "./faceEdit";
 
@@ -221,6 +221,23 @@ function cone(apex: Vec3, e: Edge): Face[] {
   }
 }
 
+/** The edges end to end round one loop, each with its ends in the loop's order; null if they don't make one loop. */
+function loopOf(edges: Edge[], tol: number): { e: Edge; a: Vec3; b: Vec3 }[] | null {
+  if (!edges.length) return null;
+  const left = [...edges];
+  const first = left.shift()!;
+  const out = [{ e: first, a: tup(first.startPoint), b: tup(first.endPoint) }];
+  while (left.length) {
+    const at = out[out.length - 1].b;
+    const k = left.findIndex((x) => dist(tup(x.startPoint), at) < tol || dist(tup(x.endPoint), at) < tol);
+    if (k < 0) return null;
+    const x = left.splice(k, 1)[0];
+    const forward = dist(tup(x.startPoint), at) < tol;
+    out.push({ e: x, a: forward ? tup(x.startPoint) : tup(x.endPoint), b: forward ? tup(x.endPoint) : tup(x.startPoint) });
+  }
+  return dist(out[out.length - 1].b, out[0].a) < tol ? out : null;
+}
+
 /** The point of the edge nearest p. */
 function foot(e: Edge, p: Vec3): Vec3 {
   const oc = getOC();
@@ -422,92 +439,186 @@ export function raiseFaces(body: Shape3D, faces: Face[], d: number): Shape3D {
   const patch = makeCompound(faces.map((f) => f.clone()));
   // (Cut back to one another, its pieces sewn into one: the lines where they were cut, a hair apart at their ends, made
   // one - what is left over of either closed at the edge below, below.)
-  const far = joinedUp(moved(faces, d, patch, D), Math.max(t * 1e-4, tol * 10));
-  if (!far.length) throw new Error(out ? "These faces can't be moved out that far - try a smaller distance" : "These faces can't be moved in that far - try a smaller distance");
-  // The moved copy's outline: each drawn edge's copy, and the curves round the body's edges between them.
-  const farRim = freeEdges(far);
-  const close = Math.max(t * 1e-3, tol * 10);
-  const walls: Face[] = [];
-  const used = new Set<Edge>();
-  // Where the outline crosses an edge between two of the faces (an end two of its edges share, on different faces):
-  // there a copy may stop short of its drawn edge (cut back where the moved faces met), or the copies go round the
-  // edge (a curve between them). What is left round each crossing is closed there.
-  const ends: Vec3[] = [];
-  rim.forEach(({ e, f }, i) => {
-    for (const p of [tup(e.startPoint), tup(e.endPoint)])
-      if (rim.some((r, j) => j !== i && !r.f.wrapped.IsSame(f.wrapped) && (dist(tup(r.e.startPoint), p) < close || dist(tup(r.e.endPoint), p) < close)) && !ends.some((q) => dist(q, p) < close)) ends.push(p);
+  const join = Math.max(t * 1e-4, tol * 10);
+  const sharp = joinedUp(moved(faces, d, patch, D), join);
+  if (!sharp.length) throw new Error(out ? "These faces can't be moved out that far - try a smaller distance" : "These faces can't be moved in that far - try a smaller distance");
+  // The skins, the corners and all, put to the moved faces and onto the body.
+  const assemble = (far: Face[], strict = false): Shape3D => {
+    if (!far.length) throw new Error(out ? "These faces can't be moved out that far - try a smaller distance" : "These faces can't be moved in that far - try a smaller distance");
+    // The drawn outline and the moved copy's, each in order round the patch.
+    const close = Math.max(t * 1e-3, tol * 10);
+    const rimLoop = loopOf(rim.map((r) => r.e), close);
+    const farLoop = loopOf(freeEdges(far).map((r) => r.e), close);
+    if (!rimLoop || !farLoop) throw new Error("Raise / Sink takes a patch with one outline - one without holes in it (a ring: raise its pieces one at a time)");
+    const faceOf = (e: Edge) => rim.find((r) => r.e === e)!.f;
+    const walls: Face[] = [];
+    const used = new Set<Edge>();
+    // Round the drawn outline: each drawn edge's copy, the skin between them square to the faces - from the part of the
+    // drawn edge the copy is moved from (all of it, unless the copy was cut back at an end: where the moved faces met,
+    // or a round between them). What is left between one skin and the next - drawn pieces whose copies were cut away
+    // (a whole piece, short, near a corner), and pieces of the copy's outline that are no drawn edge's copy (round an
+    // edge of the body, or a corner's round) - is closed after.
+    type Wall = { rimA: Vec3; rimB: Vec3; farA: Vec3; farB: Vec3; copy: Edge };
+    type Bit = { wall: Wall } | { e: Edge; a: Vec3; b: Vec3; f: Face };
+    const seq: Bit[] = [];
+    for (const { e, a, b } of rimLoop) {
+      const f = faceOf(e);
+      // Its copy: the edge of the moved patch through a point of it moved square out (in) by the distance.
+      let copy: Edge | undefined;
+      for (const s of [0.5, 0.3, 0.7, 0.1, 0.9]) {
+        const p = tup(e.pointAt(s));
+        const q = add(p, scale(norm(tup(f.normalAt(p))), d));
+        copy = farLoop.find((g) => !used.has(g.e) && distTo(g.e, q) < close)?.e;
+        if (copy) break;
+      }
+      if (!copy) {
+        seq.push({ e, a, b, f });
+        continue;
+      }
+      used.add(copy);
+      const cs = [tup(copy.startPoint), tup(copy.endPoint)];
+      const feet = cs.map((c) => foot(e, c));
+      const cuts = feet.filter((q) => dist(q, a) > close && dist(q, b) > close);
+      const parts = cuts.length ? cutAt(e, cuts) : [e];
+      const ends = (x: Edge) => [tup(x.startPoint), tup(x.endPoint)];
+      const mid = parts.find((x) => feet.every((q) => ends(x).some((r) => dist(q, r) < close))) ?? e;
+      walls.push(...wall(mid, copy));
+      // (Its ends in the outline's order: the one nearer where the drawn edge begins first.)
+      const k = dist(feet[0], a) <= dist(feet[1], a) ? 0 : 1;
+      const w: Wall = { rimA: feet[k], rimB: feet[1 - k], farA: cs[k], farB: cs[1 - k], copy };
+      const partFrom = (p: Vec3, q: Vec3) => parts.find((x) => x !== mid && ends(x).some((r) => dist(r, p) < close) && ends(x).some((r) => dist(r, q) < close));
+      if (dist(a, w.rimA) > close) {
+        const x = partFrom(a, w.rimA);
+        if (!x) throw new Error("cut");
+        seq.push({ e: x, a, b: w.rimA, f });
+      }
+      seq.push({ wall: w });
+      if (dist(w.rimB, b) > close) {
+        const x = partFrom(w.rimB, b);
+        if (!x) throw new Error("cut");
+        seq.push({ e: x, a: w.rimB, b, f });
+      }
+    }
+    const wallsAt = seq.flatMap((x, i) => ("wall" in x ? [i] : []));
+    if (!wallsAt.length) throw new Error(out ? "Raised that far, the faces pass over their own outline - try a smaller distance" : "Sunk that far, the faces pass under their own outline - try a smaller distance");
+    // The copy's outline goes round the same way as the drawn one, or the other: which way, by where the copies are.
+    const n = farLoop.length;
+    const at = (x: Edge) => farLoop.findIndex((g) => g.e === x);
+    const wallOf = (i: number) => (seq[i] as { wall: Wall }).wall;
+    let ahead = 0;
+    for (let k = 0; k < wallsAt.length; k++) {
+      const i0 = at(wallOf(wallsAt[k]).copy);
+      const i1 = at(wallOf(wallsAt[(k + 1) % wallsAt.length]).copy);
+      if (i0 !== i1) ahead += (i1 - i0 + n) % n <= n / 2 ? 1 : -1;
+    }
+    const step = ahead >= 0 ? 1 : n - 1;
+    // Between one skin and the next: closed with ruled faces, each straight from a point to a curve - the drawn pieces
+    // there from the copy's end above them, and the copy's pieces from a point of the drawn ones (where they go from one
+    // face of the body to the next, if they do). (One face over the lot, twisted from one face of the body to the
+    // other, bulged out past the body's corner; a fan of filled faces took the kernel seconds to check.)
+    for (let k = 0; k < wallsAt.length; k++) {
+      const i = wallsAt[k];
+      const j = wallsAt[(k + 1) % wallsAt.length];
+      const w0 = wallOf(i);
+      const w1 = wallOf(j);
+      const drawn: { e: Edge; a: Vec3; b: Vec3; f: Face }[] = [];
+      for (let q = (i + 1) % seq.length; q !== j; q = (q + 1) % seq.length) drawn.push(seq[q] as { e: Edge; a: Vec3; b: Vec3; f: Face });
+      const copyBits: Edge[] = [];
+      if (wallsAt.length > 1 || at(w0.copy) !== at(w1.copy)) {
+        for (let q = (at(w0.copy) + step) % n; q !== at(w1.copy); q = (q + step) % n) {
+          if (used.has(farLoop[q].e)) throw new Error("order");
+          copyBits.push(farLoop[q].e);
+        }
+      } else for (let q = (at(w0.copy) + step) % n; q !== at(w0.copy); q = (q + step) % n) copyBits.push(farLoop[q].e);
+      if (!drawn.length && !copyBits.length) continue;
+      // The point the copy's pieces are closed from: where the drawn ones go onto another face, else where they begin.
+      let split = drawn.findIndex((x, q) => q > 0 && !x.f.wrapped.IsSame(drawn[q - 1].f.wrapped));
+      if (split < 0) split = 0;
+      const v = drawn.length ? (split === 0 ? drawn[0].a : drawn[split].a) : w0.rimB;
+      drawn.forEach((x, q) => walls.push(...cone(q < split ? w0.farB : w1.farA, x.e)));
+      for (const g of copyBits) walls.push(...cone(v, g));
+    }
+    const others = body.faces.filter((g) => !faces.some((f) => f.wrapped.IsSame(g.wrapped)));
+    const made = [...walls, ...far];
+    // (A rounded try: none of what it makes a sliver - two of its pieces all but meeting near a crossing left one, hair
+    // thin, on a plate's edge among many holes. The sharp one is the last way, as it comes.)
+    if (strict) {
+      const areas = made.map((f) => measureArea(f));
+      const total = areas.reduce((a, b) => a + b, 0);
+      if (areas.some((a) => a < total * 1e-4)) throw new Error("sliver");
+    }
+    const sewTol = Math.max(t * 1e-4, tol * 10);
+    // Sewn on along the drawn outline - unless it would run into the body elsewhere.
+    if (!runsInto(made, far, body, out, Math.max(t * 1e-3, tol * 100))) {
+      const whole = sewn([...others.map((f) => f.wrapped), ...made.map((f) => f.wrapped)], sewTol);
+      if (whole) return whole;
+    }
+    // Put on (taken off) as a piece: the patch, its copy and the skin between, closed.
+    const piece = sewn([...faces.map((f) => f.wrapped), ...made.map((f) => f.wrapped)], sewTol);
+    if (!piece) throw new Error(out ? "The raised faces don't close up into a piece - try a smaller distance" : "The sunk faces don't close up into a piece - try a smaller distance");
+    const result = (out ? body.fuse(piece) : body.cut(piece)) as Shape3D;
+    const solids = subShapes(result, "SOLID");
+    if (solids.length !== 1) throw new Error(out ? "Raised, it would come apart from the body" : "Sunk that far, it would cut the body in two - try a smaller distance");
+    return cast(solids[0]) as Shape3D;
+  };
+  // Where two of the moved faces were cut back to one another (raised into a corner, sunk under an outer edge) they
+  // meet in a crease. Rounded as the kernel rounds them the other way round (sunk into a corner, raised over an edge:
+  // the moved faces part there, and a round closes the gap): moved further by a radius, cut back sharp, and moved back
+  // by it - going back, the faces at the crease part, and the kernel rounds it (round the corner where three meet, a
+  // ball). The radius the distance; where the outline's pieces near the corner are too short for that (cut back so far
+  // that one has nothing left to put a skin to), half, a quarter - and sharp as the last way. (Rounded with a fillet
+  // afterwards, the kernel failed where the creases end against the skins.)
+  if (creaseCount(sharp)) {
+    const way = Math.sign(d);
+    for (const k of [1, 0.5, 0.25]) {
+      const r = t * k;
+      let back: Face[] | null = null;
+      try {
+        back = offsetFaces(joinedUp(moved(faces, d + way * r, patch, D), join), -way * r);
+      } catch {
+        back = null;
+      }
+      if (!back || creaseCount(back)) continue;
+      try {
+        // (Made, and checked: rounded, a pocket under a plate's edge among many holes came out broken - not an error.)
+        const got = assemble(back, true);
+        if (validNow(got.wrapped)) return got;
+      } catch {
+        // a smaller round
+      }
+    }
+  }
+  return assemble(sharp);
+}
+
+/** How many edges two of the faces share at an angle (not one rounding into the next). */
+function creaseCount(far: Face[]): number {
+  let n = 0;
+  far.forEach((fa, i) => {
+    for (const e of fa.edges) {
+      const fb = far.find((g, j) => j > i && g.edges.some((x) => x.wrapped.IsSame(e.wrapped)));
+      if (!fb) continue;
+      const m = tup(e.pointAt(0.5));
+      if (dot(norm(tup(fa.normalAt(m))), norm(tup(fb.normalAt(m)))) < Math.cos((5 * Math.PI) / 180)) n++;
+    }
   });
-  // Round each: the pieces of drawn edge whose copies were cut away (each with the end of its copy above where it was
-  // cut), and the rest of the copies' outline there.
-  const corners = ends.map((v) => ({ v, parts: [] as { part: Edge; top: Vec3 }[], rest: [] as Edge[] }));
-  const cornerAt = (p: Vec3) => corners.find((c) => dist(c.v, p) < close);
-  for (const { e, f } of rim) {
-    // Its copy: the edge of the moved patch through a point of it moved square out (in) by the distance.
-    let copy: Edge | undefined;
-    for (const s of [0.5, 0.3, 0.7, 0.1, 0.9]) {
-      const p = tup(e.pointAt(s));
-      const q = add(p, scale(norm(tup(f.normalAt(p))), d));
-      copy = farRim.find((g) => !used.has(g.e) && distTo(g.e, q) < close)?.e;
-      if (copy) break;
-    }
-    if (!copy) throw new Error(out ? "Raised that far, the faces pass over their own outline - try a smaller distance" : "Sunk that far, the faces pass under their own outline - try a smaller distance");
-    used.add(copy);
-    // The part of the drawn edge the copy is moved from (all of it, unless the copy was cut back at an end): the skin
-    // between them goes square out. The part whose copy was cut away goes to the crossing at its end.
-    const e0 = tup(e.startPoint);
-    const e1 = tup(e.endPoint);
-    const cs = [tup(copy.startPoint), tup(copy.endPoint)];
-    const feet = cs.map((c) => foot(e, c));
-    const cuts = feet.filter((q) => dist(q, e0) > close && dist(q, e1) > close);
-    const parts = cuts.length ? cutAt(e, cuts) : [e];
-    const between = (x: Edge) => feet.every((q) => dist(q, tup(x.startPoint)) < close || dist(q, tup(x.endPoint)) < close);
-    const mid = parts.find(between) ?? e;
-    walls.push(...wall(mid, copy));
-    for (const x of parts) {
-      if (x === mid) continue;
-      const v = [tup(x.startPoint), tup(x.endPoint)].map(cornerAt).find(Boolean);
-      if (!v) throw new Error("The moved faces were cut back away from where the outline crosses an edge - try a smaller distance");
-      // (The copy's end above where it was cut: the one whose foot this piece ends at.)
-      const k = feet.findIndex((q) => [x.startPoint, x.endPoint].map(tup).some((r) => dist(r, q) < close));
-      v.parts.push({ part: x, top: cs[k >= 0 ? k : 0] });
-    }
+  return n;
+}
+
+/** The faces (joined as one) moved by d square to themselves, the kernel rounding where they part; null if it can't. */
+function offsetFaces(faces: Face[], d: number): Face[] | null {
+  const oc = getOC();
+  const off = new oc.BRepOffsetAPI_MakeOffsetShape();
+  const progress = new oc.Message_ProgressRange();
+  try {
+    off.PerformByJoin(shellOf(faces) as never, d, 1e-6, oc.BRepOffset_Mode.BRepOffset_Skin, false, false, oc.GeomAbs_JoinType.GeomAbs_Arc, false, progress);
+    if (!off.IsDone()) return null;
+    const s = cast(off.Shape()) as Shape3D;
+    return subShapes(s, "SHELL").length === 1 ? s.faces : null;
+  } catch {
+    return null;
+  } finally {
+    off.delete();
+    progress.delete();
   }
-  // The rest of the copies' outline: round an edge of the body the outline crosses, or between where two copies were
-  // cut back - to the crossing it is nearest.
-  for (const { e: g } of farRim) {
-    if (used.has(g)) continue;
-    const a = tup(g.startPoint);
-    const b = tup(g.endPoint);
-    let v: (typeof corners)[number] | undefined;
-    let best = Infinity;
-    for (const c of corners) {
-      const da = dist(c.v, a);
-      const db = dist(c.v, b);
-      if (da < t * 2.5 && db < t * 2.5 && da + db < best) (best = da + db), (v = c);
-    }
-    if (!v) throw new Error("The moved faces' outline didn't close up round the edge they cross - try a smaller distance");
-    v.rest.push(g);
-  }
-  // Closed with ruled faces, each straight from a point to a curve: from the copy's end down to the piece cut away
-  // below it, and from the crossing up to the rest. (One face over the lot, twisted from one face of the body to the
-  // other, bulged out past the body's corner; a fan of filled faces took the kernel seconds to check.)
-  for (const c of corners) {
-    for (const { part, top } of c.parts) walls.push(...cone(top, part));
-    for (const g of c.rest) walls.push(...cone(c.v, g));
-  }
-  const others = body.faces.filter((g) => !faces.some((f) => f.wrapped.IsSame(g.wrapped)));
-  const made = [...walls, ...far];
-  const sewTol = Math.max(t * 1e-4, tol * 10);
-  // Sewn on along the drawn outline - unless it would run into the body elsewhere.
-  if (!runsInto(made, far, body, out, Math.max(t * 1e-3, tol * 100))) {
-    const whole = sewn([...others.map((f) => f.wrapped), ...made.map((f) => f.wrapped)], sewTol);
-    if (whole) return whole;
-  }
-  // Put on (taken off) as a piece: the patch, its copy and the skin between, closed.
-  const piece = sewn([...faces.map((f) => f.wrapped), ...made.map((f) => f.wrapped)], sewTol);
-  if (!piece) throw new Error(out ? "The raised faces don't close up into a piece - try a smaller distance" : "The sunk faces don't close up into a piece - try a smaller distance");
-  const result = (out ? body.fuse(piece) : body.cut(piece)) as Shape3D;
-  const solids = subShapes(result, "SOLID");
-  if (solids.length !== 1) throw new Error(out ? "Raised, it would come apart from the body" : "Sunk that far, it would cut the body in two - try a smaller distance");
-  return cast(solids[0]) as Shape3D;
 }

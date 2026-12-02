@@ -123,3 +123,12 @@ body #right-col.inpw-menu-open {
   box-sizing: border-box;
 }
 
+
+/* Remove redundant dropdown category heading */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-sheet.sn-kids
+> .sn-group:first-child > .sn-group-cap {
+  display: none !important;
+}
+

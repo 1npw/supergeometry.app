@@ -2707,7 +2707,7 @@ const SAME: Record<string, string> = {
   modify: "fillet",
   combine: "union",
   create: "extrude",
-  more: "printShare",
+  more: "bimMaterials",
   "sk-draw": "sk-line",
   "sk-modify": "sk-fillet",
   "sk-transform": "sk-move",

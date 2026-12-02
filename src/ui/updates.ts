@@ -27,6 +27,10 @@ export const UPDATES: Update[] = [
       "A project opens at once, as it was last built on this device - to look at, turn and pick from - while it is built again behind (needed to edit it). A phone took as long to show a part it had shown before as to build it the first time.",
       "Undo and Redo put back the model as it was built a moment ago, at once - not built again from the step the change was on (an early step's change undone rebuilt everything after it).",
       "The bottom line shows the BETA tag on tools still being tried out - Freeform Face, Connect, Wrap & Emboss, Project as Edge, More > BIM > Assemblies - as their menus and History already did.",
+      "A Fillet or Chamfer the geometry engine never finishes (a thin curved rim rounded almost its whole width could go on for many minutes, the project never opening) is given up on after a minute: the rest of the model is built and the step says so, to change or delete.",
+      "Freeform: Shell on an open shape that has a Thickness shells the thick body (it shelled the bare sheet). A mirrored shape with a Thickness keeps its wall on the right side when it is stretched afterwards, and the wall keeps its thickness.",
+      "Edit Freeform: Thickness or Symmetry turned off in an edit stays off after the project is saved and opened again. Fill Hole keeps the sharp edges. Deleting a face is a step Undo takes back.",
+      "Freeform: two faces touching only at a corner are no longer extruded together, and the last edge loop of a ring two faces wide is no longer removed (both left a broken shape without saying so).",
     ],
   },
   {

@@ -65,6 +65,8 @@ const TWIST_START = 0.35;
 const TWIST_REACH = 32;
 
 interface Tracked {
+  penBarrel?: boolean;
+
   id: number;
   type: ToolPointer["type"];
   x0: number;
@@ -155,6 +157,11 @@ export class InputRouter {
     }
     const [x, y] = this.local(e);
     const t: Tracked = { id: e.pointerId, type, x0: x, y0: y, x, y, button: e.button, shift: e.shiftKey, at: e.timeStamp };
+
+    t.penBarrel =
+      type === "pen" &&
+      (e.button === 2 || (e.buttons & 2) !== 0);
+
     this.pointers.set(e.pointerId, t);
 
     if (type === "touch" && this.pointers.size === 2) {
@@ -176,6 +183,19 @@ export class InputRouter {
 
     // Mouse: which drags turn, move and zoom the view is a setting (Settings > Mouse). As it comes: right-drag
     // orbits, middle-drag (or shift+right) pans, alt+left orbits (trackpads).
+
+    // S Pen barrel button: navigation instead of drawing.
+    if (t.penBarrel) {
+      clearTimeout(this.holdTimer);
+      this.held = false;
+      this.modifiers = false;
+      this.hoverAt = null;
+      this.navBase = null;
+      this.mode = "rpending";
+      e.preventDefault();
+      return;
+    }
+
     const nav = type === "mouse" ? mouseDrag(settings.value.mouse, e.button, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey }) : null;
     if (nav) {
       // Right button: a drag orbits, a click is a "context" action (decided on move/up).
@@ -256,7 +276,9 @@ export class InputRouter {
     }
     switch (this.mode) {
       case "rpending":
-        if (Math.hypot(x - t.x0, y - t.y0) >= TAP_SLOP.mouse) this.mode = "orbit";
+        if (Math.hypot(x - t.x0, y - t.y0) >= TAP_SLOP[t.type]) {
+          this.mode = t.penBarrel && t.shift ? "pan" : "orbit";
+        }
         return;
       case "pending": {
         if (Math.hypot(x - t.x0, y - t.y0) < TAP_SLOP[t.type]) return;

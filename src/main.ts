@@ -52,3 +52,6 @@ import "./inpw/pro/dropdowns.css";
 
 import { initTimeline } from "./inpw/pro/timeline";
 initTimeline();
+
+import { initPenDebug } from "./inpw/penDebug";
+initPenDebug();

@@ -1378,6 +1378,8 @@ export const DEMOS: Record<string, Demo> = {
         s.face([q(8.4, 5.2), q(12.4, 7.2), q(8.4, 9.2)], "#ffffff", { flat: true, layer: 9, edge: false });
         s.line(q(2, 1.6), q(18, 1.6), "#9aa3b2", false, 1.6, 9);
         s.line(q(2, 1.6), q(2 + 16 * span(t, 0.45, 0.95), 1.6), "#2f7bff", false, 2.4, 9.5);
+        // (On air: a red LIVE mark in the screen's corner, its dot blinking.)
+        s.text(q(5.6, 9.6), `${Math.floor(t * 12) % 2 ? "●" : "○"} LIVE`, "#ff5a5a");
       }
     }
   },

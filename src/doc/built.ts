@@ -11,9 +11,9 @@ import type { Feature, ProjectDoc } from "./types";
 const DB = "supergeometry-built";
 const STORE = "built";
 /** The most projects with a build kept (the ones opened last). */
-const MOST = 24;
+const MOST = 12;
 /** Bigger than this (the meshes' bytes) is not kept: writing it would hold the page up longer than building helps. */
-const MOST_BYTES = 96 * 1024 * 1024;
+const MOST_BYTES = 48 * 1024 * 1024;
 
 interface Kept {
   key: string;
@@ -95,7 +95,12 @@ export async function keepBuilt(project: string, key: string, result: RegenResul
   let bytes = 0;
   for (const b of result.bodies) bytes += b.positions.byteLength + b.normals.byteLength + b.indices.byteLength + b.edgePositions.byteLength;
   if (bytes > MOST_BYTES) return void (await forgetBuilt(project));
-  await ask("readwrite", (s) => s.put({ key, at: Date.now(), result } satisfies Kept, project));
+  // (No room for it: the project's saves come first - the builds kept are let go, this one not kept.)
+  const put = await ask("readwrite", (s) => s.put({ key, at: Date.now(), result } satisfies Kept, project));
+  if (put === null) {
+    for (const k of Object.keys(readIndex())) await ask("readwrite", (s) => s.delete(k));
+    return writeIndex({});
+  }
   const ix = readIndex();
   ix[project] = Date.now();
   const old = Object.entries(ix).sort((x, y) => y[1] - x[1]).slice(MOST);

@@ -944,6 +944,9 @@ export class App implements AppContext {
     const steps = JSON.stringify([this.store.doc.features, this.store.doc.variables]);
     // (Only the project's own model: one a tool is trying out is not the project's.)
     if (this.result && this.result === this.made && !this.regenerating && steps === this.madeFor) return this.apply(this.result, this.store.doc.features);
+    // (The same while a project just opened is shown as last built, its build under way behind: a body hidden or
+    // renamed then is shown so at once, and the build is not asked for again.)
+    if (this.result && this.quietBuild && steps === this.madeFor) return this.apply(this.result, this.store.doc.features);
     this.madeFor = steps;
     void this.regenerate();
   }
@@ -1060,10 +1063,7 @@ export class App implements AppContext {
   private async regenerate(): Promise<void> {
     const features = this.store.doc.features;
     // (A change asked for while the project just opened is built behind what is shown: it is waited for - said so.)
-    if (this.quietBuild) {
-      this.quietBuild = false;
-      if (this.kernel.busy) this.kernel.onBusy?.(true);
-    }
+    this.endQuiet();
     this.regenerating++;
     // A build that may be too much for the page - the first of a project just opened, or one with a file in it that
     // has not been built yet - is marked as under way. If the page dies in it, the next start finds the mark.
@@ -1089,11 +1089,15 @@ export class App implements AppContext {
       this.apply(r, features);
       this.builtOnce = true;
       this.quietBuild = false;
+      clearInterval(this.quietWatch);
       for (const id of files) this.builtFiles.add(id);
       if (own) this.keepBuiltSoon(r);
     }
     // (Not made - stopped, or overtaken: the next change asks again, whatever it is.)
-    else this.madeFor = "";
+    else {
+      this.madeFor = "";
+      this.endQuiet();
+    }
     // Built: what is left is drawing it. The mark says so, and goes once a frame or two have been drawn - or a
     // moment later where frames are not being drawn (the page out of sight), or when the page is put out of sight.
     // (Stopped before it was made: no build is under way, and none died.)
@@ -1121,15 +1125,35 @@ export class App implements AppContext {
    */
   private async showKept(features: readonly Feature[]): Promise<void> {
     const id = this.projectId;
-    if (!id) return;
+    // (Bodies a folder is still waiting for are filed by the build itself.)
+    if (!id || this.quietBuild || this.store.doc.folders?.some((f) => f.fresh?.length)) return;
     const kept = await builtFor(id, builtKey(this.store.doc, features));
-    // (Built meanwhile, changed, or another project opened: not this.)
-    if (!kept || this.builtOnce || this.store.doc.features !== features || this.projectId !== id) return;
-    this.apply(kept, features);
+    // (Built meanwhile, changed, another project opened, or no build under way to take its place: not this.)
+    if (!kept || this.builtOnce || this.quietBuild || !this.regenerating || this.store.doc.features !== features || this.projectId !== id) return;
+    // Its meshes under keys no engine gives (theirs count up from 1): the build's own, the same bodies under the
+    // same numbers, are drawn afresh - not taken for these. And nothing of it taken into the project (curves the
+    // engine moved, patterns used whole): the build brings those.
+    const shown: RegenResult = { ...kept, bodies: kept.bodies.map((b) => ({ ...b, key: --this.keptKey })), sketchEntities: undefined, whole: undefined };
+    this.apply(shown, features);
     this.quietBuild = true;
     this.shownKept = true;
     this.kernel.onBusy?.(false);
     this.view.fitAll(false);
+    // Anything else asked of the engine meanwhile (a tool's preview, an export) waits behind the build: said, then.
+    clearInterval(this.quietWatch);
+    this.quietWatch = window.setInterval(() => {
+      if (!this.quietBuild) return clearInterval(this.quietWatch);
+      if (this.kernel.waiting > 1) this.endQuiet();
+    }, 300);
+  }
+  private keptKey = 0;
+  private quietWatch = 0;
+  /** The build behind a project shown as kept is waited for after all: the spinner, if the engine is at work. */
+  private endQuiet(): void {
+    if (!this.quietBuild) return;
+    this.quietBuild = false;
+    clearInterval(this.quietWatch);
+    if (this.kernel.busy) this.kernel.onBusy?.(true);
   }
 
   /** The project's build, kept on this device a moment after it is shown (when nothing else is under way). */
@@ -1137,11 +1161,18 @@ export class App implements AppContext {
   private keepBuiltSoon(r: RegenResult): void {
     const id = this.projectId;
     if (!id) return;
+    const features = this.store.doc.features;
     const key = builtKey(this.store.doc);
     clearTimeout(this.keepTimer);
-    this.keepTimer = window.setTimeout(() => {
-      if (this.result === r && this.projectId === id && !this.kernel.busy && builtKey(this.store.doc) === key) void keepBuilt(id, key, r);
-    }, 2000);
+    // (When the engine is at rest: tried again a few times while it is not.)
+    const tryKeep = (left: number) => {
+      this.keepTimer = window.setTimeout(() => {
+        if (this.projectId !== id || this.store.doc.features !== features) return;
+        if (this.kernel.busy) return void (left > 0 && tryKeep(left - 1));
+        void keepBuilt(id, key, r);
+      }, 2000);
+    };
+    tryKeep(5);
   }
 
   /** The mark a build left behind before this start, if the page died in it: read, and taken away, before anything is built now. */
@@ -2727,6 +2758,8 @@ export class App implements AppContext {
       await setCurrentProject(id);
     }
     this.projectId = id;
+    // (The first build was asked for before the project was known: shown as last built now, while the engine loads.)
+    if (!this.builtOnce) void this.showKept(this.store.doc.features);
     this.projectKept = (await libraryEntries()).some((e) => e.id === id);
     // The library's copy follows when the app goes to the background (the
     // autosave holds the newest state meanwhile, and is copied in at the next

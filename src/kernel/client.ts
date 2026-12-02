@@ -241,6 +241,11 @@ export class KernelClient {
   /** Told when the engine died and was started again (what was being made is not made). */
   onLost: (() => void) | null = null;
   /** Is anything being worked on, or waiting to be? (What the busy indicator is checked against.) */
+  /** How many things are asked of the engine and not yet answered. */
+  get waiting(): number {
+    return this.pending.size + (this.regenQueued ? 1 : 0);
+  }
+
   get busy(): boolean {
     return this.pending.size > 0 || this.regenRunning || !!this.regenQueued;
   }

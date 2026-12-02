@@ -1279,7 +1279,8 @@ async function run(features: Feature[], saved = false) {
     next.push(entry);
   }
   // (The project's own versions only - not a tool's previews; another project's let go, their bodies with them.)
-  if (saved && savedCache.length && savedCache !== next) {
+  // (And not the same version again - asked for twice at the start, after Play: it would take another's place.)
+  if (saved && savedCache.length && savedCache !== next && !(savedCache.length === next.length && savedCache[savedCache.length - 1].key === next[next.length - 1]?.key)) {
     const same = savedCache.some((e) => !!e.id && stepsNow.has(e.id));
     // (Fewer when the engine's memory is already high - a phone's, on a big project: one version back still undone at once.)
     const mb = (((getOC() as unknown as { wasmMemory?: { buffer: ArrayBuffer } }).wasmMemory?.buffer.byteLength ?? 0) / 2 ** 20);

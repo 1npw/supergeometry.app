@@ -99,6 +99,9 @@ export const icons = {
   fillet: svg('<path d="M4 20V10a6 6 0 0 1 6-6h10"/><path d="M4 20h16V4" stroke-dasharray="2 2.5"/>'),
   chamfer: svg('<path d="M4 20V10l6-6h10"/><path d="M4 20h16V4" stroke-dasharray="2 2.5"/>'),
   offsetEdge: svg('<path d="M4 18L20 6"/><path d="M4 12.5L14.5 4.6" stroke-dasharray="2.5 2"/><path d="M9 15.5l-2.2-3M15 11l-2.2-3"/>'),
+  // (Offset from Edge: a flat face, one of its edges drawn heavy, a dashed line across the face beside it and the
+  // distance between the two.)
+  offsetFromEdge: svg('<rect x="4" y="4.5" width="16" height="15" rx="1.2"/><path d="M4 19.5h16" stroke-width="3"/><path d="M4.3 9h15.4" stroke-dasharray="2.6 2.1"/><path d="M12 11v6.3M10.2 12.8L12 11l1.8 1.8M10.2 15.5l1.8 1.8 1.8-1.8" stroke-width="1.4"/>'),
   offsetFace: svg('<path d="M4 14l8 4 8-4M4 10l8 4 8-4-8-4z"/>'),
   union: svg('<circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/>'),
   subtract: svg('<circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5" stroke-dasharray="2 2"/>'),

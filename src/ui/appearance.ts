@@ -304,7 +304,7 @@ export function openAppearance(): void {
 
     for (const mode of ["super", "pro"] as const) {
       const b = button(
-        mode === "super" ? "Super Layout" : "Pro Layout",
+        mode === "super" ? "Super Layout" : "Super Pro",
         () => {
           save();
           setLayout(mode);
@@ -323,7 +323,7 @@ export function openAppearance(): void {
     const themeTitle = document.createElement("div");
     themeTitle.className = "sg-appearance-label";
     themeTitle.textContent = getLayout() === "pro"
-      ? "Pro Theme"
+      ? "Super Pro Theme"
       : "Super Theme";
 
     box.append(themeTitle);

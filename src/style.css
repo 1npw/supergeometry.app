@@ -7769,10 +7769,10 @@ body.headset .sn-compact .sn-end-btn.sn-exit {
   html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-    gap: 7px;
+    gap: 5px;
   }
   html[data-screen="phone"] .sn-sheet .sn-group-cap {
-    margin-bottom: 8px;
+    margin-bottom: 5px;
   }
 }
 /* (A phone either way up: the guide text is not under an open list; on a screen too short for the list and the buttons
@@ -7784,15 +7784,17 @@ body.sn-crowd #right-col {
   visibility: hidden;
 }
 
-/* A phone: a list's tools are buttons a finger finds - a big picture over its name, both in the middle of the cell
-   (they were a small picture and small text at the cell's left edge). A long name runs to a second line. */
+/* A phone: a list's tools are buttons a finger finds - a picture over its name, both in the middle of the cell
+   (they were a small picture and small text at the cell's left edge). A long name runs to a second line.
+   As low as a finger still finds surely (44: they were 64, and a list of nine stood over a third of the screen -
+   over two thirds of it with the phone on its side). */
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word {
   align-items: center;
   justify-content: center;
-  min-height: 64px;
-  padding: 8px 6px 7px;
-  font-size: 13.5px;
-  line-height: 1.2;
+  min-height: 44px;
+  padding: 4px 4px 4px;
+  font-size: 12px;
+  line-height: 1.15;
   white-space: normal;
   text-align: center;
   background: rgba(255, 255, 255, 0.06);
@@ -7802,13 +7804,13 @@ html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 3px;
   width: 100%;
 }
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn-icon,
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn-icon svg {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
 }
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn-icon {
   opacity: 1;
@@ -7817,20 +7819,31 @@ html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+/* (A tool still being tried out: its BETA mark small in the cell's other corner - under the name it made that cell,
+   and so its whole row, half as tall again.) */
+html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .beta-tag {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  margin: 0;
+  padding: 0 3px;
+  font-size: 7.5px;
+  line-height: 11px;
+}
 /* (Its "there is more under this" mark: in the cell's corner, out of the name's way.) */
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn-more {
   position: absolute;
-  top: 6px;
-  right: 8px;
-  font-size: 12px;
+  top: 3px;
+  right: 6px;
+  font-size: 11px;
 }
 /* (A choice with no picture - Center, 2 Points: just its name, a little lower.) */
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word:not(:has(.sn-icon)):not(:has(.sn-swatch)) {
-  min-height: 50px;
-  font-size: 14px;
+  min-height: 42px;
+  font-size: 13px;
 }
 html[data-screen="phone"] .sn-sheet .sn-group-cap {
-  font-size: 11.5px;
+  font-size: 10.5px;
 }
 /* A sketch's constraints: small buttons, five across, both rows (in use, to add) in view at once - the big ones ran
    to a scroll before what could be added. */
@@ -7864,12 +7877,16 @@ html[data-screen="phone"] .sn-sheet.sn-kids.sn-small .sn-group + .sn-group {
 }
 /* (A phone on its side: the list is a card over its word - its cells as wide as a finger.) */
 @media (orientation: landscape) {
+  /* (Low and many across: the screen is short there, and wide - a list of ten is two rows, not four.) */
+  html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  }
   html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word {
-    min-width: 88px;
-    min-height: 66px;
+    min-width: 76px;
+    min-height: 44px;
   }
   html[data-screen="phone"] .sn-sheet.sn-kids {
-    max-width: min(100%, 520px);
+    max-width: min(100%, 560px);
   }
 }
 /* A group's other tools, under the pick's own: a quieter part of the same list. */
@@ -7877,6 +7894,11 @@ html[data-screen="phone"] .sn-sheet.sn-kids.sn-small .sn-group + .sn-group {
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+/* (A phone: closer together - Create's two parts, nine tools, are all in view without a scroll.) */
+html[data-screen="phone"] .sn-sheet.sn-kids:not(.sn-small) .sn-group + .sn-group {
+  margin-top: 7px;
+  padding-top: 6px;
 }
 /* (Its buttons are as clear as the ones above: they can be used. They were drawn darker, and read as switched off.) */
 /* A phone: a passing note comes up under the top bar - along the bottom it lay on the guide text. */

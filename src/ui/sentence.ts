@@ -1410,8 +1410,11 @@ export class Sentence {
     const room = lineWidth - frame;
     const compact = sheet.classList.contains("sn-small");
     const cell = Math.min(room, Math.max(widest, compact ? 56 : phone ? 92 : 84));
-    // (Up to five in one row; more than that, four across - a card, not a strip. Small buttons: five across.)
-    const fits = Math.max(1, Math.min(most <= 5 || compact ? 5 : 4, Math.floor((room + gap) / (cell + gap))));
+    // (Up to five in one row; more than that, four across - a card, not a strip. Small buttons: five across.
+    // A phone on its side: as many across as there is room for, to six - the screen is short there and wide, and
+    // ten tools four across ran to a third row and a scroll.)
+    const low = phone && window.innerHeight <= 500;
+    const fits = Math.max(1, Math.min(low ? 6 : most <= 5 || compact ? 5 : 4, Math.floor((room + gap) / (cell + gap))));
     const rows = Math.ceil(most / fits);
     const cols = Math.max(1, Math.ceil(most / rows));
     const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);

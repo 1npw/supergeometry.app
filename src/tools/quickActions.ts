@@ -81,39 +81,40 @@ export interface QuickPlace {
  * round face's Thread, a face's, an edge's, a body's or a point's Move, a flat face's Extrude right after it, then
  * rounding and bevelling. Color and Fade always last, after the tools named here and those not (see `LAST`).
  */
-const MORE_ORDER: string[][] = [
-  ["thread"],
-  ["move", "moveVertex"],
-  ["extrude"],
-  ["moveBody"],
-  ["fillet"],
-  ["chamfer"],
-  ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"],
-  ["plane", "planePerp", "planeEdge"],
-  ["split"],
-  ["shell"],
-  ["scale"],
-  ["loft"],
-  ["revolve"],
-  ["sweep"],
-  ["faceFreeform", "editFreeform", "freeform"],
-  ["pattern"],
-  ["mirror"],
-  ["rotate"],
-  ["translate"],
-  ["replace"],
-  ["projs", "proje"],
-  ["hole"],
-  ["lip"],
-  ["boss"],
-  ["snap"],
-  ["axis"],
-  ["connect"],
+const MORE_GROUPS: string[][][] = [
+  // What changes the thing picked, where it is.
+  [["thread"], ["move", "moveVertex"], ["extrude"], ["moveBody"], ["fillet"], ["chamfer"], ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"]],
+  // Cutting it, hollowing it, its size.
+  [["plane", "planePerp", "planeEdge"], ["split"], ["shell"], ["thick"], ["scale"]],
+  // A body made from it.
+  [["loft"], ["revolve"], ["sweep"], ["faceFreeform", "editFreeform", "freeform"]],
+  // Copies of it, and where it stands.
+  [["pattern"], ["mirror"], ["rotate"], ["translate"]],
+  // A face for another, lines from it.
+  [["replace"], ["projs", "proje"]],
+  // A part's own features.
+  [["hole"], ["lip"], ["boss"], ["snap"]],
+  // The rest (and whatever is not named here).
+  [["axis"], ["connect"]],
 ];
+const MORE_ORDER: string[][] = MORE_GROUPS.flat();
 const MORE_PLACE = new Map(MORE_ORDER.flatMap((ids, i) => ids.map((id) => [id, i] as const)));
+/** Which group a place in the order is in (the groups stand apart under More, a grey line between them). */
+const GROUP_OF_PLACE: number[] = MORE_GROUPS.flatMap((g, gi) => g.map(() => gi));
 /** The very last under More, in this order: how a body looks, after all that changes it. (Named in the order above,
  * a tool it did not name came after them.) */
 const LAST = ["color", "opacity"];
+
+/** A tool's place under More: by the order above; one it does not name, after them all; Color and Fade last. */
+function placeUnderMore(it: ToolItem): number {
+  if (LAST.includes(it.id)) return MORE_ORDER.length + 1 + LAST.indexOf(it.id);
+  return MORE_PLACE.get(it.id === "patl" || it.id === "patc" ? "pattern" : it.id) ?? MORE_ORDER.length;
+}
+/** ... and its group: those of the order, the last of them for a tool not named, and one more for Color and Fade. */
+function groupUnderMore(it: ToolItem): number {
+  const place = placeUnderMore(it);
+  return place > MORE_ORDER.length ? MORE_GROUPS.length : (GROUP_OF_PLACE[place] ?? MORE_GROUPS.length - 1);
+}
 
 /**
  * How often each tool has been started from these buttons, kept on this device only: the ones used most are
@@ -225,7 +226,7 @@ export class QuickActions {
       rest.splice(rest.indexOf(pats[1]), 1);
     }
     // Each in its place (a sort that keeps the order of those it has no place for).
-    const rankOf = (it: ToolItem) => (LAST.includes(it.id) ? MORE_ORDER.length + 1 + LAST.indexOf(it.id) : (MORE_PLACE.get(it.id === "patl" || it.id === "patc" ? "pattern" : it.id) ?? MORE_ORDER.length));
+    const rankOf = placeUnderMore;
     const sorted = rest.map((it, i) => ({ it, i })).sort((a, b) => rankOf(a.it) - rankOf(b.it) || a.i - b.i).map((x) => x.it);
     rest.splice(0, rest.length, ...sorted);
     // (Just one more: it is a button of the row, before Delete - a More that opens a single button is a tap wasted. Not
@@ -327,6 +328,23 @@ export class QuickActions {
       fitNames(grid);
       this.layout();
     };
+    // The tools under More, group by group: a grey line across between one group and the next, each group starting
+    // a row of its own.
+    const grouped = (): HTMLElement[] => {
+      const out: HTMLElement[] = [];
+      let last = -1;
+      for (const it of rest) {
+        const g = groupUnderMore(it);
+        if (last >= 0 && g !== last) {
+          const line = document.createElement("div");
+          line.className = "quick-sep";
+          out.push(line);
+        }
+        last = g;
+        out.push(restButton(it));
+      }
+      return out;
+    };
     const grid = document.createElement("div");
     grid.className = "quick-rest";
     grid.hidden = true;
@@ -341,13 +359,13 @@ export class QuickActions {
       more.title = "Every other tool for this";
       more.setAttribute("aria-label", "More tools for this");
       more.innerHTML = `${icons.more ?? ""}<span>More</span>`;
-      for (const it of rest) grid.append(restButton(it));
+      grid.append(...grouped());
       more.addEventListener("click", (e) => {
         e.stopPropagation();
         // (Opened again after a list of choices was up in it - Color's: the tools again, as More says.)
         if (grid.hidden && chosen) {
           chosen = null;
-          grid.replaceChildren(...rest.map(restButton));
+          grid.replaceChildren(...grouped());
         }
         grid.hidden = !grid.hidden;
         more.classList.toggle("on", !grid.hidden);

@@ -7950,6 +7950,13 @@ html[data-screen="phone"] body.sentence-ui #toast {
 .quick-rest[hidden] {
   display: none;
 }
+/* Between two groups of tools under More: a grey line right across, the next group on a row of its own. */
+.quick-sep {
+  grid-column: 1 / -1;
+  height: 1px;
+  margin: 1px 4px;
+  background: rgba(255, 255, 255, 0.16);
+}
 .quick-rest .quick-action {
   border-color: rgba(255, 255, 255, 0.18);
   box-shadow: none;

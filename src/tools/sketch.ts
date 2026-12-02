@@ -75,6 +75,7 @@ import { dotMaterial, sketchToWorld } from "../view/viewport";
 import { FILL_KINDS, FILL_PREFIX, fillCurves, fillUnit, refill, regionAt, withoutFills } from "../sketch/fill";
 import { applyRepeats } from "../sketch/repeat";
 import { edgeRefOf, edgesOfFace, hitToSel, sourceFrame, sourcesOf, type AppContext, type Sel, type Tool } from "./tool";
+import { showGuide } from "../ui/toolDemo";
 
 export type SketchKind = Kind;
 type Kind =
@@ -163,6 +164,9 @@ function runsAlongside(a: Vec2, b: Vec2, from: Vec2, to: Vec2, minOff: number): 
 }
 
 /** The hint for a tool, as its chosen variant works. */
+/** A tool's name over its video guide, where it is not its id. */
+const GUIDE_NAMES: Partial<Record<Kind, string>> = { bodyDraw: "3D Sketch", patternLinear: "Linear pattern", patternCircular: "Circular pattern" };
+
 function hintOf(kind: Kind): string {
   if (kind === "arc" && memory.arc === "center") return "Tap the centre, then where the arc starts, then where it ends.";
   if (kind === "rect" && memory.rect === "center") return "Tap the centre, then a corner.";
@@ -1431,6 +1435,8 @@ export class SketchTool implements Tool {
   setKind(kind: Kind): void {
     // (3D Sketch put down: its line under way is done - kept as it is.)
     if (this.kind === "bodyDraw" && kind !== "bodyDraw") this.endBodyLine();
+    // The video guide for the tool picked up (none for Select, which every tool goes back to).
+    if (kind !== this.kind) showGuide(kind === "select" ? null : kind, GUIDE_NAMES[kind] ?? kind[0].toUpperCase() + kind.slice(1));
     // Phones: once a tool is picked the column shows just icons (names are back on the next sketch).
     document.body.classList.add("sketch-compact");
     // A shape tapped (its extrude arrow up) and then Project: its outline is what gets projected.

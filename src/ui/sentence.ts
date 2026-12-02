@@ -820,6 +820,8 @@ export class Sentence {
       ones = loose.map((w) => {
         const one = this.endButton(w.icon ?? "grid", w.label, () => (buzz(), w.run!()));
         one.classList.add("sn-all");
+        // (Which tool it is, for the video guide.)
+        one.dataset.demo = w.key;
         one.append(el("span", "sn-end-name", w.label));
         return one;
       });

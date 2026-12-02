@@ -34,6 +34,8 @@ interface Face {
   /** Drawn whichever way it faces (a sheet, a disc lying on a face). */
   flat: boolean;
   layer: number;
+  /** Seen through this outline only (a hollow, through its opening). */
+  clip?: V[];
 }
 interface Seg {
   a: V;
@@ -83,6 +85,7 @@ interface Look {
   layer?: number;
   edge?: boolean;
   flat?: boolean;
+  clip?: V[];
 }
 
 class Scene {
@@ -104,7 +107,7 @@ class Scene {
   private at = (p: V): V => (this.map ? this.map(p) : p);
 
   face(pts: V[], color: string, look: Look = {}): void {
-    this.faces.push({ pts: pts.map(this.at), color, alpha: look.alpha ?? 1, edge: look.edge ?? true, flat: look.flat ?? false, layer: look.layer ?? 0 });
+    this.faces.push({ pts: pts.map(this.at), color, alpha: look.alpha ?? 1, edge: look.edge ?? true, flat: look.flat ?? false, layer: look.layer ?? 0, clip: look.clip?.map(this.at) });
   }
   line(a: V, b: V, color = LINE, dash = false, w = 1.6, layer = 5): void {
     this.segs.push({ a: this.at(a), b: this.at(b), color, dash, w, layer });
@@ -159,7 +162,7 @@ class Scene {
     this.face(circle(c, r, z), color, { flat: true, layer: 1, ...look });
   }
   /** A side view turned round the upright axis from a0 to a1 degrees: [how far out, how high] along it. */
-  lathe(prof: V2[], a0: number, a1: number, color = GREY, n = 26, look: Look = {}): void {
+  lathe(prof: V2[], a0: number, a1: number, color = GREY, n = 26, look: Look = {}, ring?: V2): void {
     const steps = Math.max(1, Math.round((n * Math.abs(a1 - a0)) / 360));
     const at = (k: number, i: number): V => turn([prof[i][0], 0, prof[i][1]], lerp(a0, a1, k / steps));
     const zMid = prof.reduce((s, p) => s + p[1], 0) / prof.length;
@@ -167,7 +170,8 @@ class Scene {
       for (let i = 0; i + 1 < prof.length; i++) {
         let pts = [at(k, i), at(k + 1, i), at(k + 1, i + 1), at(k, i + 1)];
         const [n3, c] = [normalOf(pts), mid(pts)];
-        const outward = Math.abs(n3[2]) > 0.95 ? n3[2] * (c[2] - zMid) : n3[0] * c[0] + n3[1] * c[1];
+        // (A ring - a closed side view away from the axis: out is away from the middle of its bar, there.)
+        const outward = ring ? dot(n3, sub(c, turn([ring[0], 0, ring[1]], lerp(a0, a1, (k + 0.5) / steps)))) : Math.abs(n3[2]) > 0.95 ? n3[2] * (c[2] - zMid) : n3[0] * c[0] + n3[1] * c[1];
         if (outward < 0) pts = pts.reverse();
         this.face(pts, color, { ...look, edge: false });
       }
@@ -200,6 +204,13 @@ function draw(g: CanvasRenderingContext2D, s: Scene, w: number, h: number, zoom:
       depth: dot(mid(f.pts), EYE),
       layer: f.layer,
       run: () => {
+        if (f.clip) {
+          g.save();
+          g.beginPath();
+          f.clip.forEach((p, i) => (i ? g.lineTo(...P(p)) : g.moveTo(...P(p))));
+          g.closePath();
+          g.clip();
+        }
         g.beginPath();
         f.pts.forEach((p, i) => (i ? g.lineTo(...P(p)) : g.moveTo(...P(p))));
         g.closePath();
@@ -220,6 +231,7 @@ function draw(g: CanvasRenderingContext2D, s: Scene, w: number, h: number, zoom:
           }
         }
         g.globalAlpha = 1;
+        if (f.clip) g.restore();
       },
     });
   }
@@ -1517,12 +1529,762 @@ export const DEMOS: Record<string, Demo> = {
     }
   },
 };
+// ------------------------------------------------------------------ more scenes: fixes, and the tools of a sketch and of Edit Freeform
+
+/**
+ * A hollow sunk into a body's top, seen through its opening only: its floor and the two inner walls that face us,
+ * cut off where the opening's rim hides them. (Drawn whole they spilled over the body's own near sides, and the
+ * hollow looked pushed to one side.)
+ */
+const hollow = (s: Scene, x0: number, y0: number, x1: number, y1: number, top: number, depth: number, floor = "#7d838e") => {
+  if (depth < 0.15) return;
+  const mouth = rect(x0, y0, x1, y1, top);
+  const z = top - depth;
+  s.face(rect(x0, y0, x1, y1, z), floor, { flat: true, layer: 1, clip: mouth });
+  s.face([[x0, y1, top], [x1, y1, top], [x1, y1, z], [x0, y1, z]], "#8f95a0", { flat: true, layer: 1, clip: mouth });
+  s.face([[x0, y0, top], [x0, y1, top], [x0, y1, z], [x0, y0, z]], "#6f7580", { flat: true, layer: 1, clip: mouth });
+  s.path(mouth, LINE, false, true, 1.3, 1.5);
+};
+/** A round hole's mouth the same way: its far wall, and its floor if it has one. */
+const bore = (s: Scene, c: V2, r: number, top: number, depth: number, through = false) => {
+  const mouth = circle(c, r, top, 28);
+  s.face(mouth, "#6f7580", { flat: true, layer: 1, edge: false });
+  if (!through) s.face(circle(c, r, top - depth, 28), "#565b65", { flat: true, layer: 1.1, clip: mouth, edge: false });
+  else s.face(circle([c[0] + r * 0.28, c[1] - r * 0.24], r * 0.82, top, 28), DARK, { flat: true, layer: 1.1, clip: mouth, edge: false });
+  s.path(mouth, LINE, false, true, 1.3, 1.5);
+};
+
+// ---- the sketch's own: lines on its plane
+const INK = "#ffffff";
+const Z = 0.4;
+const pad = (s: Scene) => {
+  ground(s);
+  s.face(rect(-20, -15, 20, 15, 0.2), "#4d6ea8", { flat: true, alpha: 0.35, layer: -1 });
+};
+const p2 = (x: number, y: number): V => [x, y, Z];
+const arcPts = (c: V2, r: number, a0: number, a1: number, n = 20): V[] => Array.from({ length: n + 1 }, (_, i) => p2(c[0] + r * Math.cos(((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180), c[1] + r * Math.sin(((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180)));
+/** As much of a line of points as k (0 to 1) of the way along. */
+const part = (pts: V[], k: number): V[] => {
+  if (k >= 1) return pts;
+  const n = (pts.length - 1) * clamp(k);
+  const i = Math.floor(n);
+  return [...pts.slice(0, i + 1), add(pts[i], mul(sub(pts[Math.min(i + 1, pts.length - 1)], pts[i]), n - i))];
+};
+const ink = (s: Scene, pts: V[], color = INK, closed = false, w = 2.2) => s.path(pts, color, false, closed, w, 6);
+
+/** A surface given thickness: upward, downward, or both ways from where it is. */
+const thickSide = (up: number, down: number): Demo => (t, s) => {
+  ground(s);
+  say(s, t, 0, up && down ? "Symmetric: the thickness goes both ways from the surface." : up ? "Up: the thickness goes above the surface." : "Down: the thickness goes below the surface.");
+  const k = span(t, 0.2, 0.7);
+  if (k > 0.03) s.box([-14, -10, 12 - 5 * k * down], [14, 10, 12 + 5 * k * up], ADD);
+  s.path(rect(-14, -10, 14, 10, 12), PICK, false, true, 2.4, 7);
+  if (k <= 0.03) s.face(rect(-14, -10, 14, 10, 12), "#8fb7a0", { flat: true });
+  if (up) s.arrow([0, 0, 12 + 5 * k], [0, 0, 19 + 5 * k]);
+  if (down) s.arrow([0, 0, 12 - 5 * k], [0, 0, 5 - 5 * k]);
+};
+
+Object.assign(DEMOS, {
+  // ---------------------------------------------------------------- put right
+  thick: (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    // A cube, one of its sides picked: a slab that thick stands on that side.
+    say(s, t, 0, "Tap the faces to thicken.");
+    const on = h.tap(0.06, 0.26, [10, 0, 8]);
+    say(s, t, 0.32, "A slab that thick is added on the faces. A negative thickness cuts it into the body.");
+    const d = on ? 9 * span(t, 0.42, 0.8) : 0;
+    h.away(0.5);
+    s.box([-12, -8, 0], [10, 8, 16], GREY);
+    if (on && d < 0.2) lit(s, [[10.03, -8, 0], [10.03, 8, 0], [10.03, 8, 16], [10.03, -8, 16]]);
+    if (d > 0.2) {
+      s.box([10, -8, 0], [10 + d, 8, 16], ADD);
+      s.text([10 + d / 2, -8, 20], `${d.toFixed(0)} mm`);
+    }
+  },
+  "ff-torus": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap a plane or a flat face to put the shape on.");
+    const on = h.tap(0.05, 0.22, [8, -8, 0]);
+    say(s, t, 0.28, "Then tap its points, edges or faces and drag: the smooth shape follows its cage.");
+    const k = on ? h.drag(0.44, 0.8, [15, 0, 8], [21, 0, 8]) : 0;
+    h.away();
+    if (!on) return;
+    // A ring: a round bar bent into a circle, the hole through its middle plain to see. Dragged, it grows wider.
+    const [R, r] = [13 + 4 * k, 3.6];
+    const ring: V2[] = Array.from({ length: 15 }, (_, i) => [R + r * Math.cos((i / 14) * 2 * Math.PI), 4 + r * Math.sin((i / 14) * 2 * Math.PI)] as V2);
+    s.lathe(ring, 0, 360, ADD, 36, {}, [R, 4]);
+    for (const q of [R + r + 1.5, R - r - 1.5]) s.path(circle([0, 0], q, 4, 8), "#ffffff", false, true, 1, 6);
+    spot(s, [R + r + 1.5, 0, 4]);
+  },
+  mid: (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    s.box([-14, -9, 0], [14, 9, 12], GREY);
+    // The near end, then - round the back - the far end: both stay lit, the far one seen through the body.
+    const near: V[] = [[14.03, -9, 0], [14.03, 9, 0], [14.03, 9, 12], [14.03, -9, 12]];
+    const far: V[] = [[-14.03, -9, 0], [-14.03, 9, 0], [-14.03, 9, 12], [-14.03, -9, 12]];
+    say(s, t, 0, "Tap two facing faces or planes...");
+    const a1 = h.tap(0.06, 0.22, [14, 0, 6]);
+    const a2 = h.tap(0.32, 0.5, [-14, 0, 6]);
+    if (a1) lit(s, near);
+    if (a2) {
+      s.face(far, PICK, { flat: true, alpha: 0.6, layer: 4, edge: false });
+      s.path(far, PICK, true, true, 1.6, 6);
+    }
+    say(s, t, 0.56, "...the new plane goes halfway between them.");
+    h.away(0.58);
+    const k = a2 ? span(t, 0.6, 0.82) : 0;
+    if (k > 0) sheet(s, [[0, -13, 6 - 9 * k], [0, 13, 6 - 9 * k], [0, 13, 6 + 11 * k], [0, -13, 6 + 11 * k]], true);
+  },
+  "3pt": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    s.box([-14, -9, 0], [14, 9, 14], GREY);
+    // Three corners, joined as they are picked into a triangle: the plane is the triangle carried on to every side.
+    const pts: V[] = [[14, -9, 0], [14, 9, 14], [-14, -9, 14]];
+    say(s, t, 0, "Tap three points...");
+    const got = [h.tap(0.05, 0.18, pts[0]), h.tap(0.26, 0.38, pts[1]), h.tap(0.46, 0.58, pts[2])];
+    say(s, t, 0.62, "...the plane goes through all three.");
+    h.away(0.64);
+    if (got[1]) s.line(pts[0], pts[1], PICK, false, 2.4, 6);
+    if (got[2]) {
+      s.line(pts[1], pts[2], PICK, false, 2.4, 6);
+      s.line(pts[2], pts[0], PICK, false, 2.4, 6);
+      const k = span(t, 0.64, 0.84);
+      const c = mid(pts);
+      const grow = (p: V): V => add(c, mul(sub(p, c), 1 + 0.3 * k));
+      const corners: V[] = pts;
+      s.face(corners.map(grow), PICK, { flat: true, alpha: 0.4 * k, layer: 3 });
+      s.path(corners.map(grow), PICK, false, true, 1.4, 4);
+    }
+    pts.forEach((p, i) => got[i] && spot(s, p));
+  },
+  curve: (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    // A curved line lying on the floor; a point of it tapped: the plane stands there, square to the line's own way.
+    const line = arcPts([0, -6], 18, 20, 160, 28);
+    const at = 9;
+    const p = line[at];
+    const d = unit(sub(line[at + 1], line[at - 1]));
+    say(s, t, 0, "Tap a line or edge where the plane should cross it...");
+    const on = h.tap(0.08, 0.34, p);
+    ink(s, line, on ? PICK : INK, false, on ? 3 : 2.2);
+    say(s, t, 0.4, "...the plane stands there, square to it.");
+    h.away(0.44);
+    if (on) {
+      spot(s, add(p, [0, 0, 0.2]));
+      const k = span(t, 0.42, 0.7);
+      const side = unit(cross(d, [0, 0, 1]));
+      const q = (u: number, v: number): V => add(p, add(mul(side, u * 11 * k), [0, 0, v * 18 * k]));
+      sheet(s, [q(-1, 0), q(1, 0), q(1, 1), q(-1, 1)], true);
+      s.arrow(add(p, [0, 0, 9 * k]), add(add(p, [0, 0, 9 * k]), mul(d, 8 * k)), BLUE);
+    }
+  },
+  perp: (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    s.box([-14, -9, 0], [14, 9, 10], GREY);
+    say(s, t, 0, "Tap an edge where the plane should cross it, square to it.");
+    const on = h.tap(0.08, 0.34, [4, -9, 10]);
+    h.away(0.5);
+    if (on) {
+      s.line([-14, -9, 10.05], [14, -9, 10.05], PICK, false, 3);
+      spot(s, [4, -9, 10.1]);
+      const k = span(t, 0.36, 0.62);
+      sheet(s, [[4, -9 - 8 * k, 10 - 12 * k], [4, -9 + 16 * k, 10 - 12 * k], [4, -9 + 16 * k, 10 + 10 * k], [4, -9 - 8 * k, 10 + 10 * k]], true);
+    }
+  },
+  shell: (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap the faces to leave open.");
+    const on = h.tap(0.06, 0.26, [0, 0, 14]);
+    say(s, t, 0.32, "Drag the arrow into the body, or type, for the wall's thickness.");
+    const k = h.drag(0.42, 0.78, [0, 0, 22], [0, 0, 14]);
+    h.away(0.8);
+    s.box([-14, -11, 0], [14, 11, 14], GREY);
+    // The hollow, in the middle of the top: a wall the same all round, seen through the open top only.
+    if (k > 0.02) hollow(s, -11, -8, 11, 8, 14, 11 * k);
+    else if (on) lit(s, rect(-14, -11, 14, 11, 14.02));
+    if (on && k < 1) s.arrow([0, 0, 24 - 10 * k], [0, 0, 17 - 10 * k]);
+  },
+  lip: (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    s.box([-15, -11, 0], [15, 11, 10], GREY);
+    hollow(s, -12, -8, 12, 8, 10, 7);
+    say(s, t, 0, "Tap the rim: the flat face on top of the wall, round the opening.");
+    const on = h.tap(0.08, 0.3, [0, -9.5, 10]);
+    say(s, t, 0.36, "A lip rises all round the rim's inner half, for a lid to sit on.");
+    const p = on ? span(t, 0.42, 0.8) : 0;
+    h.away(0.44);
+    if (on && p < 0.05) for (const r of [rect(-15, -11, 15, -8, 10.03), rect(-15, 8, 15, 11, 10.03), rect(-15, -8, -12, 8, 10.03), rect(12, -8, 15, 8, 10.03)]) lit(s, r);
+    // The lip: one ring, four sides - the two far ones first, the two near ones over them.
+    if (p > 0.02) {
+      const z = 10 + 3.2 * p;
+      for (const [a, b] of [[[-13.5, 8], [13.5, 9.5]], [[-13.5, -8], [-12, 8]], [[12, -8], [13.5, 8]], [[-13.5, -9.5], [13.5, -8]]] as V2[][]) s.box([a[0], a[1], 10], [b[0], b[1], z], ADD, { layer: 2 });
+    }
+  },
+  subtract: (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    // A block with a round bar standing through it: only what sticks out above is seen. Subtracted, the bar goes
+    // and its hole is left.
+    say(s, t, 0, "Tap the body to cut...");
+    const a = h.tap(0.05, 0.22, [-9, -4, 12]);
+    say(s, t, 0.28, "...then the bodies to cut away from it.");
+    const b = h.tap(0.34, 0.52, turn([6.5, 0, 18], -40, [4, 0]));
+    const p = b ? span(t, 0.56, 0.84) : 0;
+    h.away(0.58);
+    s.box([-16, -10, 0], [14, 10, 12], a && !b ? PICK : GREY);
+    if (p > 0.4) bore(s, [4, 0], 6.5, 12.02, 0, true);
+    if (p < 1) s.cyl([4, 0], 6.5, 12.03, 24, b ? CUT : "#8f96a3", { alpha: 1 - p, layer: 2 });
+  },
+  intersect: (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    // Two blocks crossing: what both hold is a plain block where they cross.
+    say(s, t, 0, "Tap a body...");
+    const a = h.tap(0.05, 0.22, [-12, 0, 12]);
+    say(s, t, 0.28, "...then the bodies it overlaps. Only the part they share is kept.");
+    const b = h.tap(0.34, 0.52, [0, 12, 12]);
+    const p = b ? span(t, 0.56, 0.84) : 0;
+    h.away(0.58);
+    if (p < 1) {
+      s.box([-18, -5, 0], [18, 5, 12], a && !b ? PICK : GREY, { alpha: 1 - p });
+      s.box([-5, -16, 0], [5, 16, 12], b && p < 0.05 ? PICK : "#8f96a3", { alpha: 1 - p });
+    }
+    if (p > 0.05) s.box([-5, -5, 0], [5, 5, 12], ADD, { layer: 1 });
+  },
+  // ---------------------------------------------------------------- Add, New (and Cut, Intersect): what the pushed shape becomes
+  join: (t: number, s: Scene) => {
+    ground(s);
+    say(s, t, 0, "Add: what is made becomes part of the body it stands on.");
+    const d = 9 * span(t, 0.15, 0.6);
+    s.box([-13, -10, 0], [13, 10, 8], GREY);
+    if (d > 0.2) s.box([-6, -5, 8], [6, 5, 8 + d], t > 0.7 ? GREY : ADD);
+    if (t > 0.7) s.text([0, 0, 22], "1 body");
+  },
+  new: (t: number, s: Scene) => {
+    ground(s);
+    say(s, t, 0, "New: what is made is a body of its own.");
+    const d = 9 * span(t, 0.15, 0.6);
+    const apart = 5 * span(t, 0.66, 0.86);
+    s.box([-13, -10, 0], [13, 10, 8], GREY);
+    if (d > 0.2) s.box([-6, -5, 8 + apart], [6, 5, 8 + d + apart], "#7f9ccc");
+    if (t > 0.7) s.text([0, 0, 26], "2 bodies");
+  },
+  cut: (t: number, s: Scene) => {
+    ground(s);
+    say(s, t, 0, "Cut: what is made is taken out of the body.");
+    const d = 6 * span(t, 0.15, 0.6);
+    s.box([-13, -10, 0], [13, 10, 10], GREY);
+    if (t < 0.7 && d > 0.2) s.box([-6, -5, 10 - d], [6, 5, 10.05], CUT, { alpha: 0.85, layer: 2 });
+    if (t >= 0.7) hollow(s, -6, -5, 6, 5, 10, 6);
+  },
+  link: (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    // An original and its linked copy: what is done to the one is done to the other.
+    say(s, t, 0, "Link: the copy stays tied to its original.");
+    s.box([-19, -6, 0], [-5, 6, 9], GREY);
+    s.box([5, -6, 0], [19, 6, 9], "#7f9ccc");
+    s.line([-5, 0, 4.5], [5, 0, 4.5], PICK, true, 2, 6);
+    const on = h.tap(0.2, 0.42, [-12, 0, 9]);
+    say(s, t, 0.48, "Change one - a hole cut here - and the other changes too.");
+    h.away(0.5);
+    if (on) bore(s, [-12, 0], 3.2, 9.02, 0, true);
+    if (t > 0.6) bore(s, [12, 0], 3.2, 9.02, 0, true);
+  },
+  // ---------------------------------------------------------------- a sketch's tools
+  "sk-select": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    const len = lerp(16, 28, span(t, 0.56, 0.8));
+    say(s, t, 0, "Tap a line to set its size...");
+    const on = h.tap(0.08, 0.3, p2(-6, 0));
+    say(s, t, 0.36, "...type it in the box beside the line.");
+    h.away(0.4);
+    ink(s, [p2(-14, 0), p2(-14 + len, 0)], on ? PICK : INK, false, on ? 3 : 2.2);
+    ink(s, [p2(-14, 0), p2(-14, 10), p2(-14 + len, 10), p2(-14 + len, 0)]);
+    if (on) s.text([-14 + len / 2, -4, Z], t > 0.56 ? "28" : "16", PICK);
+  },
+  "sk-line": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    const pts = [p2(-13, -8), p2(11, -8), p2(4, 9), p2(-13, -8)];
+    say(s, t, 0, "Tap to place points.");
+    const n = [h.tap(0.05, 0.16, pts[0]), h.tap(0.2, 0.36, pts[1]), h.tap(0.4, 0.56, pts[2])].filter(Boolean).length;
+    say(s, t, 0.6, "Closing a shape ends the line; a double tap ends it sooner.");
+    const closed = h.tap(0.62, 0.78, pts[3]);
+    h.away(0.84);
+    if (n) ink(s, [...pts.slice(0, n), closed || !s.hand ? pts[Math.min(n, 3)] : s.hand.at].slice(0, closed ? 4 : n + 1));
+    if (closed) s.face(pts.slice(0, 3), "#4d8dff", { flat: true, alpha: 0.5, layer: -0.5, edge: false });
+  },
+  "sk-arc": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap where the arc starts and ends...");
+    const a = h.tap(0.06, 0.2, p2(-13, -4));
+    const b = h.tap(0.28, 0.44, p2(13, -4));
+    say(s, t, 0.5, "...then a third point to bend it.");
+    const k = b ? h.drag(0.58, 0.84, p2(0, -4), p2(0, 9)) : 0;
+    h.away(0.9);
+    if (a) spot(s, p2(-13, -4));
+    if (b) {
+      // (An arc through its two ends and the point dragged: flat at first, a bow as it is pulled.)
+      const sag = Math.max(0.01, 13 * k);
+      const r = (169 + sag * sag) / (2 * sag);
+      const half = (Math.asin(Math.min(1, 13 / r)) * 180) / Math.PI;
+      ink(s, k < 0.02 ? [p2(-13, -4), p2(13, -4)] : arcPts([0, -4 + sag - r], r, 90 + half, 90 - half, 24));
+    }
+  },
+  "sk-spline": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    const pts: V2[] = [[-15, -6], [-6, 7], [4, -5], [14, 6]];
+    say(s, t, 0, "Tap points for the curve to pass through.");
+    const n = pts.filter((q, i) => h.tap(0.05 + i * 0.18, 0.17 + i * 0.18, p2(q[0], q[1]))).length;
+    say(s, t, 0.74, "Double-tap to stop, or tap the first point to close it.");
+    h.away(0.8);
+    pts.slice(0, n).forEach((q) => spot(s, p2(q[0], q[1])));
+    if (n > 1) {
+      // A smooth curve through the points tapped so far.
+      const curve: V[] = [];
+      for (let i = 0; i + 1 < n; i++)
+        for (let j = 0; j <= 10; j++) {
+          const u = j / 10;
+          const [a, b, c, d] = [pts[Math.max(i - 1, 0)], pts[i], pts[i + 1], pts[Math.min(i + 2, n - 1)]];
+          const f = (k: 0 | 1) => 0.5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u * u * u);
+          curve.push(p2(f(0), f(1)));
+        }
+      ink(s, curve);
+    }
+  },
+  "sk-rect": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap one corner...");
+    const a = h.tap(0.08, 0.26, p2(-13, -8));
+    say(s, t, 0.32, "...then the opposite corner.");
+    const k = a ? h.drag(0.42, 0.78, p2(-13, -8), p2(12, 8)) : 0;
+    h.away(0.84);
+    if (a) ink(s, rect(-13, -8, -13 + 25 * k, -8 + 16 * k, Z), INK, true);
+  },
+  "sk-circle": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap the centre...");
+    const a = h.tap(0.08, 0.26, p2(0, 0));
+    say(s, t, 0.32, "...then tap again to set the size.");
+    const k = a ? h.drag(0.42, 0.78, p2(0, 0), p2(10, 0)) : 0;
+    h.away(0.84);
+    if (a) spot(s, p2(0, 0));
+    if (k > 0.02) ink(s, circle([0, 0], 10 * k, Z, 32), INK, true);
+  },
+  "sk-ellipse": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap the centre, then the end of the long side...");
+    const a = h.tap(0.05, 0.18, p2(0, 0));
+    const k1 = a ? h.drag(0.26, 0.46, p2(0, 0), p2(15, 0)) : 0;
+    say(s, t, 0.52, "...then tap to set the width.");
+    const k2 = t > 0.5 ? h.drag(0.6, 0.82, p2(0, 0.5), p2(0, 8)) : 0;
+    h.away(0.88);
+    if (a) spot(s, p2(0, 0));
+    if (k1 > 0.02) ink(s, k2 > 0.02 ? Array.from({ length: 33 }, (_, i) => p2(15 * Math.cos((i / 32) * 2 * Math.PI), 8 * k2 * Math.sin((i / 32) * 2 * Math.PI))) : [p2(-15 * k1, 0), p2(15 * k1, 0)]);
+  },
+  "sk-polygon": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap the centre...");
+    const a = h.tap(0.08, 0.26, p2(0, 0));
+    say(s, t, 0.32, "...then where a corner should be.");
+    const k = a ? h.drag(0.42, 0.78, p2(0, 0), p2(11, 0)) : 0;
+    h.away(0.84);
+    if (a) spot(s, p2(0, 0));
+    if (k > 0.02) ink(s, Array.from({ length: 6 }, (_, i) => p2(11 * k * Math.cos((i / 6) * 2 * Math.PI), 11 * k * Math.sin((i / 6) * 2 * Math.PI))), INK, true);
+  },
+  "sk-bodyDraw": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    s.box([-14, -9, 0], [14, 9, 12], GREY);
+    const pts: V[] = [[14, -9, 0], [14, 9, 12], [-14, -9, 12], [14, -9, 0]];
+    say(s, t, 0, "Tap points on a body for straight lines between them.");
+    const n = [h.tap(0.05, 0.18, pts[0]), h.tap(0.26, 0.4, pts[1]), h.tap(0.48, 0.62, pts[2])].filter(Boolean).length;
+    say(s, t, 0.66, "Tap the first point to close the shape.");
+    const closed = h.tap(0.68, 0.82, pts[3]);
+    h.away(0.88);
+    if (n > 1) s.path(pts.slice(0, closed ? 4 : n), INK, false, false, 2.6, 6);
+    pts.slice(0, n).forEach((q) => spot(s, q));
+    if (closed) s.face(pts.slice(0, 3), "#4d8dff", { flat: true, alpha: 0.45, layer: 3, edge: false });
+  },
+  "sk-project": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    // A body under the sketch's plane: its edge tapped comes up into the sketch as a line.
+    s.box([-12, -8, 0], [12, 8, 8], GREY);
+    sheet(s, rect(-18, -13, 18, 13, 16), false, 0.25);
+    say(s, t, 0, "Tap edges of a body, or lines of another sketch...");
+    const a = h.tap(0.08, 0.28, [0, -8, 8]);
+    const b = h.tap(0.36, 0.52, [12, 0, 8]);
+    say(s, t, 0.56, "...they are copied into this sketch.");
+    h.away(0.58);
+    for (const [on, p, q, at] of [[a, [-12, -8], [12, -8], 0.28], [b, [12, -8], [12, 8], 0.52]] as [boolean, V2, V2, number][]) {
+      if (!on) continue;
+      s.line([p[0], p[1], 8.05], [q[0], q[1], 8.05], PICK, false, 3);
+      const z = lerp(8, 16.1, span(t, at, at + 0.2));
+      s.line([p[0], p[1], z], [q[0], q[1], z], ADD, false, 2.6, 6);
+    }
+  },
+  "sk-offset": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    const shape = rect(-9, -6, 9, 6, Z);
+    say(s, t, 0, "Tap a line or shape...");
+    const on = h.tap(0.08, 0.3, p2(9, 0));
+    say(s, t, 0.36, "...a copy of it is drawn a set distance away. Drag, or type how far.");
+    const d = on ? 5 * h.drag(0.46, 0.8, p2(9, 0), p2(14, 0)) : 0;
+    h.away(0.86);
+    ink(s, shape, on ? PICK : INK, true);
+    if (d > 0.2) ink(s, rect(-9 - d, -6 - d, 9 + d, 6 + d, Z), ADD, true);
+  },
+  "sk-fill": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    ink(s, rect(-12, -8, 12, 8, Z), INK, true);
+    say(s, t, 0, "Tap inside a closed shape...");
+    const on = h.tap(0.08, 0.32, p2(0, 0));
+    say(s, t, 0.38, "...it is filled with the pattern: lines, a grid, honeycomb.");
+    h.away(0.4);
+    const k = on ? span(t, 0.4, 0.8) : 0;
+    for (let i = 0; i < Math.round(11 * k); i++) {
+      const x = -12 + (i + 1) * 2;
+      s.line(p2(x, -8), p2(Math.min(12, x + 6), Math.min(8, -8 + (Math.min(12, x + 6) - x) * (16 / 6))), ADD, false, 1.6, 6);
+    }
+  },
+  "sk-fillet": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap a corner to round it...");
+    const on = h.tap(0.08, 0.3, p2(10, 8));
+    say(s, t, 0.36, "...then drag or type the radius.");
+    const r = on ? 7 * h.drag(0.46, 0.8, p2(10, 8), p2(5, 3)) : 0;
+    h.away(0.86);
+    ink(s, [p2(-13, -8), p2(-13, 8), p2(10 - r, 8)]);
+    ink(s, [p2(10, 8 - r), p2(10, -8), p2(-13, -8)]);
+    if (r > 0.1) ink(s, arcPts([10 - r, 8 - r], r, 90, 0, 12), ADD);
+    else if (on) spot(s, p2(10, 8));
+  },
+  "sk-move": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap what to move...");
+    const on = h.tap(0.08, 0.26, p2(-10, 0));
+    say(s, t, 0.32, "...then drag the arrows to move it or the ring to turn it, or type.");
+    const k = on ? h.drag(0.42, 0.62, p2(-4, 0), p2(12, 0)) : 0;
+    const a = t > 0.64 ? 35 * h.drag(0.7, 0.86, p2(12, 7), p2(8, 9)) : 0;
+    h.away(0.9);
+    const c: V2 = [-10 + 16 * k, 0];
+    ink(s, rect(-15, -4, -5, 4, Z).map((q) => turn(add(q, [16 * k, 0, 0]), a, c)), on ? PICK : INK, true);
+    if (on && a < 1) s.arrow(p2(c[0], 0), p2(c[0] + 8, 0));
+  },
+  "sk-scale": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap what to resize...");
+    const on = h.tap(0.08, 0.28, p2(4, 0));
+    say(s, t, 0.34, "...then drag the middle square, or type a factor (2 = twice).");
+    const f = lerp(1, 2, on ? h.drag(0.44, 0.8, p2(5, 4), p2(10, 8)) : 0);
+    h.away(0.86);
+    if (f > 1.02) s.path(rect(-5, -4, 5, 4, Z), INK, true, true, 1.4, 5);
+    ink(s, rect(-5 * f, -4 * f, 5 * f, 4 * f, Z), f > 1.02 ? ADD : on ? PICK : INK, true);
+  },
+  "sk-patternLinear": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap what to repeat...");
+    const on = h.tap(0.08, 0.26, p2(-14, 0));
+    say(s, t, 0.32, "...then drag an arrow to space the copies, and set how many.");
+    const k = on ? h.drag(0.42, 0.8, p2(-9, 0), p2(16, 0)) : 0;
+    h.away(0.86);
+    for (let i = 0; i < 4; i++) if (i === 0 || k > 0.05) ink(s, circle([-14 + i * 9.4 * k, 0], 3.4, Z, 20), i ? ADD : on ? PICK : INK, true);
+  },
+  "sk-patternCircular": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap what to repeat...");
+    const on = h.tap(0.08, 0.26, p2(10, 0));
+    say(s, t, 0.32, "...then tap the centre to repeat it around.");
+    const c = on && h.tap(0.4, 0.56, p2(0, 0));
+    h.away(0.6);
+    if (c) spot(s, p2(0, 0));
+    const k = c ? span(t, 0.58, 0.84) : 0;
+    for (let i = 0; i < 6; i++) if (i === 0 || k * 5 >= i - 0.5) ink(s, circle([10, 0], 3, Z, 18).map((q) => turn(q, i * 60)), i ? ADD : on ? PICK : INK, true);
+  },
+  "sk-rotate": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap what to turn, then the point to turn it about...");
+    const on = h.tap(0.06, 0.2, p2(8, 0));
+    const c = on && h.tap(0.28, 0.42, p2(-6, -6));
+    say(s, t, 0.46, "...and set the angle.");
+    const a = c ? 70 * span(t, 0.5, 0.82) : 0;
+    h.away(0.5);
+    if (c) spot(s, p2(-6, -6));
+    if (a > 1) s.path(rect(2, -4, 14, 4, Z), INK, true, true, 1.4, 5);
+    ink(s, rect(2, -4, 14, 4, Z).map((q) => turn(q, a, [-6, -6])), a > 1 ? ADD : on ? PICK : INK, true);
+  },
+  "sk-mirror": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    const shape = [p2(4, -7), p2(14, -7), p2(14, 0), p2(8, 7), p2(4, 7)];
+    say(s, t, 0, "Tap a shape...");
+    const on = h.tap(0.06, 0.22, p2(14, -3));
+    say(s, t, 0.28, "...then tap the line to flip it across. Any line works.");
+    const l = on && h.tap(0.36, 0.52, p2(0, 6));
+    h.away(0.56);
+    ink(s, [p2(0, -12), p2(0, 12)], l ? PICK : "#f26b00", false, l ? 3 : 1.8);
+    ink(s, shape, on && !l ? PICK : INK, true);
+    const k = l ? span(t, 0.56, 0.8) : 0;
+    if (k > 0.02) ink(s, shape.map((q) => [lerp(q[0], -q[0], k), q[1], q[2]] as V), ADD, true);
+  },
+  "sk-trim": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap the piece of a line to cut away...");
+    const on = h.tap(0.1, 0.36, p2(11, 0));
+    say(s, t, 0.42, "...it goes, back to where it crosses another. Or swipe across several.");
+    h.away(0.46);
+    ink(s, [p2(4, -11), p2(4, 11)]);
+    const gone = on ? span(t, 0.38, 0.6) : 0;
+    ink(s, [p2(-15, 0), p2(4, 0)]);
+    if (gone < 1) s.path([p2(4, 0), p2(15, 0)], on ? CUT : INK, false, false, 2.6, 6);
+    if (on && gone >= 1) spot(s, p2(4, 0));
+  },
+  "sk-extend": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap a line near the end to lengthen...");
+    const a = h.tap(0.08, 0.26, p2(-1, 0));
+    say(s, t, 0.32, "...then tap the line it should reach.");
+    const b = a && h.tap(0.4, 0.56, p2(11, 6));
+    h.away(0.6);
+    ink(s, [p2(11, -11), p2(11, 11)], b ? PICK : INK);
+    ink(s, [p2(-15, 0), p2(0, 0)], a ? PICK : INK);
+    const k = b ? span(t, 0.58, 0.8) : 0;
+    if (k > 0.02) ink(s, [p2(0, 0), p2(11 * k, 0)], ADD, false, 2.8);
+  },
+  "sk-align": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap the line to move...");
+    const a = h.tap(0.08, 0.26, p2(8, 6));
+    say(s, t, 0.32, "...then the line it should line up with.");
+    const b = a && h.tap(0.4, 0.56, p2(-9, -4));
+    h.away(0.6);
+    const k = b ? span(t, 0.58, 0.82) : 0;
+    ink(s, [p2(-15, -4), p2(-3, -4)], b ? PICK : INK);
+    ink(s, [p2(2, lerp(6, -4, k)), p2(14, lerp(6, -4, k))], k > 0.98 ? ADD : a ? PICK : INK);
+    if (b && k < 1) s.path([p2(-3, -4), p2(14, -4)], PICK, true, false, 1.2, 5);
+  },
+  "sk-delete": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap lines or shapes to delete them.");
+    const on = h.tap(0.1, 0.4, p2(8, 4));
+    const k = on ? span(t, 0.44, 0.72) : 0;
+    h.away(0.46);
+    ink(s, rect(-14, -7, -2, 7, Z), INK, true);
+    if (k < 1) s.path(circle([8, 0], 5, Z, 24), on ? CUT : INK, k > 0.3, true, 2.4, 6);
+  },
+  "sk-split": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Tap a line or arc: it is cut in two at its middle.");
+    const on = h.tap(0.1, 0.4, p2(-2, 0));
+    h.away(0.5);
+    const gap = on ? 1.6 * span(t, 0.42, 0.62) : 0;
+    ink(s, [p2(-15, 0), p2(-gap, 0)], on ? PICK : INK);
+    ink(s, [p2(gap, 0), p2(15, 0)], on ? ADD : INK);
+    if (on) spot(s, p2(0, 0));
+  },
+  "sk-look": (t: number, s: Scene) => {
+    // The view turns to face the sketch straight on: the drawing, leaning away, comes up square to the screen.
+    say(s, t, 0, "Sketch view: the view turns to look straight at the sketch.");
+    const k = span(t, 0.2, 0.75);
+    const c: V = [0, 0, 8];
+    const flat = (x: number, y: number): V => [x, y, 0];
+    const facing = (x: number, y: number): V => add(c, add(mul(RIGHT, x), mul(UP, y)));
+    const at = (x: number, y: number): V => {
+      const [a, b] = [flat(x, y), facing(x, y)];
+      return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+    };
+    s.face([at(-18, -13), at(18, -13), at(18, 13), at(-18, 13)], "#4d6ea8", { flat: true, alpha: 0.4, layer: -1 });
+    s.path([at(-11, -7), at(11, -7), at(11, 7), at(-11, 7)], INK, false, true, 2.2, 6);
+    s.path(Array.from({ length: 21 }, (_, i) => at(4 * Math.cos((i / 20) * 2 * Math.PI), 4 * Math.sin((i / 20) * 2 * Math.PI))), INK, false, true, 2.2, 6);
+  },
+  // ---------------------------------------------------------------- Edit Freeform's buttons
+  "fe-points": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Points: tap the cage's corners. Drag one, and the shape follows.");
+    lump(s, [11, 9, 10], 0.4, 0.4, "#8fb7a0");
+    const top = cageBox(s, [11, 9, 10], 0);
+    const on = h.tap(0.12, 0.4, top[1]);
+    h.away(0.7);
+    top.forEach((q) => s.face(circle([0, 0], 1.1, 0, 10).map((c) => add(q, add(mul(RIGHT, c[0]), mul(UP, c[1])))), "#ffffff", { flat: true, layer: 6 }));
+    if (on) spot(s, top[1]);
+  },
+  "fe-edges": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Edges: tap the cage's lines. Double-tap takes the whole loop round.");
+    lump(s, [11, 9, 10], 0.4, 0.4, "#8fb7a0");
+    const top = cageBox(s, [11, 9, 10], 0);
+    const on = h.tap(0.12, 0.4, mid([top[0], top[1]]));
+    h.away(0.7);
+    if (on) s.line(top[0], top[1], PICK, false, 3.4, 7);
+  },
+  "fe-faces": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Faces: tap the cage's faces. Drag one to pull the shape out.");
+    lump(s, [11, 9, 10], 0.4, 0.4, "#8fb7a0");
+    const top = cageBox(s, [11, 9, 10], 0);
+    const on = h.tap(0.12, 0.4, mid(top));
+    h.away(0.7);
+    if (on) s.face(top, PICK, { flat: true, alpha: 0.6, layer: 5 });
+  },
+  "fe-move": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Move: drag an arrow to move what is picked.");
+    const k = h.drag(0.3, 0.74, [0, 0, 23], [0, 0, 27.8]);
+    h.away(0.8);
+    lump(s, [11, 9, 8], 0.4, 0.4, ADD, 0.3 * k);
+    const top = cageBox(s, [11, 9, 8], 0.6 * k);
+    s.face(top, PICK, { flat: true, alpha: 0.5, layer: 5 });
+    s.arrow(mid(top), add(mid(top), [0, 0, 7]));
+  },
+  "fe-turn": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Turn: drag the ring to turn what is picked. The shape twists with it.");
+    const a = 40 * h.drag(0.3, 0.74, [11, -9, 20], [13, 0, 20]);
+    h.away(0.8);
+    lump(s, [11, 9, 10], 0.4, 0.4, ADD);
+    const base = rect(-11, -9, 11, 9, 0);
+    const top = rect(-11, -9, 11, 9, 20).map((q) => turn(q, a));
+    s.path(base, "#ffffff", false, true, 1, 6);
+    s.path(top, "#ffffff", false, true, 1, 6);
+    for (let i = 0; i < 4; i++) s.line(base[i], top[i], "#ffffff", false, 1, 6);
+    s.face(top, PICK, { flat: true, alpha: 0.5, layer: 5 });
+  },
+  "fe-scale": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Scale: drag to make what is picked bigger or smaller. The shape tapers to it.");
+    const f = lerp(1, 0.45, h.drag(0.3, 0.74, [11, -9, 20], [5, -4, 20]));
+    h.away(0.8);
+    // (Narrower at the top: a soft cone.)
+    const n = 18;
+    const ring = (z: number, k: number): V[] => Array.from({ length: n }, (_, i) => [11 * k * Math.cos((i / n) * 2 * Math.PI), 9 * k * Math.sin((i / n) * 2 * Math.PI), z] as V);
+    for (let j = 0; j < 6; j++) {
+      const [a, b] = [ring((j / 6) * 20, lerp(1, f, j / 6) * (j === 0 ? 0.9 : 1)), ring(((j + 1) / 6) * 20, lerp(1, f, (j + 1) / 6))];
+      for (let i = 0; i < n; i++) s.face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], ADD, { edge: false });
+    }
+    s.face(ring(20, f), ADD, { flat: true });
+    const base = rect(-11, -9, 11, 9, 0);
+    const top = rect(-11 * f, -9 * f, 11 * f, 9 * f, 20);
+    s.path(base, "#ffffff", false, true, 1, 6);
+    s.path(top, "#ffffff", false, true, 1, 6);
+    for (let i = 0; i < 4; i++) s.line(base[i], top[i], "#ffffff", false, 1, 6);
+    s.face(top, PICK, { flat: true, alpha: 0.5, layer: 5 });
+  },
+  "fe-addloop": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Add edge loop: tap an edge...");
+    lump(s, [11, 9, 10], 0.4, 0.4, "#8fb7a0");
+    const top = cageBox(s, [11, 9, 10], 0);
+    const on = h.tap(0.1, 0.34, [11, -9, 10]);
+    say(s, t, 0.4, "...a new ring of lines runs round the cage through it: more to shape with.");
+    h.away(0.44);
+    void top;
+    if (on) s.path(part([...rect(-11, -9, 11, 9, 10), [-11, -9, 10] as V].reverse(), span(t, 0.36, 0.7)), ADD, false, false, 2.6, 7);
+  },
+  "fe-refine": (t: number, s: Scene) => {
+    ground(s);
+    say(s, t, 0, "Add detail: every face of the cage becomes four.");
+    lump(s, [11, 9, 10], 0.4, 0.4, "#8fb7a0");
+    cageBox(s, [11, 9, 10], 0);
+    const k = span(t, 0.3, 0.7);
+    if (k > 0.02) {
+      // (The new lines: round the middle each way, and across the top.)
+      s.path(part([...rect(-11, -9, 11, 9, 10), [-11, -9, 10] as V], k), ADD, false, false, 2, 7);
+      s.path(part([[0, -9, 0], [0, -9, 20], [0, 9, 20], [0, 9, 0]], k), ADD, false, false, 2, 7);
+      s.path(part([[11, 0, 0], [11, 0, 20], [-11, 0, 20], [-11, 0, 0]], k), ADD, false, false, 2, 7);
+    }
+  },
+  "fe-fill": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    // An open cup: its rim tapped, a face closes it.
+    say(s, t, 0, "Fill hole: tap an edge of the opening...");
+    const rim = circle([0, 0], 9, 18, 24);
+    for (let i = 0; i < 24; i++) s.face([[rim[i][0], rim[i][1], 0], [rim[(i + 1) % 24][0], rim[(i + 1) % 24][1], 0], rim[(i + 1) % 24], rim[i]], "#8fb7a0", { flat: true, edge: false });
+    const on = h.tap(0.1, 0.36, rim[20]);
+    say(s, t, 0.42, "...a face closes it.");
+    h.away(0.46);
+    s.path(rim, on ? PICK : CUT, false, true, 2.6, 6);
+    const k = on ? span(t, 0.44, 0.72) : 0;
+    if (k > 0.02) s.face(rim.map((q) => [q[0] * k, q[1] * k, 18.05] as V), ADD, { flat: true, layer: 3 });
+  },
+  "fe-bridge": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Bridge: tap the edge of one opening, then of another...");
+    lump(s, [6, 6, 7], 1, 1, "#8fb7a0", 0, 0);
+    s.moved((q) => add(q, [-16, 0, 0]), () => lump(s, [6, 6, 7], 1, 1, "#8fb7a0"));
+    const a = h.tap(0.08, 0.26, [-10, 0, 7]);
+    const b = h.tap(0.34, 0.5, [-6, 0, 7]);
+    say(s, t, 0.54, "...a tube joins them.");
+    h.away(0.56);
+    const k = b ? span(t, 0.56, 0.8) : 0;
+    if (a) s.path(circle([0, 0], 3, 0, 12).map((q) => [-10.2, q[0], 7 + q[1]] as V), PICK, false, true, 2.2, 7);
+    if (b) s.path(circle([0, 0], 3, 0, 12).map((q) => [-5.8, q[0], 7 + q[1]] as V), PICK, false, true, 2.2, 7);
+    if (k > 0.02) s.prism(circle([0, 0], 3, 0, 16).map((q) => [-10.5, q[0], 7 + q[1]] as V), [5 * k, 0, 0], ADD, { round: true, layer: 2 });
+  },
+  "fe-connect": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    // Two sheets with a gap between them: an edge of each tapped, a face joins them.
+    say(s, t, 0, "Connect: tap border edges, on one surface or on two...");
+    s.face(rect(-18, -9, -4, 9, 8), "#8fb7a0", { flat: true });
+    s.face(rect(4, -9, 18, 9, 8), "#8fb7a0", { flat: true });
+    const a = h.tap(0.08, 0.26, [-4, 0, 8]);
+    const b = h.tap(0.34, 0.5, [4, 0, 8]);
+    say(s, t, 0.54, "...the gap between them is closed: one surface.");
+    h.away(0.56);
+    if (a) s.line([-4, -9, 8.05], [-4, 9, 8.05], PICK, false, 3, 6);
+    if (b) s.line([4, -9, 8.05], [4, 9, 8.05], PICK, false, 3, 6);
+    const k = b ? span(t, 0.56, 0.8) : 0;
+    if (k > 0.02) s.face(rect(-4, -9, -4 + 8 * k, 9, 8.02), ADD, { flat: true, layer: 2 });
+  },
+  "fe-up": thickSide(1, 0),
+  "fe-down": thickSide(0, 1),
+  "fe-both": thickSide(1, 1),
+});
+
 /** Tools that go by another's picture. */
 const SAME: Record<string, string> = {
   offsetFromEdge: "offsetEdge",
   plane: "offset",
-  planePerp: "curve",
-  perp: "curve",
+  planePerp: "perp",
   planeEdge: "angle",
   axis: "axis2pt",
   patl: "linear",
@@ -1531,30 +2293,47 @@ const SAME: Record<string, string> = {
   deleteBody: "delete",
   thicken: "thick",
   project: "projs",
-  fillHole: "ff-plane",
+  fillHole: "fe-fill",
+  freeform: "ff-box",
+  "sk-text": "text",
+  "fe-turnU": "fe-turn",
+  "fe-scaleU": "fe-scale",
+  "fe-scaleXYZ": "fe-scale",
+  "fe-u": "fe-scale",
+  "fe-xyz": "fe-scale",
 };
-/** How long a scene's loop is where it is not the usual (ms): a scene with little to say is over sooner. */
+/** How long a scene's loop is where it is not the usual (ms), before its words are given their time: a scene with little to say is over sooner. */
 const LOOP_OF: Record<string, number> = { fillet: 6400, chamfer: 6400, loft: 3800, color: 3600, opacity: 3600, delete: 3600, isolate: 3600, file: 4200 };
+
+/** Where the app is - modelling, in a sketch, in Edit Freeform: a sketch's Fillet or Move is not a body's (set by the app). */
+let demoMode: "model" | "sketch" | "freeform" = "model";
+export function setDemoMode(mode: "model" | "sketch" | "freeform"): void {
+  demoMode = mode;
+}
 
 /**
  * The picture for a tool's button: by its id - what its key ends with ("v-modify-fillet": fillet; "v-freeform-ff-plane":
- * ff-plane, before plane) - and, where one id is several tools, by its name (Move/Rotate Edge, Face, Vertex; the
- * Project that brings in a file).
+ * ff-plane, before plane) - by where the app is (in a sketch, "sk-fillet" before "fillet") and, where one id is
+ * several tools, by its name (Move/Rotate Edge, Face, Vertex; the Project that brings in a file).
  */
 export function demoFor(key: string, label = ""): { demo: Demo; ms: number } | null {
   const parts = key.split("-");
-  let id = "";
-  for (let n = Math.min(3, parts.length); n >= 1 && !id; n--) {
-    const tail = parts.slice(-n).join("-");
-    if (DEMOS[SAME[tail] ?? tail]) id = tail;
-  }
+  const pre = demoMode === "sketch" ? "sk-" : demoMode === "freeform" ? "fe-" : "";
+  const has = (id: string) => !!DEMOS[SAME[id] ?? id];
+  const tails: string[] = [];
+  for (let n = Math.min(3, parts.length); n >= 1; n--) tails.push(parts.slice(-n).join("-"));
+  // (A kind of a tool - a spline's "fit" - has no picture of its own: its tool's, the part before it.)
+  if (pre) for (let i = parts.length - 2; i >= 1; i--) tails.push(parts[i]);
+  let id = (pre && tails.map((x) => pre + x).find(has)) || tails.find(has) || "";
   if (id === "move" && /edge/i.test(label)) id = "moveEdge";
   else if (id === "move" && /face/i.test(label)) id = "moveFace";
   if (id === "project" && parts.includes("insert")) id = "insertProject";
   if (!id && /^copy$/i.test(label.trim())) id = "copy";
+  if (!id && /^link$/i.test(label.trim())) id = "link";
   id = SAME[id] ?? id;
   return DEMOS[id] ? { demo: DEMOS[id], ms: LOOP_OF[id] ?? 0 } : null;
 }
+
 
 /** One tool's picture at time t (0 to 1), drawn into a canvas of its own size (for looking at them all). Its words. */
 export function drawDemo(id: string, t: number, canvas: HTMLCanvasElement, zoom = 2.6, label = ""): string | null {
@@ -1589,6 +2368,39 @@ function hide(): void {
   if (box) box.hidden = true;
 }
 
+/**
+ * A scene's clock: its words each stay long enough to be read - the longer the words, the longer - and the picture
+ * waits with them. (Every scene ran in the same few seconds: a long line was gone before it was read.) Gives the
+ * loop's length, and the scene's time (0 to 1) for the clock's.
+ */
+function paced(demo: Demo, base: number): { total: number; at: (ms: number) => number } {
+  const N = 200;
+  const parts: { a: number; b: number; ms: number; from: number }[] = [];
+  let was: string | null = null;
+  for (let i = 0; i < N; i++) {
+    const s = new Scene();
+    demo(i / N, s);
+    if (s.caption === was) continue;
+    was = s.caption;
+    if (parts.length) parts[parts.length - 1].b = i / N;
+    parts.push({ a: i / N, b: 1, ms: was ? 1100 + 62 * was.length : 0, from: 0 });
+  }
+  let total = 0;
+  for (const p of parts) {
+    p.ms = Math.max(p.ms, (p.b - p.a) * base);
+    p.from = total;
+    total += p.ms;
+  }
+  return {
+    total,
+    at: (ms) => {
+      let p = parts[0];
+      for (const q of parts) if (ms >= q.from) p = q;
+      return p.a + (p.b - p.a) * Math.min(1, (ms - p.from) / p.ms);
+    },
+  };
+}
+
 function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h: number) => [number, number], alive: () => boolean): void {
   if (!box) {
     box = document.createElement("div");
@@ -1611,11 +2423,11 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
   box.style.top = `${Math.round(y)}px`;
   const g = canvas!.getContext("2d")!;
   const t0 = performance.now();
-  const loop = d.ms || LOOP_MS;
+  const clock = paced(d.demo, d.ms || LOOP_MS);
   const tick = () => {
     if (!alive()) return hide();
     const s = new Scene();
-    d.demo(((performance.now() - t0) % loop) / loop, s);
+    d.demo(clock.at((performance.now() - t0) % clock.total), s);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     draw(g, s, W, H, 2.75);
     if (step.textContent !== s.caption) step.textContent = s.caption;
@@ -1630,6 +2442,7 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
  * workspace is pressed. `key`: the tool, as its button names it; none known: nothing shown (and what was up goes).
  */
 export function showGuide(key: string | null, name = ""): void {
+  if (typeof document === "undefined") return;
   hide();
   if (!key || !settings.value.showHints) return;
   const d = demoFor(key, name);
@@ -1643,12 +2456,12 @@ if (typeof document !== "undefined") {
     "pointerover",
     (e) => {
       if (e.pointerType === "touch" || !settings.value.showHints) return;
-      const el = (e.target as Element | null)?.closest?.<HTMLElement>(".sn-word[data-key], .quick-action[data-tool]") ?? null;
+      const el = (e.target as Element | null)?.closest?.<HTMLElement>(".sn-word[data-key], .quick-action[data-tool], [data-demo]") ?? null;
       if (el === over) return;
       // (Off a button: its picture goes; the guide of a tool in use stays until the workspace is pressed.)
       if (!el) return void (over && hide());
       const name = el.getAttribute("aria-label") ?? (el as HTMLElement & { word?: { label?: string } }).word?.label ?? "";
-      const d = demoFor(el.dataset.tool ?? el.dataset.key ?? "", name);
+      const d = demoFor(el.dataset.tool ?? el.dataset.demo ?? el.dataset.key ?? "", name);
       if (!d) return void (over && hide());
       hide();
       over = el;

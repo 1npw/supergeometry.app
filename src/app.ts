@@ -65,7 +65,7 @@ import { Timelapse } from "./ui/timelapse";
 import { fileFreshBodies } from "./doc/insertProject";
 import { Sentence } from "./ui/sentence";
 import { Ghost } from "./tools/ghost";
-import { showGuide } from "./ui/toolDemo";
+import { setDemoMode, showGuide } from "./ui/toolDemo";
 import { ADDED, REMOVED } from "./tools/changeOutline";
 import { arrangement, drawnRegions, materialRegions } from "./sketch/regions";
 import { evaluate, setUnits, setVariables, fmtLen, toDisplay, trim } from "./units";
@@ -549,6 +549,9 @@ export class App implements AppContext {
     // workspace is pressed. None for the tool that only picks.
     {
       const key = next === this.selectTool ? null : guideKeyOf(next);
+      // (In a sketch or in Edit Freeform a button of the same name is another tool: Fillet, Move, Fill.)
+      const id = (next as { id?: string }).id;
+      setDemoMode(id === "sketch" ? "sketch" : id === "freeform" ? "freeform" : "model");
       showGuide(key, key ? ((next as { feature?: { name?: string } }).feature?.name ?? "").replace(/\s*\d+$/, "") : "");
     }
     this.updateUndo();

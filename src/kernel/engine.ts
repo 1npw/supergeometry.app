@@ -339,6 +339,14 @@ const crashed = new Map<string, string>();
  */
 let refusedIds = new Set<string>();
 /**
+ * Of those, the ones refused for never coming back: a round or a bevel the kernel went on working at for a minute
+ * with no end (a shelled freeform's thin rim rounded 1: fifteen minutes and no answer; nothing can stop the kernel
+ * inside a step, so the page puts a new engine in its place - see client.ts). Said as that.
+ */
+let stuckIds = new Set<string>();
+const STUCK_TEXT = "This step did not finish: the geometry engine kept working on it with no end. Try another size, or fewer edges at once - or delete it";
+const isRefusal = (text: string | undefined): boolean => text === FAULT_TEXT || text === STUCK_TEXT;
+/**
  * Steps the engine broke down on once. The first time may be the engine's
  * memory having filled up over a long session (it never gives any back), so
  * the step gets a second go on the fresh engine; only if that breaks too is it the step.
@@ -357,7 +365,7 @@ export function isFault(err: unknown): boolean {
   // (A step refused for breaking the engine down before: its words say "out of memory", and were taken for the engine
   // breaking down again - the refusal itself blamed, the engine loaded afresh and the rebuild run again, till it gave
   // up and every body was gone from the screen.)
-  if (err instanceof Error && err.message === FAULT_TEXT) return false;
+  if (err instanceof Error && isRefusal(err.message)) return false;
   if (typeof WebAssembly !== "undefined" && err instanceof WebAssembly.RuntimeError) return true;
   const text = err instanceof Error ? `${err.name} ${err.message}` : typeof err === "string" ? err : "";
   return /memory access out of bounds|out of memory|unreachable|table index is out of bounds|null function or function signature mismatch|Aborted\(|Maximum call stack|Expected null or instance of|Cannot pass deleted object|BindingError/i.test(text);
@@ -1004,9 +1012,10 @@ const PRINT_ANGLE = 0.05;
 /** The most triangles a body's print mesh has, where a coarser one will do (what the app takes back in: 250 000). */
 const PRINT_MOST = 240000;
 
-export async function regenerate(features: Feature[], saved = false, refuse: string[] = []): Promise<RegenResult> {
+export async function regenerate(features: Feature[], saved = false, refuse: string[] = [], stuck: string[] = []): Promise<RegenResult> {
   const t0 = performance.now();
   refusedIds = new Set(refuse);
+  stuckIds = new Set(stuck);
   const { ctx, errors, numbers, notes, whole } = await run(features, saved);
   const names = bodyNames(features, [...ctx.bodies.keys()], numbers);
   const meshes: BodyMesh[] = [];
@@ -1091,14 +1100,14 @@ async function run(features: Feature[], saved = false) {
     key = chainKey(key, text);
     let cached: CacheEntry | undefined = !hit || refusedIds.has(f.id) ? undefined : cache[i]?.key === key ? cache[i] : savedCache[i]?.key === key ? savedCache[i] : alsoCache[i]?.key === key ? alsoCache[i] : partCache[i]?.key === key ? partCache[i] : pastCaches.find((p) => p[i]?.key === key)?.[i];
     // (Refused before, by the page's word, and not now: built, not its refusal kept.)
-    if (cached?.error === FAULT_TEXT && !crashed.has(key)) cached = undefined;
+    if (isRefusal(cached?.error) && !crashed.has(key)) cached = undefined;
     hit = !!cached;
     let entry: CacheEntry;
     const was = before.get(f.id);
     if (cached) {
       entry = cached;
       rebuildStats.kept++;
-    } else if (was && !f.suppressed && !crashed.has(key) && !refusedIds.has(f.id) && was.error !== FAULT_TEXT && unchangedFor(was, json, ctx, off)) {
+    } else if (was && !f.suppressed && !crashed.has(key) && !refusedIds.has(f.id) && !isRefusal(was.error) && unchangedFor(was, json, ctx, off)) {
       // Something before it changed, but nothing it read: its result as it was, on the model as it is now.
       const out = fork(ctx);
       for (const [kind, k, v, there] of was.delta!) {
@@ -1136,7 +1145,7 @@ async function run(features: Feature[], saved = false) {
           editNotes.length = 0;
           sameSizesAgain();
           if (crashed.has(key)) throw new Error(crashed.get(key));
-          if (refusedIds.has(f.id)) throw new Error(FAULT_TEXT);
+          if (refusedIds.has(f.id)) throw new Error(stuckIds.has(f.id) ? STUCK_TEXT : FAULT_TEXT);
           if (damaged(f)) throw new Error(DAMAGED_TEXT);
           reading = reads;
           const touched = touchedBodies(f, ctx);

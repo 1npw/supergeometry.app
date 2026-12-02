@@ -810,6 +810,8 @@ export class Sentence {
       const all = this.endButton("grid", "More", () => this.toggle({ kind: "all" }));
       all.classList.add("sn-all");
       all.append(el("span", "sn-end-name", "More"));
+      // (For the video guide: which button this is.)
+      all.dataset.demo = "g-more";
       all.classList.toggle("on", this.open?.kind === "all");
       return all;
     };

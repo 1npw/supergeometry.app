@@ -17,6 +17,12 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-03",
+    fixed: [
+      "A phone held upright: the File and More lists open a little in from the left edge - they came down over Isolate, Section and Measure.",
+    ],
+  },
+  {
     date: "2026-12-02",
     added: [
       "Video guide: rest the pointer on any tool - on the line at the bottom, in its lists, on the round buttons beside a pick, on the buttons at the sides of the screen - and a small window acts out what it does on a tiny part: a pointer taps and drags what you would, the steps in words under it, each staying long enough to read. Worked by finger - a phone, a tablet without a pen - a tool just started shows the same at the top of the screen until you press the workspace, and so does any button tapped. Every tool of a sketch, its constraints, and every button of Edit Freeform has its own. It takes the place of the guide text and is on for everyone to begin with; More > Video guide switches it off.",

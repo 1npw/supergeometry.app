@@ -25,13 +25,22 @@ export function setPenCollapsed(value: boolean): void {
 
   if (button) {
     button.hidden = !enabled;
-    button.textContent = collapsed ? "▾ Tools" : "▴ Tools";
+    button.textContent = collapsed ? "▾" : "▴";
     button.setAttribute("aria-expanded", String(!collapsed));
   }
 }
 
 export function setPenMode(value: boolean): void {
   enabled = value;
+
+  const native = (window as Window & {
+    InpwPen?: {
+      setEnabled(value: boolean): void;
+    };
+  }).InpwPen;
+
+  native?.setEnabled(enabled);
+
   manual = false;
   barrel = false;
 
@@ -71,7 +80,10 @@ export function initPenMode(): void {
     setPenCollapsed(!collapsed);
   });
 
-  document.body.append(expand);
+  const logo = document.getElementById("inpw-logo");
+
+  if (logo) logo.after(expand);
+  else document.body.append(expand);
 
   const menu = document.getElementById("more-menu");
 

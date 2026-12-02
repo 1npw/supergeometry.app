@@ -276,3 +276,33 @@ html[data-inpw-layout="pro"] #sentence .sn-end {
   border-left: none !important;
 }
 
+
+/* Super Pro ribbon alignment */
+
+html[data-inpw-layout="pro"] #sentence .sn-line {
+  width: max-content !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  padding: 4px !important;
+  gap: 5px !important;
+}
+
+html[data-inpw-layout="pro"] #sentence .sn-row,
+html[data-inpw-layout="pro"] #sentence .sn-end,
+html[data-inpw-layout="pro"] #inpw-viewport-menus {
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 5px !important;
+}
+
+html[data-inpw-layout="pro"] #sentence .sn-word {
+  flex-shrink: 0;
+}
+
+html[data-inpw-layout="pro"] #sentence .sn-tag {
+  align-self: flex-start;
+  margin-left: 0 !important;
+}
+

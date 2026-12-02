@@ -630,7 +630,21 @@ export class Sentence {
     // (In the list the one word opens, each has its whole name.)
     if (ways.length > 3 || (ways.length > 1 && tight)) words.push({ key: "k-ways", kind: "choice", cap: at!.label, label: (named.find((c) => c.active) ?? named[0]).label, icon: at!.icon, on: true, kids: ways.map((w, i) => ({ ...w, label: named[i].label })) });
     else if (ways.length > 1) words.push(...ways);
-    words.push(...mine);
+    if (
+      document.documentElement.dataset.inpwLayout === "pro" &&
+      panel?.title === "Sketch on" &&
+      mine.length
+    ) {
+      words.push({
+        key: "inpw-sketch-plane",
+        kind: "choice",
+        label: "Sketch on",
+        icon: "sketch",
+        kids: mine,
+      });
+    } else {
+      words.push(...mine);
+    }
     // (Said once: the window's own Delete, not the column's too.)
     const said = new Set(mine.map((w) => w.label));
     if (tools.length) {

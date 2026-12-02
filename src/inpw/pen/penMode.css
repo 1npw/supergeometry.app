@@ -95,3 +95,26 @@ html[data-inpw-pen-collapsed="true"] #toolbar {
     scale: 1;
   }
 }
+
+/* Ribbon control belongs to the navigation bar. */
+
+#topbar #inpw-pen-expand {
+  position: static !important;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
+  font-size: 18px;
+  align-items: center;
+  justify-content: center;
+}
+
+#topbar #inpw-pen-expand:not([hidden]) {
+  display: inline-flex;
+}
+
+html[data-inpw-pen-collapsed="true"] #sentence .sn-tag {
+  display: none !important;
+}
+

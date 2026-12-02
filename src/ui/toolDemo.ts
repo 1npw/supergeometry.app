@@ -2750,9 +2750,11 @@ const BY_NAME: [string, string][] = [
 ];
 
 /** Where the app is - modelling, in a sketch, in Edit Freeform: a sketch's Fillet or Move is not a body's (set by the app). */
-let demoMode: "model" | "sketch" | "freeform" = "model";
+// (Kept on the page, not here: the mode is set by the app and read by whichever copy of this file draws the picture,
+// and a page that has taken a newer copy of it would otherwise ask one that was never told.)
+const modeNow = (): string => (typeof document === "undefined" ? "model" : (document.body.dataset.demoMode ?? "model"));
 export function setDemoMode(mode: "model" | "sketch" | "freeform"): void {
-  demoMode = mode;
+  if (typeof document !== "undefined") document.body.dataset.demoMode = mode;
 }
 
 /**
@@ -2762,6 +2764,7 @@ export function setDemoMode(mode: "model" | "sketch" | "freeform"): void {
  */
 export function demoFor(key: string, label = ""): { demo: Demo; ms: number } | null {
   const parts = key.split("-");
+  const demoMode = modeNow();
   const pre = demoMode === "sketch" ? "sk-" : demoMode === "freeform" ? "fe-" : "";
   const has = (id: string) => !!DEMOS[SAME[id] ?? id];
   const tails: string[] = [];

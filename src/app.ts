@@ -65,6 +65,7 @@ import { Timelapse } from "./ui/timelapse";
 import { fileFreshBodies } from "./doc/insertProject";
 import { Sentence } from "./ui/sentence";
 import { Ghost } from "./tools/ghost";
+import { ADDED, REMOVED } from "./tools/changeOutline";
 import { arrangement, drawnRegions, materialRegions } from "./sketch/regions";
 import { evaluate, setUnits, setVariables, fmtLen, toDisplay, trim } from "./units";
 import { InputRouter } from "./view/input";
@@ -151,7 +152,8 @@ export class App implements AppContext {
       waiting: () => (this.tool === this.selectTool ? this.selectTool.waiting : null),
       peek: (segs) => {
         this.peekGhost?.dispose();
-        this.peekGhost = segs ? new Ghost(this.view, segs) : null;
+        const tone = (segs as (number[] & { tone?: "added" | "removed" }) | null)?.tone;
+        this.peekGhost = segs ? new Ghost(this.view, segs, tone === "added" ? ADDED : tone === "removed" ? REMOVED : undefined) : null;
       },
       pick: (sel) => this.setSelection(sel),
       adding: () => this.selectTool.adding,

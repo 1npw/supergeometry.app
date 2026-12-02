@@ -8,6 +8,9 @@ import type { ToolPointer } from "../view/input";
 import type { PickHit, PickOptions } from "../view/viewport";
 import { hitToSel, sourcesOf, viewMenu, type AppContext, type Sel, type Tool } from "./tool";
 import { DragTyping } from "./dragTyping";
+import { Ghost } from "./ghost";
+import { ADDED, REMOVED, bodyChange } from "./changeOutline";
+import type { BodyMesh } from "../kernel/protocol";
 import { screenClass } from "../device";
 import { smallerSize } from "../geom";
 import { arrangement, materialRegions, pointInRegion, resolveRegion, type Region } from "../sketch/regions";
@@ -56,6 +59,45 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
   /** What was selected when the tool started (Esc / Cancel goes back to it). */
   private startSelection: Sel[];
 
+  /**
+   * What the step adds or takes away, outlined while the tool is open: dashed green for material added, dashed red
+   * for material removed (see changeOutline.ts). The bodies as they were when the tool was opened are what the
+   * preview is told from - so for a step made anew; one opened again is in those bodies already.
+   */
+  private before: Map<string, BodyMesh> | null = null;
+  private changeGhosts: Ghost[] = [];
+  private changeKey = "";
+  /** A tool that draws its own outline of what it makes says no. */
+  protected outlinesChange(): boolean {
+    return true;
+  }
+
+  private clearChange(): void {
+    for (const g of this.changeGhosts) g.dispose();
+    this.changeGhosts = [];
+    this.changeKey = "";
+  }
+
+  /** Drawn again where the bodies shown are other ones than last time (asked after each preview). */
+  private drawChange(): void {
+    if (!this.before || !this.outlinesChange()) return;
+    const now = this.app.view.bodyList;
+    const key = this.error || !this.ready() ? "" : now.map((m) => `${m.id}:${m.key}`).join();
+    if (key === this.changeKey) return;
+    this.clearChange();
+    this.changeKey = key;
+    if (!key) return;
+    const [added, removed]: number[][] = [[], []];
+    for (const m of now) {
+      const was = this.before.get(m.id);
+      if (was && was.key === m.key) continue;
+      const c = bodyChange(was, m);
+      if (c) (c.added ? added : removed).push(...c.segs);
+    }
+    if (added.length) this.changeGhosts.push(new Ghost(this.app.view, added, ADDED));
+    if (removed.length) this.changeGhosts.push(new Ghost(this.app.view, removed, REMOVED));
+  }
+
   /** Esc / Cancel: one step back - the tool goes, what was selected before is selected again. */
   protected cancel(): void {
     const back = this.startSelection;
@@ -84,6 +126,7 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
     // Cancel is in the card (on a phone the card is one row without it: there it's in the column).
     this.app.ui.setTools(screenClass() === "phone" ? [{ id: "cancel", label: "Cancel", icon: "close", shortcut: "Esc", run: () => this.cancel() }] : []);
     this.app.ui.setBottom([]);
+    if (!this.existing) this.before = new Map(this.app.view.bodyList.map((m) => [m.id, m]));
     this.active = this.slots.findIndex((s) => !s.filled());
     // A step opened again with everything picked: taps add to (or take from) its
     // list of picks, as they did when it was made. (They did nothing: the four
@@ -178,6 +221,8 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
   }
 
   exit(): void {
+    this.clearChange();
+    this.before = null;
     clearTimeout(this.settle);
     window.removeEventListener("pointerdown", this.onDown, true);
     window.removeEventListener("pointerup", this.onUp, true);
@@ -444,7 +489,7 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
       if (!r && this.asked === mine) this.asked = null;
     };
     if (!ready) {
-      void this.app.preview([...base]).then(shown);
+      void this.app.preview([...base]).then((r) => (shown(r), this.drawChange()));
       return;
     }
     this.app.preview(list!).then((r) => {
@@ -462,6 +507,7 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
         return;
       }
       this.setHint();
+      this.drawChange();
       // What the step notes about itself (it cut where Add may have been
       // meant, a piece left off): said while it's being made, not only on
       // its History row, out of sight on a phone. Once per new note.

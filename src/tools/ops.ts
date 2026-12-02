@@ -21,6 +21,7 @@ import { entityPolylines } from "../sketch/curves";
 import { arrangement, drawnRegions, regionRef } from "../sketch/regions";
 import { DimWidget } from "./annotate";
 import { faceOutline, Ghost, ringGhost, rowGhost } from "./ghost";
+import { ADDED, REMOVED } from "./changeOutline";
 import { Gimbal, GIMBAL_AXES, IN_PLANE, SCALE_PARTS, type GimbalPart } from "./gimbal";
 import type { PickHit } from "../view/viewport";
 import { DragTyping, type DragTypingTarget } from "./dragTyping";
@@ -3985,7 +3986,13 @@ export class ThickenOp extends FeatureOp<ThickenFeature> {
       });
       for (const g of m.edgeGroups) if (edges.has(g.edge)) for (let k = g.start * 3; k < (g.start + g.count) * 3; k++) segs.push(m.edgePositions[k]);
     }
-    if (segs.length) this.outline = new Ghost(view, segs);
+    // (Green: added. Red: a negative thickness on a solid's faces, cut into it.)
+    if (segs.length) this.outline = new Ghost(view, segs, f.thickness < 0 && !this.surface && !f.newBody ? REMOVED : ADDED);
+  }
+
+  /** (Its own outline, above: the slab itself, also where it runs on flush from the body.) */
+  protected outlinesChange(): boolean {
+    return false;
   }
 
   exit(): void {

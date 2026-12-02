@@ -1569,6 +1569,16 @@ const meshOn = (s: Scene, x0: number, y0: number, x1: number, y1: number, z: num
   for (let i = 0; i <= nx; i++) s.line([lerp(x0, x1, i / nx), y0, z], [lerp(x0, x1, i / nx), y1, z], "rgba(10,12,16,0.55)", false, 0.8, 1);
   for (let j = 0; j <= ny; j++) s.line([x0, lerp(y0, y1, j / ny), z], [x1, lerp(y0, y1, j / ny), z], "rgba(10,12,16,0.55)", false, 0.8, 1);
 };
+/**
+ * A sketch's constraints, a picture each: what is picked (yellow) moves to where the rule puts it, and is held there
+ * (green). k: how far along (0 to 1).
+ */
+const tie = (words: string, draw: (s: Scene, k: number, color: string) => void): Demo => (t, s) => {
+  pad(s);
+  say(s, t, 0, words);
+  const k = span(t, 0.3, 0.72);
+  draw(s, k, k > 0.98 ? ADD : PICK);
+};
 /** Edit Freeform's mirror: one, or a second across it. */
 const symScene = (two: boolean): Demo => (t, s) => {
   ground(s);
@@ -2477,6 +2487,90 @@ Object.assign(DEMOS, {
     ink(s, rect(-12, -8, 12, 8, Z), INK, true);
     s.path([p2(-12, -8), p2(12, 8)], on ? "#f2a14a" : INK, on, false, on ? 2 : 2.2, 6);
   },
+  "sk-c-horizontal": tie("Horizontal: the picked line is held level.", (s, k, c) => ink(s, [p2(-12, -2), turn(p2(12, -2), 28 * (1 - k), [-12, -2])], c, false, 2.8)),
+  "sk-c-vertical": tie("Vertical: the picked line is held upright.", (s, k, c) => ink(s, [p2(0, -9), turn(p2(0, 9), -30 * (1 - k), [0, -9])], c, false, 2.8)),
+  "sk-c-lock": tie("Lock: what is picked stays where it is, whatever else moves.", (s, k, c) => {
+    ink(s, [p2(-12, -6), p2(4, 3)], c, false, 2.8);
+    // (The line joined to it swings; the locked one does not.)
+    ink(s, [p2(4, 3), turn(p2(14, -6), 40 * Math.sin(k * Math.PI), [4, 3])]);
+    spot(s, p2(4, 3));
+    s.text([-4, -6, Z], "locked", c);
+  }),
+  "sk-c-parallel": tie("Parallel: the picked lines keep the same direction.", (s, k, c) => {
+    ink(s, [p2(-13, -7), p2(9, -3)], PICK, false, 2.8);
+    ink(s, [p2(-9, 2), turn(p2(13, 6), 26 * (1 - k), [-9, 2])], c, false, 2.8);
+  }),
+  "sk-c-perpendicular": tie("Perpendicular: the picked lines stay square to each other.", (s, k, c) => {
+    ink(s, [p2(-13, -5), p2(11, -5)], PICK, false, 2.8);
+    ink(s, [p2(0, -5), turn(p2(0, 9), -32 * (1 - k), [0, -5])], c, false, 2.8);
+    if (k > 0.98) ink(s, [p2(0, -2.5), p2(2.5, -2.5), p2(2.5, -5)], ADD, false, 1.6);
+  }),
+  "sk-c-tangent": tie("Tangent: the line just touches the circle, and stays touching.", (s, k, c) => {
+    ink(s, circle([3, 2], 6, Z, 28), PICK, true, 2.8);
+    ink(s, [p2(-14, lerp(-10, -4, k)), p2(14, lerp(-10, -4, k))], c, false, 2.8);
+    if (k > 0.98) spot(s, p2(3, -4));
+  }),
+  "sk-c-coincident": tie("Coincident: the two points become one, and stay together.", (s, k, c) => {
+    ink(s, [p2(-13, -5), p2(-1, 2)], INK, false, 2.4);
+    const q = p2(lerp(5, -1, k), lerp(7, 2, k));
+    ink(s, [q, p2(13, -4)], c, false, 2.8);
+    spot(s, p2(-1, 2));
+    if (k < 0.98) spot(s, q);
+  }),
+  "sk-c-midpoint": tie("Midpoint: the picked point stays at the middle of the line.", (s, k, c) => {
+    ink(s, [p2(-12, -5), p2(12, -5)], PICK, false, 2.8);
+    const q = p2(lerp(8, 0, k), lerp(-1, -5, k));
+    ink(s, [q, p2(5, 9)], c, false, 2.8);
+    spot(s, q);
+  }),
+  "sk-c-concentric": tie("Concentric: the picked circles share one centre.", (s, k, c) => {
+    ink(s, circle([-2, 0], 9, Z, 30), PICK, true, 2.8);
+    ink(s, circle([lerp(9, -2, k), lerp(5, 0, k)], 3.6, Z, 20), c, true, 2.8);
+    if (k > 0.98) spot(s, p2(-2, 0));
+  }),
+  "sk-c-equal": tie("Equal: the picked lines keep the same length.", (s, k, c) => {
+    ink(s, [p2(-12, -5), p2(8, -5)], PICK, false, 2.8);
+    ink(s, [p2(-12, 4), p2(lerp(-3, 8, k), 4)], c, false, 2.8);
+  }),
+  "sk-c-symmetry": tie("Symmetry: the two picked stay mirrored across the line.", (s, k, c) => {
+    s.path([p2(0, -12), p2(0, 12)], "#f2a14a", true, false, 2, 6);
+    ink(s, circle([-8, 2], 3.2, Z, 20), PICK, true, 2.8);
+    ink(s, circle([lerp(5, 8, k), lerp(-6, 2, k)], 3.2, Z, 20), c, true, 2.8);
+  }),
+  "sk-c-distance": tie("Distance: the gap between the two picked is held at the size typed.", (s, k, c) => {
+    const y = lerp(0, 6, k);
+    ink(s, [p2(-13, -6), p2(13, -6)], PICK, false, 2.8);
+    ink(s, [p2(-13, y), p2(13, y)], c, false, 2.8);
+    s.path([p2(0, -6), p2(0, y)], INK, true, false, 1.2, 6);
+    s.text([0, (y - 6) / 2, Z], k > 0.98 ? "12" : (6 + y).toFixed(0), c);
+  }),
+  "sk-variable": (t: number, s: Scene) => {
+    pad(s);
+    // The picked line's length gets a name; the name given another size, the line is that long.
+    say(s, t, 0, "Variable: the picked line's length is given a name...");
+    say(s, t, 0.42, "...change the variable, and every size that follows it changes too.");
+    const len = lerp(14, 26, span(t, 0.5, 0.8));
+    ink(s, [p2(-13, -3), p2(-13 + len, -3)], PICK, false, 2.8);
+    ink(s, [p2(-13, -3), p2(-13, 6), p2(-13 + len, 6), p2(-13 + len, -3)]);
+    s.text([-13 + len / 2, -7, Z], t < 0.18 ? "14" : "len", PICK);
+    if (t >= 0.18) s.text([0, 12, Z], `len = ${len.toFixed(0)}`, "#1d2433", "#f2cc5c");
+  },
+  "sk-explode": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    // A rectangle - one shape - becomes four lines joined at the corners: one corner can then be pulled alone.
+    say(s, t, 0, "Explode: the picked rectangle or polygon becomes its sides, each a line of its own...");
+    const done = t > 0.3;
+    say(s, t, 0.46, "...still joined at the corners, but free to change one by one.");
+    const k = done ? h.drag(0.56, 0.84, p2(11, 7), p2(15, 11)) : 0;
+    h.away(0.88);
+    const pts = [p2(-11, -7), p2(11, -7), p2(11 + 4 * k, 7 + 4 * k), p2(-11, 7)];
+    if (!done) ink(s, pts, PICK, true, 2.8);
+    else {
+      for (let i = 0; i < 4; i++) ink(s, [pts[i], pts[(i + 1) % 4]], k > 0.02 && (i === 1 || i === 2) ? ADD : INK);
+      pts.forEach((q) => spot(s, q));
+    }
+  },
   "fe-up": thickSide(1, 0),
   "fe-down": thickSide(0, 1),
   "fe-both": thickSide(1, 1),
@@ -2504,6 +2598,7 @@ const SAME: Record<string, string> = {
   "fe-sharp2": "fe-sharp",
   "fe-rmloop2": "fe-rmloop",
   "sk-pattern": "sk-patternLinear",
+  "sk-constraints": "sk-c-horizontal",
   "fe-u": "fe-scale",
 };
 /** How long a scene's loop is where it is not the usual (ms), before its words are given their time: a scene with little to say is over sooner. */
@@ -2534,6 +2629,24 @@ const BY_NAME: [string, string][] = [
   ["extend surface", "fe-extend"],
   ["add detail", "fe-refine"],
   ["construction", "sk-construction"],
+  ["constraints", "sk-c-horizontal"],
+  ["list all", "sk-c-horizontal"],
+  ["horizontal", "sk-c-horizontal"],
+  ["vertical", "sk-c-vertical"],
+  ["lock", "sk-c-lock"],
+  ["unlock", "sk-c-lock"],
+  ["parallel", "sk-c-parallel"],
+  ["perpendicular", "sk-c-perpendicular"],
+  ["tangent", "sk-c-tangent"],
+  ["coincident", "sk-c-coincident"],
+  ["midpoint", "sk-c-midpoint"],
+  ["concentric", "sk-c-concentric"],
+  ["equal", "sk-c-equal"],
+  ["symmetry", "sk-c-symmetry"],
+  ["distance", "sk-c-distance"],
+  ["variable", "sk-variable"],
+  ["explode", "sk-explode"],
+  ["delete", "sk-delete"],
   ["regular", "sk-construction"],
 ];
 

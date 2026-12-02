@@ -1,0 +1,114 @@
+
+/* Super Pro — horizontal history timeline */
+
+html[data-inpw-layout="pro"] body #history {
+  position: fixed !important;
+  top: auto !important;
+  bottom: calc(8px + var(--safe-b, 0px)) !important;
+  left: calc(8px + var(--safe-l, 0px)) !important;
+  right: calc(8px + var(--safe-r, 0px)) !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: 150px !important;
+  transform: none !important;
+  margin: 0 !important;
+  padding: 6px 8px;
+  background: var(--chrome-solid);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 4px 18px rgba(0,0,0,.15);
+  overflow: hidden;
+  z-index: 33;
+}
+
+html[data-inpw-layout="pro"] body #history.open {
+  display: flex !important;
+  flex-direction: column;
+  gap: 5px;
+}
+
+html[data-inpw-layout="pro"] body #history:not(.open) {
+  display: none !important;
+}
+
+/* Timeline controls */
+
+html[data-inpw-layout="pro"] #history .history-head {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 30px;
+  gap: 6px;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Horizontal scrolling track */
+
+html[data-inpw-layout="pro"] #history-list {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 6px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 4px;
+  box-sizing: border-box;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  list-style: none;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+}
+
+/* Individual modeling operations */
+
+html[data-inpw-layout="pro"] #history-list > .history-item {
+  flex: 0 0 auto;
+  min-width: 85px;
+  min-height: 46px;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--chrome);
+  box-sizing: border-box;
+}
+
+html[data-inpw-layout="pro"] #history .history-name {
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+html[data-inpw-layout="pro"] #history .history-item.active,
+html[data-inpw-layout="pro"] #history .history-item.play-now {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+html[data-inpw-layout="pro"] #history .history-item.rolled-back {
+  opacity: .45;
+}
+
+html[data-inpw-layout="pro"] #history .history-break {
+  flex: 0 0 auto;
+  min-width: 5px;
+  height: auto;
+  border-left: 3px solid var(--accent);
+}
+
+html[data-inpw-layout="pro"] #history .history-empty {
+  color: var(--muted);
+  padding: 10px;
+}
+
+/* Keep undo controls above the open timeline */
+
+html[data-inpw-layout="pro"] body.history-open #undo-dock {
+  bottom: calc(165px + var(--safe-b, 0px)) !important;
+}
+

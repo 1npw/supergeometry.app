@@ -36,6 +36,7 @@ export const UPDATES: Update[] = [
       "Sketch: a regular line picked is yellow and whole; only a construction line picked is dashed (both were dashed, and could not be told apart when picked together).",
       "Sketch: two lines picked that meet - the angle box stands just outside the corner, not on the point where they join (it covered the point, which could not be picked or dragged).",
       "Quick buttons, More, on a tablet: the card is as tall as its tools, all in view at once (it was a short card to scroll, as on a phone).",
+      "Video guide on a phone: it goes when it should - at its X, when the workspace is pressed, when the tool ends. (It stayed on screen, stopped on its last picture: the X seemed to do nothing, and the picture of a tool used before stood over the next one.)",
       "A tap with a pen or a finger that slips a little while pressing still picks what is under it (it turned the view instead, and nothing was picked).",
       "Freeform: a new shape put in place with its arrows keeps them when you let go, to move it again (they went after the first move). Tap the shape to go on to its points, edges and faces.",
       "A new project no longer updates the app by itself when a newer version is out (the page reloaded a moment into the project): More > Update is marked NEW, as at any other time.",

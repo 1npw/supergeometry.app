@@ -2822,6 +2822,28 @@ export function demoFor(key: string, label = ""): { demo: Demo; ms: number } | n
 }
 
 
+/**
+ * Every scene run through, as the window runs it - built whole, and asked only for its words - at many moments:
+ * what went wrong, scene by scene (none: an empty list). For the test that holds them.
+ */
+export function tryDemos(): string[] {
+  const bad: string[] = [];
+  for (const id of Object.keys(DEMOS)) {
+    for (const dry of [false, true]) {
+      try {
+        for (let i = 0; i <= 120; i++) {
+          const s = new Scene();
+          s.dry = dry;
+          DEMOS[id](i / 120, s);
+        }
+      } catch (e) {
+        bad.push(`${id}${dry ? " (words only)" : ""}: ${(e as Error).message}`);
+      }
+    }
+  }
+  return bad;
+}
+
 /** One tool's picture at time t (0 to 1), drawn into a canvas of its own size (for looking at them all). Its words. */
 export function drawDemo(id: string, t: number, canvas: HTMLCanvasElement, zoom = 2.6, label = ""): string | null {
   const d = demoFor(id, label);
@@ -3040,8 +3062,17 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     return p;
   };
   const clock = paced(d.demo, d.ms || LOOP_MS, (text) => pagesFor(text).length);
-  let odd = false;
+  // (The first frame is drawn at once: the words are there as the window comes up.)
+  let odd = true;
   const tick = () => {
+    try {
+      step1();
+    } catch (e) {
+      console.warn("video guide", e);
+      hide();
+    }
+  };
+  const step1 = () => {
     if (!alive()) return hide();
     // (A button's picture brought up by a tap, with no tool in use: played through once, then gone - there is no
     // work on the model to press and send it away, and it stood there for good.)
@@ -3090,10 +3121,17 @@ export function showGuide(key: string | null, name = ""): void {
   // there the guide came up as the tool started and went at the next press: a glimpse of it, no more.)
   if (!byFinger()) return;
   if (!key || !settings.value.showHints) return;
-  const d = demoFor(key, name);
-  if (!d) return;
-  guide = true;
-  show(d, name, (w) => [Math.max(8, (window.innerWidth - w) / 2), 58], () => guide);
+  // (Called as a tool starts, from the middle of the app changing tools: whatever goes wrong in a picture stays
+  // here - a guide that fails must not leave the tool half started.)
+  try {
+    const d = demoFor(key, name);
+    if (!d) return;
+    guide = true;
+    show(d, name, (w) => [Math.max(8, (window.innerWidth - w) / 2), 58], () => guide);
+  } catch (e) {
+    console.warn("video guide", e);
+    hide();
+  }
 }
 
 /** The button under a press or a pointer that may have a picture. */

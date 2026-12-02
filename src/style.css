@@ -7967,8 +7967,10 @@ html:not([data-screen="phone"]) .quick-rest {
   color: #e9ebef;
   font: 600 12px system-ui, sans-serif;
 }
+/* (Whatever its layout: a phone's strip is a grid, set further down - and that rule, as strong as this one and
+   later, kept the strip on screen after it was put away: the X did nothing, a tool ended and its guide stayed.) */
 .tool-demo[hidden] {
-  display: none;
+  display: none !important;
 }
 .tool-demo canvas {
   display: block;

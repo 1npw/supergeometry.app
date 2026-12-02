@@ -248,10 +248,13 @@ export class Viewport {
     this.renderer.localClippingEnabled = true;
     this.cam = new CameraController(1);
     this.scene.background = new Color(viewportColor());
+    this.grid.setTheme(viewportColor());
 
     window.addEventListener("sg-appearance", (event) => {
       const color = (event as CustomEvent).detail.bg;
       (this.scene.background as Color).set(color);
+      this.grid.setTheme(color);
+      this.flatMat?.color.set(color);
     });
 
     this.scene.add(new HemisphereLight(0xffffff, 0x3a3d44, 1.1));

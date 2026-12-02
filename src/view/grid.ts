@@ -34,6 +34,7 @@ export class AdaptiveGrid {
       side: DoubleSide,
       uniforms: {
         uStep: { value: 1 },
+        uTone: { value: 0.78 },
         uMid: { value: 10 },
         uFade: { value: 0 },
         uCenter: { value: [0, 0] },
@@ -50,6 +51,7 @@ export class AdaptiveGrid {
         }`,
       fragmentShader: /* glsl */ `
         uniform float uStep;
+        uniform float uTone;
         uniform float uMid;
         uniform float uFade;
         uniform vec2 uCenter;
@@ -68,13 +70,24 @@ export class AdaptiveGrid {
           float d = length(p - uCenter) / uRadius;
           a *= 1.0 - smoothstep(0.55, 1.0, d);
           if (a < 0.01) discard;
-          gl_FragColor = vec4(vec3(0.78), a);
+          gl_FragColor = vec4(vec3(uTone), a);
         }`,
     });
     this.mesh = new Mesh(new PlaneGeometry(1, 1), this.material);
     this.mesh.renderOrder = -1;
     this.mesh.matrixAutoUpdate = false;
     this.mesh.frustumCulled = false;
+  }
+
+  setTheme(background: string): void {
+    const n = parseInt(background.slice(1), 16);
+    const brightness =
+      0.299 * (n >> 16) +
+      0.587 * ((n >> 8) & 255) +
+      0.114 * (n & 255);
+
+    this.material.uniforms.uTone.value =
+      brightness > 150 ? 0.22 : 0.78;
   }
 
   setPlane(p: PlaneDef): void {

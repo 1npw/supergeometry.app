@@ -1,3 +1,4 @@
+import "../inpw/theme/compatibility.css";
 import {
   getLayout,
   setLayout
@@ -213,7 +214,13 @@ function apply(): void {
     "--muted": palette.muted,
     "--accent": palette.accent,
     "--accent-soft": rgba(palette.accent, 0.18),
-    "--line": palette.line
+    "--line": palette.line,
+    "--surface": `color-mix(in srgb, ${palette.chrome} 88%, ${palette.text})`,
+    "--input-bg": `color-mix(in srgb, ${palette.chrome} 94%, ${palette.text})`,
+    "--hover": rgba(palette.text, 0.08),
+    "--pressed": rgba(palette.text, 0.15),
+    "--accent-text": `color-mix(in srgb, ${palette.accent} 70%, ${palette.text})`,
+    "--scrollbar": rgba(palette.text, 0.35)
   };
 
   for (const [key, value] of Object.entries(variables)) {
@@ -410,8 +417,8 @@ export function openAppearance(): void {
 
     actions.append(
       button("Reset", () => {
-        preset = "original";
-        palette = { ...ORIGINAL };
+        preset = getLayout() === "pro" ? "light" : "original";
+        palette = { ...PRESETS[preset] };
         apply();
         save();
         render();

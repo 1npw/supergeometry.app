@@ -1,0 +1,180 @@
+/* Inpw global theme compatibility.
+   Original appearance remains untouched. */
+
+html[data-appearance="custom"] {
+  --warning: #ffc23d;
+  --on-accent: #ffffff;
+}
+
+html[data-appearance="custom"][style*="color-scheme: light"] {
+  --warning: #946200;
+  --danger: #b42318;
+  --ok: #167a43;
+}
+
+/* Panels and floating surfaces */
+
+html[data-appearance="custom"] :is(
+  .sn-line,
+  .sn-sheet,
+  .sn-tag,
+  .dialog,
+  .menu,
+  .numpad,
+  #panel.as-list,
+  .library-pic
+) {
+  background: var(--chrome-solid);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+/* Text and numeric inputs */
+
+html[data-appearance="custom"] :is(
+  .project-name:focus,
+  .pop-input,
+  .dim-widget input,
+  .field input,
+  .text-input,
+  .dialog-field input,
+  .dialog-field textarea,
+  .dialog-field .text-field,
+  .sn-type input,
+  .web-go input
+) {
+  background: var(--input-bg);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+/* Buttons */
+
+html[data-appearance="custom"] :is(
+  .sn-word,
+  .sn-end-btn,
+  .sn-edge,
+  .sn-kbd,
+  .numpad button,
+  #panel .tool
+) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Hover states */
+
+html[data-appearance="custom"] :is(
+  .menu button,
+  .right-btn,
+  .history-item,
+  .items-row,
+  .sn-word,
+  .sn-end-btn,
+  .sn-edge,
+  .menu-share,
+  .items-category-btn,
+  #panel.as-list .field
+):hover {
+  background: var(--hover);
+}
+
+/* Active and selected controls */
+
+html[data-appearance="custom"] :is(
+  .sn-word.on:not(.sn-subject):not(.sn-slot),
+  .sn-word.opened,
+  .sn-end-btn.sn-all.on,
+  .right-btn.on,
+  .right-btn.pop-open,
+  .right-btn.pop-open .right-label
+) {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+/* Confirmation actions */
+
+html[data-appearance="custom"] :is(
+  .sn-end-btn.sn-done,
+  .numpad .np-enter,
+  .numpad button.down,
+  .numpad button:active
+) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+
+/* Secondary text */
+
+html[data-appearance="custom"] :is(
+  .sn-cap,
+  .sn-group-cap,
+  .sn-word.sn-subject.quiet,
+  .sn-word.sn-subject.quiet:disabled
+) {
+  color: var(--muted);
+}
+
+/* Expressions and highlighted labels */
+
+html[data-appearance="custom"] :is(
+  .field input.has-expr,
+  .vtag-box input.vtag-name,
+  .numpad.fx .np-fx,
+  .numpad button.np-chip,
+  .sn-word.sn-subject.quiet.on
+) {
+  color: var(--accent-text);
+}
+
+/* Semantic states */
+
+html[data-appearance="custom"] .sn-word.sn-slot.blank {
+  background: color-mix(
+    in srgb, var(--warning) 12%, transparent
+  );
+}
+
+html[data-appearance="custom"] .sn-word.sn-slot.blank .sn-text {
+  color: var(--warning);
+  border-color: var(--warning);
+}
+
+html[data-appearance="custom"] .sn-word.sn-slot.on .sn-text {
+  border-color: var(--ok);
+}
+
+html[data-appearance="custom"] :is(
+  .panel-warn,
+  .constraint-value input.invalid,
+  .dialog.constraint-list > .text-btn.danger
+) {
+  color: var(--danger);
+}
+
+/* Library surfaces */
+
+html[data-appearance="custom"] :is(
+  .library-welcome,
+  .library-support,
+  .library-support-btn,
+  .library-support-logo
+) {
+  background: var(--surface);
+}
+
+/* Scrollbars and native controls */
+
+html[data-appearance="custom"] * {
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+html[data-appearance="custom"] *::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+}
+
+html[data-appearance="custom"] input {
+  accent-color: var(--accent);
+}

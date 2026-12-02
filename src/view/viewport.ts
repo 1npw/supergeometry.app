@@ -140,7 +140,7 @@ const COLORS = {
   // (What is picked: yellow, its lines dashed - as a tool's look ahead is; what a step adds is green, what it takes
   // away red. It was a blue close to the pointer's own and to a sketch shape's fill.)
   // (A soft one, and a light tint on a face: a strong yellow over a whole face was loud.)
-  select: 0xecd07a,
+  select: 0xf2cc5c,
   sketch: 0xe8e8e8,
   sketchActive: 0xffc23d,
   // (A sketch's construction lines: an orange that stands out on a body's grey, a plane's blue and the dark floor
@@ -1475,7 +1475,7 @@ export class Viewport {
     const firstSel = this.highlightGroup.children.length;
     cased = true;
     dashing = true;
-    for (const s of selected) add(s, COLORS.select, 0.2);
+    for (const s of selected) add(s, COLORS.select, 0.27);
     dashing = false;
     cased = false;
     this.sizeDashes();

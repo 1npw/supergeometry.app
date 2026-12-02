@@ -82,20 +82,14 @@ export interface QuickPlace {
  * rounding and bevelling. Color and Fade always last, after the tools named here and those not (see `LAST`).
  */
 const MORE_GROUPS: string[][][] = [
-  // What changes the thing picked, where it is.
-  [["thread"], ["move", "moveVertex"], ["extrude"], ["moveBody"], ["fillet"], ["chamfer"], ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"]],
-  // Cutting it, hollowing it, its size.
-  [["plane", "planePerp", "planeEdge"], ["split"], ["shell"], ["thick"], ["scale"]],
-  // A body made from it.
-  [["loft"], ["revolve"], ["sweep"], ["faceFreeform", "editFreeform", "freeform"]],
-  // Copies of it, and where it stands.
+  // What changes the thing picked itself: where it is, its shape, its size.
+  [["thread"], ["move", "moveVertex"], ["extrude"], ["moveBody"], ["fillet"], ["chamfer"], ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"], ["scale"]],
+  // What is cut from the body or built on it.
+  [["split"], ["shell"], ["thick"], ["replace"], ["hole"], ["lip"], ["boss"], ["snap"]],
+  // What is made from the pick: a body or a surface (Freeform and Connect together), a plane, an axis, lines.
+  [["loft"], ["revolve"], ["sweep"], ["faceFreeform", "editFreeform", "freeform"], ["connect"], ["plane", "planePerp", "planeEdge"], ["axis"], ["projs", "proje"]],
+  // Copies of it, and where it stands (and whatever is not named here).
   [["pattern"], ["mirror"], ["rotate"], ["translate"]],
-  // A face for another, lines from it.
-  [["replace"], ["projs", "proje"]],
-  // A part's own features.
-  [["hole"], ["lip"], ["boss"], ["snap"]],
-  // The rest (and whatever is not named here).
-  [["axis"], ["connect"]],
 ];
 const MORE_ORDER: string[][] = MORE_GROUPS.flat();
 const MORE_PLACE = new Map(MORE_ORDER.flatMap((ids, i) => ids.map((id) => [id, i] as const)));

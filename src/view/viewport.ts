@@ -526,6 +526,14 @@ export class Viewport {
     this.applySettings();
   }
 
+  /** The bodies drawn again from what they are (how they are drawn has changed: thick edges or plain). */
+  refreshBodies(): void {
+    const list = this.bodyList;
+    // (As if none of them were the one drawn: a body unchanged keeps what was drawn for it.)
+    for (const b of this.bodies.values()) b.data = { ...b.data, key: NaN };
+    this.setBodies(list);
+  }
+
   setBodies(meshes: BodyMesh[]): void {
     // A body the step didn't change (same mesh key): what was drawn for it stays
     // (its triangles went to the graphics card once, not again on every rebuild).
@@ -580,7 +588,7 @@ export class Viewport {
       cap.onAfterRender = (r) => r.clearStencil();
       const eg = new BufferGeometry();
       eg.setAttribute("position", new BufferAttribute(data.edgePositions, 3));
-      const edges = data.edgePositions.length / 6 <= Viewport.FAT_EDGES_MOST ? new LineSegments2(new LineSegmentsGeometry().setPositions(data.edgePositions), this.edgeFat) : new LineSegments(eg, this.edgeMat);
+      const edges = settings.value.thickEdges && data.edgePositions.length / 6 <= Viewport.FAT_EDGES_MOST ? new LineSegments2(new LineSegmentsGeometry().setPositions(data.edgePositions), this.edgeFat) : new LineSegments(eg, this.edgeMat);
       const hidden = new LineSegments(eg, this.hiddenFor(data.id));
       hidden.computeLineDistances();
       hidden.renderOrder = 5;

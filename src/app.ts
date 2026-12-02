@@ -11,6 +11,7 @@ import { currentProjectId, forgetProject, keepProject, libraryEntries, newProjec
 import { showLibrary } from "./ui/library";
 import { showAbout } from "./ui/about";
 import { day, showWhatsNew } from "./ui/whatsNew";
+import { toggleSpeed } from "./ui/speed";
 import { initAssistant } from "./ui/assistant";
 import { findAction, flatten, openCommandSearch, showShortcuts } from "./ui/commands";
 import { customKeys, KeyRunner, strokeOf, type KeyCommand } from "./ui/keymap";
@@ -2405,6 +2406,7 @@ export class App implements AppContext {
     // Help: a panel explaining every button (toggle it from More → Help).
     const help = new HelpPanel();
     moreItem("m-help", () => help.toggle());
+    moreItem("m-speed", () => toggleSpeed(this, __APP_VERSION__));
     // The guide text (what to tap next): on or off.
     // (Each a switch on its row - they said On or Off in words.)
     const switchOf = (id: string, on: boolean) => {

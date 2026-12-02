@@ -55,6 +55,8 @@ export interface Settings {
   quickButtons: boolean;
   /** The guide text (what to tap next) - switched in More. */
   showHints: boolean;
+  /** A body's edges drawn thick (More > Speed readout has the switch: plain lines, to try on a slow device). */
+  thickEdges: boolean;
   /** Offline mode: the app's files are kept on this device (More → Offline mode). */
   offline: boolean;
   /**
@@ -210,6 +212,7 @@ const DEFAULTS: Settings = {
   numpad: true,
   quickButtons: true,
   showHints: true,
+  thickEdges: true,
   offline: false,
   sentence: true,
   direct: true,

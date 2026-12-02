@@ -2708,6 +2708,7 @@ const SAME: Record<string, string> = {
   combine: "union",
   create: "extrude",
   more: "bimMaterials",
+  fix: "repair",
   "sk-draw": "sk-line",
   "sk-modify": "sk-fillet",
   "sk-transform": "sk-move",
@@ -2956,7 +2957,7 @@ function pagesOf(text: string, el: HTMLElement): string[] {
   }
 }
 
-function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h: number) => [number, number], alive: () => boolean, once = false): void {
+function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h: number) => [number, number, number?], alive: () => boolean, once = false): void {
   if (!box) {
     box = document.createElement("div");
     box.className = "tool-demo";
@@ -2996,9 +2997,15 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     box.classList.remove("tight");
     box.style.width = "";
     box.style.bottom = "auto";
-    const [x, y] = place(box.offsetWidth, box.offsetHeight);
+    // (A third number: how far its foot stands from the screen's - it is then held by its foot, and words that take
+    // more lines grow it upward, not down over what it stands above.)
+    const [x, y, foot] = place(box.offsetWidth, box.offsetHeight);
     box.style.left = `${Math.round(x)}px`;
-    box.style.top = `${Math.round(y)}px`;
+    if (foot === undefined) box.style.top = `${Math.round(y)}px`;
+    else {
+      box.style.top = "auto";
+      box.style.bottom = `${Math.round(foot)}px`;
+    }
   }
   box.style.visibility = "";
   let away = false;
@@ -3127,10 +3134,22 @@ if (typeof document !== "undefined") {
       timer = window.setTimeout(() => {
         if (over !== el) return;
         show(d, name, (w, h) => {
-          // Over the button, or under it where there is no room; never off the screen.
           const r = el.getBoundingClientRect();
+          const x = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+          // A button in a list opened from the line, or among the tools under More: outside the list - over it, or
+          // beside it where there is no room over - so the tools around the button are not covered while one is
+          // looked at.
+          const list = el.closest<HTMLElement>(".sn-sheet, .quick-rest")?.getBoundingClientRect();
+          if (list && list.width > 0) {
+            if (list.top - h - 10 >= 8) return [x, 0, window.innerHeight - list.top + 10];
+            const y = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2));
+            if (list.right + 10 + w <= window.innerWidth - 8) return [list.right + 10, y];
+            if (list.left - 10 - w >= 8) return [list.left - 10 - w, y];
+            return [x, Math.min(window.innerHeight - h - 8, list.bottom + 10)];
+          }
+          // Over the button, or under it where there is no room; never off the screen.
           const above = r.top - h - 10;
-          return [Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)), above >= 8 ? above : Math.min(window.innerHeight - h - 8, r.bottom + 10)];
+          return [x, above >= 8 ? above : Math.min(window.innerHeight - h - 8, r.bottom + 10)];
         }, () => over === el && el.isConnected);
       }, WAIT_MS);
     },

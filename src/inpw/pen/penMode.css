@@ -14,8 +14,8 @@
   display: none !important;
 }
 
-html[data-inpw-pen-collapsed="true"] #sentence .sn-line,
-html[data-inpw-pen-collapsed="true"] #toolbar {
+html[data-inpw-layout="pro"][data-inpw-pen-collapsed="true"] #sentence .sn-line,
+html[data-inpw-layout="pro"][data-inpw-pen-collapsed="true"] #toolbar {
   display: none !important;
 }
 
@@ -114,7 +114,7 @@ html[data-inpw-pen-collapsed="true"] #toolbar {
   display: inline-flex;
 }
 
-html[data-inpw-pen-collapsed="true"] #sentence .sn-tag {
+html[data-inpw-layout="pro"][data-inpw-pen-collapsed="true"] #sentence .sn-tag {
   display: none !important;
 }
 

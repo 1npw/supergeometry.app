@@ -870,7 +870,8 @@ export class Sentence {
     const loose = extra.flatMap((g) => g.words);
     const more = () => {
       const all = this.endButton("grid", "More", () => this.toggle({ kind: "all" }));
-      all.classList.add("sn-all", "sn-has-menu");
+      all.classList.add("sn-all");
+      if (pro) all.classList.add("sn-has-menu");
       all.append(el("span", "sn-end-name", "More"));
       all.classList.toggle("on", this.open?.kind === "all");
       return all;

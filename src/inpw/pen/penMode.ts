@@ -180,5 +180,12 @@ export function initPenMode(): void {
     barrel = false;
   }, true);
 
+  window.addEventListener("inpw-layout", () => {
+    manual = false;
+    barrel = false;
+    setPenCollapsed(false);
+    window.dispatchEvent(new Event("inpw-pen-close"));
+  });
+
   setPenMode(enabled);
 }

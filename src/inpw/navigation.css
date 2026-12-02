@@ -49,7 +49,7 @@ html[data-inpw-navigation][data-inpw-nav-collapsed="true"]
 
 /* Keep the logo accessible at the upper-left. */
 
-html[data-inpw-navigation] body #topbar {
+html[data-inpw-layout="pro"][data-inpw-navigation] body #topbar {
   left: calc(8px + var(--safe-l)) !important;
   right: auto !important;
   transform: none !important;
@@ -60,17 +60,17 @@ html[data-inpw-navigation] body #topbar {
 /* Preserve access when Items is docked. */
 
 @media (min-width: 721px) and (min-height: 501px) {
-  html[data-inpw-navigation] body.items-open #topbar {
+  html[data-inpw-layout="pro"][data-inpw-navigation] body.items-open #topbar {
     left: calc(274px + var(--safe-l)) !important;
     max-width: calc(100vw - 354px) !important;
   }
 
-  html[data-inpw-navigation] body.items-open.history-open #topbar {
+  html[data-inpw-layout="pro"][data-inpw-navigation] body.items-open.history-open #topbar {
     max-width: calc(100vw - 548px) !important;
   }
 }
 
-html[data-inpw-navigation] body #topbar .project-name {
+html[data-inpw-layout="pro"][data-inpw-navigation] body #topbar .project-name {
   min-width: 0;
   flex-shrink: 1;
 }
@@ -93,7 +93,7 @@ html[data-inpw-navigation] #topbar #more-menu {
 }
 
 @media (max-width: 720px) {
-  html[data-inpw-navigation] body #topbar {
+  html[data-inpw-layout="pro"][data-inpw-navigation] body #topbar {
     max-width: calc(100vw - 16px) !important;
   }
 
@@ -106,11 +106,11 @@ html[data-inpw-navigation] #topbar #more-menu {
 
 /* Inpw: Left-aligned navigation */
 
-html[data-inpw-navigation="true"] body #topbar,
-html[data-inpw-navigation="true"] body.items-open #topbar,
-html[data-inpw-navigation="true"] body.history-open #topbar,
-html[data-inpw-navigation="true"] body.items-open.history-open #topbar,
-html[data-inpw-navigation="true"] body.history-open:not(.items-open) #topbar {
+html[data-inpw-layout="pro"][data-inpw-navigation="true"] body #topbar,
+html[data-inpw-layout="pro"][data-inpw-navigation="true"] body.items-open #topbar,
+html[data-inpw-layout="pro"][data-inpw-navigation="true"] body.history-open #topbar,
+html[data-inpw-layout="pro"][data-inpw-navigation="true"] body.items-open.history-open #topbar,
+html[data-inpw-layout="pro"][data-inpw-navigation="true"] body.history-open:not(.items-open) #topbar {
   left: calc(8px + var(--safe-l)) !important;
   right: auto !important;
   transform: none !important;
@@ -181,3 +181,16 @@ html[data-inpw-layout="pro"]
   }
 }
 
+
+/* Keep the original Super Layout navigation intact. */
+
+#inpw-logo[hidden],
+#topbar .brand[hidden] {
+  display: none !important;
+}
+
+html:not([data-inpw-layout="pro"]) #inpw-logo,
+html:not([data-inpw-layout="pro"]) #inpw-project-manager-btn,
+html:not([data-inpw-layout="pro"]) #inpw-pen-expand {
+  display: none !important;
+}

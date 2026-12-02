@@ -27,7 +27,7 @@ export function initNavigation(): void {
   image.draggable = false;
   logo.appendChild(image);
 
-  brand.replaceWith(logo);
+  brand.after(logo);
 
   root.dataset.inpwNavigation = "true";
 
@@ -60,7 +60,23 @@ export function initNavigation(): void {
     apply();
   });
 
-  apply();
+  function syncLayout(): void {
+    const pro = root.dataset.inpwLayout === "pro";
+
+    brand.hidden = pro;
+    logo.hidden = !pro;
+
+    if (pro) {
+      root.dataset.inpwNavigation = "true";
+      apply();
+    } else {
+      delete root.dataset.inpwNavigation;
+      delete root.dataset.inpwNavCollapsed;
+    }
+  }
+
+  window.addEventListener("inpw-layout", syncLayout);
+  syncLayout();
 }
 
 

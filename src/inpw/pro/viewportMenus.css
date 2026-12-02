@@ -103,3 +103,61 @@ html[data-inpw-layout="pro"]
   font-size: 13px;
 }
 
+
+/* Inpw: unified viewport ribbon controls */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-line {
+  padding-right: 4px !important;
+}
+
+html[data-inpw-layout="pro"]
+#inpw-viewport-menus:not([hidden]) {
+  position: static !important;
+  display: flex !important;
+  flex: 0 0 auto !important;
+  align-items: center;
+  justify-content: flex-start;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  gap: 4px;
+}
+
+html[data-inpw-layout="pro"]
+.inpw-viewport-button {
+  width: 72px;
+  min-width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  font-size: 11px;
+  gap: 3px;
+  box-sizing: border-box;
+}
+
+html[data-inpw-layout="pro"]
+.inpw-viewport-button svg {
+  width: 26px;
+  height: 26px;
+}
+
+html[data-inpw-layout="pro"]
+body #left-col.inpw-menu-open,
+html[data-inpw-layout="pro"]
+body #right-col.inpw-menu-open {
+  width: 230px !important;
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: 6px;
+  gap: 2px;
+  box-sizing: border-box;
+}
+
+html[data-inpw-layout="pro"]
+.inpw-menu-open .right-btn {
+  min-height: 40px;
+  border-radius: 5px;
+  padding: 6px 9px;
+}
+

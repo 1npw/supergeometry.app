@@ -235,6 +235,14 @@ const SK_GROUPS: { id: string; label: string; icon: IconName; tools: string[] }[
 export class Sentence {
   private readonly root = el("div", "");
 
+  private readonly viewportMenuListener = (() => {
+    window.addEventListener(
+      "inpw-close-sentence-menu",
+      () => this.close()
+    );
+    return true;
+  })();
+
   private readonly penWheelListener = (() => {
     window.addEventListener("inpw-pen-wheel", event => {
       const { x, y } = (event as CustomEvent).detail;
@@ -576,41 +584,6 @@ export class Sentence {
     words.reverse();
     groups.reverse();
 
-    // Inpw: native viewport categories in Super Pro.
-    if (document.documentElement.dataset.inpwLayout === "pro") {
-      const inspectIds = ["isolate", "section", "measure"];
-
-      const inspectTools = inspectIds
-        .map(id => bar.find(it => it.id === id))
-        .filter((it): it is ToolItem => !!it);
-
-      const viewTools = view.filter(
-        it => !inspectIds.includes(it.id)
-      );
-
-      words.push({
-        key: "g-inpw-inspect",
-        kind: "verb",
-        label: "Inspect",
-        icon: "measure" as IconName,
-        kids: inspectTools.map(it => ({
-          ...this.verb(it, "inspect"),
-          off: it.disabled
-            ? (it.why ?? "Unavailable")
-            : undefined,
-        })),
-        off: inspectTools.length ? undefined : "No inspection tools available.",
-      });
-
-      words.push({
-        key: "g-inpw-view",
-        kind: "verb",
-        label: "View",
-        icon: "eye",
-        kids: viewTools.map(it => this.verb(it, "view")),
-        off: viewTools.length ? undefined : "No view tools available.",
-      });
-    }
     // (No + to add with: every tap adds, and a tap on a picked one lets it go.)
     const plus: Word | undefined = undefined;
     // One face, edge or corner picked: its whole body is a tap away (a double tap on the model does it too - which
@@ -862,13 +835,14 @@ export class Sentence {
     this.row.classList.toggle("sn-groups", !!b.grouped);
     // (A tool's sentence is read whole: it runs on to the next line, as writing does. What a pick offers is one line to slide along.)
     // (Not on a screen too low for it - a phone on its side: there it is one line to slide along too.)
-    this.row.classList.toggle("sn-wrap", b.about.startsWith("tool:") && innerHeight > 480);
+    const pro = document.documentElement.dataset.inpwLayout === "pro";
+    this.row.classList.toggle("sn-wrap", !pro && b.about.startsWith("tool:") && innerHeight > 480);
     // A phone held upright, in a sketch with a tool's own parts on the line (Line on, a point placed: Stop, Values,
     // Draw, Modify, Transform, Delete): two rows of buttons, each a picture over its name, all in view.
     // It was one row to slide, a button and a half wide beside More and Exit.
     const upright = document.documentElement.dataset.screen === "phone" && matchMedia("(max-width: 720px) and (orientation: portrait)").matches;
     // (Nothing picked, no tool on too: the same even buttons, one row of them - they were each as wide as its name.)
-    this.line.classList.toggle("sn-two", upright && b.about.startsWith("sketch:"));
+    this.line.classList.toggle("sn-two", !pro && upright && b.about.startsWith("sketch:"));
     if (fresh) this.row.scrollLeft = 0;
     // The end of the line: everything for this pick, the eraser, the tick.
     this.end.replaceChildren();
@@ -876,7 +850,7 @@ export class Sentence {
     const loose = extra.flatMap((g) => g.words);
     const more = () => {
       const all = this.endButton("grid", "More", () => this.toggle({ kind: "all" }));
-      all.classList.add("sn-all");
+      all.classList.add("sn-all", "sn-has-menu");
       all.append(el("span", "sn-end-name", "More"));
       all.classList.toggle("on", this.open?.kind === "all");
       return all;
@@ -893,10 +867,15 @@ export class Sentence {
       });
       this.end.append(...ones);
     } else if (extra.length) this.end.append(more());
-    if (b.cancel) this.end.append(this.endButton("close", b.cancel.label, () => (buzz(), b.cancel!.run())));
+    if (b.cancel) {
+      const cancel = this.endButton("close", b.cancel.label, () => (buzz(), b.cancel!.run()));
+      if (pro) cancel.append(el("span", "sn-end-name", "Cancel"));
+      this.end.append(cancel);
+    }
     if (b.done) {
       const ok = this.endButton("check", b.done.label, () => this.finish(b.done!.run));
       ok.classList.add("sn-done");
+      if (pro) ok.append(el("span", "sn-end-name", "Done"));
       this.end.append(ok);
     }
     if (b.exit) {
@@ -1129,6 +1108,21 @@ export class Sentence {
   }
 
   private paint(d: HTMLElement, w: Word): void {
+    if (document.documentElement.dataset.inpwLayout === "pro" &&
+        !w.icon && !w.glyph && !w.swatch &&
+        w.kind !== "value" && w.kind !== "subject") {
+      const label = w.label.toLowerCase().trim();
+
+      const icon: IconName | undefined =
+        label === "move" ? "move" :
+        label.startsWith("scale") ? "scale" :
+        label === "select" ? "pointer" :
+        label === "drag to select" ? "pointer" :
+        iconNameFor(w.label);
+
+      if (icon && icons[icon]) w = { ...w, icon };
+    }
+
     d.className = `sn-word sn-${w.kind}${d.classList.contains("sn-in") ? " sn-in" : ""}`;
     d.classList.toggle("on", !!w.on);
     d.classList.toggle("blank", !!w.blank);
@@ -1145,9 +1139,13 @@ export class Sentence {
       const sw = el("span", "sn-swatch");
       sw.style.background = w.swatch;
       body.append(sw);
-    } else if (w.glyph && w.kind !== "value" && w.kind !== "choice" && w.kind !== "slot") {
+    } else if (w.glyph && w.kind !== "value" &&
+      (document.documentElement.dataset.inpwLayout === "pro" ||
+        (w.kind !== "choice" && w.kind !== "slot"))) {
       body.append(el("span", "sn-icon sn-glyph", w.glyph));
-    } else if (w.icon && icons[w.icon] && w.kind !== "value" && w.kind !== "choice" && w.kind !== "slot") {
+    } else if (w.icon && icons[w.icon] && w.kind !== "value" &&
+      (document.documentElement.dataset.inpwLayout === "pro" ||
+        (w.kind !== "choice" && w.kind !== "slot"))) {
       const ic = el("span", "sn-icon");
       ic.innerHTML = icons[w.icon];
       body.append(ic);
@@ -1321,6 +1319,9 @@ export class Sentence {
   }
 
   private toggle(to: NonNullable<Sentence["open"]>): void {
+    window.dispatchEvent(
+      new Event("inpw-close-viewport-menu")
+    );
     const same = this.open && this.open.kind === to.kind && (to.kind === "all" || (this.open as { key: string }).key === (to as { key: string }).key);
     this.typing?.end(true);
     this.open = same ? null : to;

@@ -79,6 +79,17 @@ export function initFloatingPanel(): void {
       );
     }
 
+    const tag = document.querySelector<HTMLElement>(
+      "#sentence .sn-tag:not([hidden])"
+    );
+
+    if (getLayout() === "pro" && tag &&
+        tag.getBoundingClientRect().height > 0) {
+      top = Math.max(
+        top, tag.getBoundingClientRect().bottom
+      );
+    }
+
     return top + 10;
   }
 

@@ -47,6 +47,8 @@ interface Label {
   at: V;
   text: string;
   color: string;
+  /** Its ground, if not the usual dark one. */
+  bg?: string;
 }
 
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -118,8 +120,8 @@ class Scene {
     const h = 3.2;
     for (const s of [1, -1]) this.line(b, add(sub(b, mul(d, h)), mul(side, s * h * 0.6)), color, false, 2.2, 6);
   }
-  text(at: V, text: string, color = "#fff"): void {
-    this.labels.push({ at: this.at(at), text, color });
+  text(at: V, text: string, color = "#fff", bg?: string): void {
+    this.labels.push({ at: this.at(at), text, color, bg });
   }
 
   /** A flat outline pulled along `dir`: its two ends and its sides, each facing out. `round`: the sides are strips of one round face. */
@@ -244,7 +246,7 @@ function draw(g: CanvasRenderingContext2D, s: Scene, w: number, h: number, zoom:
   g.textBaseline = "middle";
   for (const t of s.labels) {
     const [x, y] = P(t.at);
-    g.fillStyle = "rgba(20,22,26,0.85)";
+    g.fillStyle = t.bg ?? "rgba(20,22,26,0.85)";
     const wd = g.measureText(t.text).width + 8;
     g.beginPath();
     g.roundRect(x - wd / 2, y - 8, wd, 16, 5);
@@ -1364,22 +1366,22 @@ export const DEMOS: Record<string, Demo> = {
     ground(s);
     say(s, t, 0, "A web page in a window beside the model.");
     say(s, t, 0.45, "A how-to video or a part's data sheet, open while you work.");
-    s.box([-18, -6, 0], [-6, 6, 9], GREY);
+    s.box([-20, -5, 0], [-11, 5, 7], GREY);
     const k = span(t, 0.1, 0.4);
     if (k > 0) {
-      const o = add(mul(RIGHT, 2), mul(UP, 6));
+      const o = add(mul(RIGHT, -6), mul(UP, 3));
       const q = (x: number, y: number): V => add(o, add(mul(RIGHT, x), mul(UP, y)));
-      s.face([q(0, 0), q(20 * k, 0), q(20 * k, 15 * k), q(0, 15 * k)], "#f4f6fa", { flat: true, layer: 7 });
+      s.face([q(0, 0), q(30 * k, 0), q(30 * k, 23 * k), q(0, 23 * k)], "#f4f6fa", { flat: true, layer: 7 });
       if (k > 0.9) {
         // The window's bar, and in the page a video player: a dark screen, a play mark, the line of how far it has
-        // played. (A plain player - no site's own mark.)
-        s.face([q(0, 12.4), q(20, 12.4), q(20, 15), q(0, 15)], "#c9d0dc", { flat: true, layer: 8 });
-        s.face([q(2, 3), q(18, 3), q(18, 11.4), q(2, 11.4)], "#22252b", { flat: true, layer: 8 });
-        s.face([q(8.4, 5.2), q(12.4, 7.2), q(8.4, 9.2)], "#ffffff", { flat: true, layer: 9, edge: false });
-        s.line(q(2, 1.6), q(18, 1.6), "#9aa3b2", false, 1.6, 9);
-        s.line(q(2, 1.6), q(2 + 16 * span(t, 0.45, 0.95), 1.6), "#2f7bff", false, 2.4, 9.5);
-        // (On air: a red LIVE mark in the screen's corner, its dot blinking.)
-        s.text(q(5.6, 9.6), `${Math.floor(t * 12) % 2 ? "●" : "○"} LIVE`, "#ff5a5a");
+        // played - and, inside the screen's corner, a red LIVE mark with a blinking dot. (A plain player: no site's
+        // own mark.)
+        s.face([q(0, 20), q(30, 20), q(30, 23), q(0, 23)], "#c9d0dc", { flat: true, layer: 8 });
+        s.face([q(2, 4), q(28, 4), q(28, 18.5), q(2, 18.5)], "#22252b", { flat: true, layer: 8 });
+        s.face([q(15, 5.8), q(20.5, 8.8), q(15, 11.8)], "#ffffff", { flat: true, layer: 9, edge: false });
+        s.line(q(2, 2), q(28, 2), "#9aa3b2", false, 1.6, 9);
+        s.line(q(2, 2), q(2 + 26 * span(t, 0.45, 0.95), 2), "#2f7bff", false, 2.4, 9.5);
+        s.text(q(10.4, 14.9), `${Math.floor(t * 12) % 2 ? "●" : "○"} LIVE`, "#ffffff", "#e5383b");
       }
     }
   },

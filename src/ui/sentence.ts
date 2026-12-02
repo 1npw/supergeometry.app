@@ -181,6 +181,23 @@ const SK_RETAP = new Set(["trim", "extend", "split", "offset", "fillet"]);
 const SK_ONCE = new Set(["trim", "split"]);
 /** The model's groups, in the order they are on the line (the tool wheel's own, each always in its place). */
 const GROUPS = ["create", "combine", "modify", "construct", "transform", "freeform", "sketch"];
+
+const PRO_GROUPS = [
+  "freeform",
+  "construct",
+  "transform",
+  "combine",
+  "modify",
+  "create",
+  "sketch"
+];
+
+function activeGroups(): string[] {
+  return document.documentElement.dataset.inpwLayout === "pro"
+    ? PRO_GROUPS
+    : GROUPS;
+}
+
 /** A sketch's groups (as its wheel has them): what each holds, most used first; anything else is under More. */
 /**
  * A list in a list (Transform > Move > Translate): its kinds in the outer list itself while that stays short - eight
@@ -519,7 +536,7 @@ export class Sentence {
     const why = sel.length ? `Nothing here for ${name}. Pick something else, or let go of it.` : "Pick something on the model first.";
     const words: Word[] = [];
     const groups: Built["groups"] = [];
-    for (const id of GROUPS) {
+    for (const id of activeGroups()) {
       const g = main.find((m) => m.id === id);
       const mine = [...(by.get(id) ?? [])].sort((x, y) => rank(x) - rank(y));
       const its = mine.map((it) => this.verb(it));

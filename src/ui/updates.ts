@@ -19,10 +19,18 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-02",
     added: [
+      "Video guide: rest the pointer on any tool - on the line at the bottom, in its lists, on the round buttons beside a pick, on the buttons at the sides of the screen - and a small window acts out what it does on a tiny part: a pointer taps and drags what you would, the steps in words under it, each staying long enough to read. A tool just started shows the same at the top of the screen until you press the workspace (on a phone or tablet, that is where it shows). Every tool of a sketch, its constraints, and every button of Edit Freeform has its own. It takes the place of the guide text and is on for everyone to begin with; More > Video guide switches it off.",
+      "Thicken (Modify, or a face picked): on the faces of a solid a slab of the thickness typed is added, its sides square to the face - a negative thickness cuts it into the body, New body leaves the slab a part of its own. While it is open, and when it is opened again from History, dashed lines show what it adds.",
+      "What a step changes is drawn on the model in dashed lines, in every tool and when a step is opened again from History: green for what is added, red for what is taken away. A face turned shows both, either side of the line it turns about; Scale keeps the shape as it was in white.",
+      "What is picked - a face, an edge, a point - is shown in a soft yellow with a dashed outline, on round faces too. The edges of bodies are drawn a little thicker.",
+      "Value boxes: a box just opened is typed over at once, without clearing it first; tap the box again to add to what it holds. A minus stays when you type over a negative value.",
+      "Quick buttons, More: the tools are in groups with a line between them, in the same order whatever is picked. The two patterns under Pattern are named Linear and Circular. Offset from Edge has a plainer icon.",
       "Sketch, where to draw: the pointer over XY, XZ, YZ, Plane or 3D Sketch on the bottom line lights it in the view (the plane, your planes, the bodies). A plane the pointer is over, there or in the view, shows in its own colour with a yellow frame round it.",
       "3D Sketch (when a sketch starts, beside XY, XZ, YZ - or under Draw): straight lines between points on bodies, like a wireframe, from one body to another too, snapping to corners. Closed flat shapes extrude like any sketch's; Generate Geometry, beside Draw, turns them into faces - and a solid where they close all round.",
     ],
     fixed: [
+      "A tap with a pen or a finger that slips a little while pressing still picks what is under it (it turned the view instead, and nothing was picked).",
+      "Freeform: a new shape put in place with its arrows keeps them when you let go, to move it again (they went after the first move). Tap the shape to go on to its points, edges and faces.",
       "A new project no longer updates the app by itself when a newer version is out (the page reloaded a moment into the project): More > Update is marked NEW, as at any other time.",
       "A project opens at once, as it was last built on this device - to look at, turn and pick from - while it is built again behind (needed to edit it). A phone took as long to show a part it had shown before as to build it the first time.",
       "Undo and Redo put back the model as it was built a moment ago, at once - not built again from the step the change was on (an early step's change undone rebuilt everything after it).",

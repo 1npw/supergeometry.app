@@ -215,7 +215,7 @@ const DEFAULTS: Settings = {
   direct: true,
   mouse: "default",
   wheelReverse: false,
-  version: 6,
+  version: 7,
 };
 
 type Listener = (s: Settings) => void;
@@ -246,6 +246,9 @@ class SettingsStore {
     // whose saved preferences hold it off: a computer's could not say whether that was chosen. Its switch in
     // Settings puts it off again.
     if ((saved.version ?? 1) < 6) this.value = { ...this.value, numpad: true, version: 6 };
+    // v7: the video guide (More > Video guide) took the guide text's place and its switch: on for everyone once,
+    // also where the guide text had been put off, so the pictures are seen. Its switch puts it off again.
+    if ((saved.version ?? 1) < 7) this.value = { ...this.value, showHints: true, version: 7 };
     // The sentence bar is the only way to the tools (its switch in More is gone): on for everyone.
     this.value.sentence = true;
     // Direct touch is how the app is worked too (it had a switch in More for a while: one saved as off is on again).

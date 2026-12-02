@@ -8057,67 +8057,6 @@ html:not([data-screen="phone"]) .quick-rest {
   text-wrap: wrap;
 }
 
-/* More > Speed readout (ui/speed.ts): a small card of numbers, out of the way at the left. */
-.speed-readout {
-  position: fixed;
-  z-index: 1100;
-  left: 8px;
-  bottom: 124px;
-  width: 232px;
-  padding: 8px 10px 10px;
-  border-radius: 14px;
-  background: rgba(24, 26, 30, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
-  color: #e9ebef;
-  font: 500 12px/1.35 system-ui, sans-serif;
-}
-html[data-screen="phone"] .speed-readout {
-  bottom: auto;
-  top: 150px;
-}
-.speed-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-.speed-head button {
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: #b9bfca;
-  font: 500 18px/1 system-ui, sans-serif;
-  cursor: pointer;
-}
-.speed-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 2px 0;
-  color: #b9bfca;
-}
-.speed-row b {
-  font-weight: 600;
-  color: #e9ebef;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.speed-copy {
-  width: 100%;
-  margin-top: 8px;
-  padding: 7px 0;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
 /* Between two groups of tools under More: a grey line right across, the next group on a row of its own. */
 .quick-sep {
   grid-column: 1 / -1;

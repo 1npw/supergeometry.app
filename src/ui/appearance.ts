@@ -1,5 +1,11 @@
 import "../inpw/theme/compatibility.css";
 import {
+  getSplashMode,
+  setSplashMode,
+  initSplash,
+  type SplashMode
+} from "../inpw/splash";
+import {
   getLayout,
   setLayout
 } from "../inpw/pro/layout";
@@ -326,6 +332,49 @@ export function openAppearance(): void {
     }
 
     box.append(title, layout, selector);
+
+    if (Capacitor.getPlatform() === "android") {
+      const splashTitle = document.createElement("div");
+      splashTitle.className = "sg-appearance-label";
+      splashTitle.textContent = "Startup animation";
+
+      const splashOptions = document.createElement("div");
+      splashOptions.className = "inpw-splash-options";
+
+      const options: [SplashMode, string, string][] = [
+        ["always", "Super Splash", "Full introduction every launch"],
+        ["first", "First launch only", "Full introduction once"],
+        ["classic", "Classic", "Original animated logo"],
+        ["off", "Disabled", "Skip startup animation"]
+      ];
+
+      for (const [mode, name, description] of options) {
+        const b = button(name, () => {
+          setSplashMode(mode);
+          render();
+        });
+
+        b.classList.toggle("active", getSplashMode() === mode);
+        b.setAttribute(
+          "aria-pressed",
+          String(getSplashMode() === mode)
+        );
+
+        const detail = document.createElement("small");
+        detail.textContent = description;
+        b.append(detail);
+        splashOptions.append(b);
+      }
+
+      const replay = button("Replay Super Splash", () => {
+        close();
+        initSplash(true);
+      });
+
+      replay.classList.add("inpw-splash-replay");
+
+      box.append(splashTitle, splashOptions, replay);
+    }
 
     const themeTitle = document.createElement("div");
     themeTitle.className = "sg-appearance-label";

@@ -3,6 +3,7 @@ import { initFloatingPanel } from "./inpw/pro/floatingPanel";
 import { initProLayout } from "./inpw/pro/layout";
 import { initNavigation } from "./inpw/navigation";
 import { initAppearance } from "./ui/appearance";
+import { initInpwAbout } from "./inpw/about";
 import "./style.css";
 import { App } from "./app";
 import { outerScrollbars } from "./ui/scrollbars";
@@ -34,6 +35,7 @@ const app = new App(document.getElementById("view") as HTMLCanvasElement);
 installDebug(app);
 
 initAppearance();
+initInpwAbout();
 initNavigation();
 
 import "./inpw/pro/layout.css";

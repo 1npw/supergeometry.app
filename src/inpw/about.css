@@ -1,0 +1,178 @@
+#inpw-about {
+  position: fixed;
+  inset: 0;
+  z-index: 90000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, .48);
+}
+
+#inpw-about .inpw-about-dialog {
+  position: relative;
+  display: block;
+  width: min(680px, 100%);
+  max-width: 100%;
+  max-height: 90dvh;
+  padding: clamp(20px, 4vw, 40px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--chrome-solid, #1f2125);
+  color: var(--text, #e8e9ec);
+  border: 1px solid var(--line, #45474c);
+  border-radius: 16px;
+  text-align: left;
+  touch-action: pan-y;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, .25);
+}
+
+.inpw-about-header {
+  text-align: center;
+  padding: 12px 0 24px;
+}
+
+.inpw-about-header img {
+  display: block;
+  width: min(160px, 30vw);
+  height: auto;
+  margin: 0 auto 12px;
+  object-fit: contain;
+}
+
+.inpw-about-header h1 {
+  font-size: clamp(28px, 5vw, 40px);
+  font-weight: 650;
+  letter-spacing: -.04em;
+  margin: 0;
+}
+
+.inpw-about-header h2 {
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--muted, #9a9ea6);
+  margin: 5px 0;
+}
+
+.inpw-about-version {
+  font-size: 12px;
+  color: var(--muted, #9a9ea6);
+  margin: 12px 0 26px;
+}
+
+.inpw-about-header h3 {
+  font-size: clamp(17px, 3vw, 24px);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.inpw-about-dialog section {
+  border-top: 1px solid var(--line, #45474c);
+  padding: 24px 0;
+}
+
+.inpw-about-dialog section h3 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 14px;
+}
+
+.inpw-about-dialog p {
+  font-size: 14px;
+  line-height: 1.75;
+  margin: 10px 0;
+  white-space: normal;
+}
+
+.inpw-about-dialog .inpw-about-motto {
+  font-size: 16px;
+  font-weight: 600;
+  margin-top: 22px;
+}
+
+.inpw-about-signature {
+  text-align: right;
+  font-style: italic;
+  color: var(--muted, #9a9ea6);
+}
+
+.inpw-about-links {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 16px;
+}
+
+.inpw-about-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  background: var(--surface, #292c32);
+  color: var(--text, #e8e9ec);
+  border: 1px solid var(--line, #45474c);
+  border-radius: 8px;
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.inpw-about-links a:hover {
+  background: var(--accent-soft, #303e50);
+}
+
+.inpw-about-links a span {
+  color: var(--muted, #9a9ea6);
+}
+
+#inpw-about .inpw-about-close {
+  position: sticky;
+  top: 0;
+  float: right;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line, #45474c);
+  border-radius: 50%;
+  background: var(--chrome-solid, #1f2125);
+  color: var(--text, #e8e9ec);
+  font-size: 23px;
+  cursor: pointer;
+}
+
+#inpw-about-replay {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px;
+  border: 1px solid var(--accent, #3d8bff);
+  border-radius: 9px;
+  background: var(--accent-soft, #303e50);
+  color: var(--text, #e8e9ec);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.inpw-about-footer {
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: .12em;
+  color: var(--muted, #9a9ea6);
+  margin-top: 24px;
+  line-height: 1.8;
+}
+
+@media (max-width: 600px) {
+  #inpw-about {
+    padding: 8px;
+  }
+
+  #inpw-about .inpw-about-dialog {
+    max-height: 94dvh;
+    padding: 20px;
+  }
+}

@@ -1294,7 +1294,10 @@ export class Sentence {
       if (w.rest?.length) blocks.push({ cap: w.restCap ?? `Other ${(w.cap ?? w.label).toLowerCase()} tools (each asks for its own pick)`, words: w.rest });
     }
     // A list with tools that have a row of their own (Create's enclosure tools): that row under the first, its name over it.
-    for (let i = blocks.length - 1; i >= 0; i--) {
+    // (Not on a phone held upright: there the list is one block, its tools in even rows - Create's nine, three by
+    // three. As two parts it was four and one, a line and a name, then four more: taller, and ragged.)
+    const upright = document.documentElement.dataset.screen === "phone" && window.innerHeight > 500;
+    for (let i = blocks.length - 1; i >= 0 && !upright; i--) {
       const b0 = blocks[i];
       const rows = [...new Set(b0.words.map((x) => x.row ?? ""))];
       if (rows.length < 2) continue;

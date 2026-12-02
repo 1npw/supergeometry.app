@@ -278,6 +278,11 @@ export class KernelClient {
     });
   }
 
+  /** Nothing being built and nothing waiting to be: a build asked for now is not in the way of another. */
+  get idle(): boolean {
+    return !this.regenRunning && !this.regenQueued;
+  }
+
   /**
    * Rebuild geometry. If calls arrive faster than the kernel can answer, the
    * intermediate ones resolve with null (they were superseded).

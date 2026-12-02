@@ -67,10 +67,21 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
   private before: Map<string, BodyMesh> | null = null;
   private changeGhosts: Ghost[] = [];
   private changeKey = "";
+  /**
+   * A step opened again (from History): the bodies before it are not on screen - they have the step in them, and
+   * the steps after it. They are asked of the engine, aside (nothing shown): the model up to the step, and - where
+   * steps come after it - the model up to and with it, as it is being set. Both are the start of what was just
+   * built, so the engine has them kept. Asked only while the engine is free: a preview is never pushed out by it.
+   */
+  private asideBusy = false;
+  private asideAt: { key: string; bodies: BodyMesh[] } | null = null;
+  private gone = false;
   /** A tool that draws its own outline of what it makes says no. */
   protected outlinesChange(): boolean {
     return true;
   }
+  /** The bodies before the step are known (a step opened again: a moment after its tool). */
+  protected onBefore(_before: Map<string, BodyMesh>): void {}
 
   private clearChange(): void {
     for (const g of this.changeGhosts) g.dispose();
@@ -78,11 +89,39 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
     this.changeKey = "";
   }
 
+  private aside(list: Feature[], then: (bodies: BodyMesh[]) => void): void {
+    if (this.asideBusy || !this.app.kernel.idle) return;
+    this.asideBusy = true;
+    void this.app.kernel.regenerate(list).then((r) => {
+      this.asideBusy = false;
+      if (this.gone || !r) return;
+      then(r.bodies);
+      this.drawChange();
+    });
+  }
+
   /** Drawn again where the bodies shown are other ones than last time (asked after each preview). */
   private drawChange(): void {
+    if (this.gone) return;
+    const all = this.app.store.features;
+    const at = this.existing ? all.findIndex((f) => f.id === this.feature.id) : -1;
+    if (this.existing && !this.before) {
+      if (at < 0) return;
+      return this.aside(all.slice(0, at), (bodies) => {
+        this.before = new Map(bodies.map((m) => [m.id, m]));
+        this.onBefore(this.before);
+      });
+    }
     if (!this.before || !this.outlinesChange()) return;
-    const now = this.app.view.bodyList;
-    const key = this.error || !this.ready() ? "" : now.map((m) => `${m.id}:${m.key}`).join();
+    let now = this.app.view.bodyList;
+    const off = !!this.error || !this.ready();
+    // (Steps after it: what is on screen has them in it too - the step's own doing is told from the model up to it.)
+    if (!off && this.existing && at >= 0 && at < all.length - 1) {
+      const key = JSON.stringify(this.feature);
+      if (this.asideAt?.key !== key) return this.aside([...all.slice(0, at), this.feature], (bodies) => (this.asideAt = { key, bodies }));
+      now = this.asideAt.bodies;
+    }
+    const key = off ? "" : now.map((m) => `${m.id}:${m.key}`).join();
     if (key === this.changeKey) return;
     this.clearChange();
     this.changeKey = key;
@@ -221,6 +260,7 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
   }
 
   exit(): void {
+    this.gone = true;
     this.clearChange();
     this.before = null;
     clearTimeout(this.settle);

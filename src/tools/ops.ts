@@ -22,6 +22,7 @@ import { arrangement, drawnRegions, regionRef } from "../sketch/regions";
 import { DimWidget } from "./annotate";
 import { faceOutline, Ghost, ringGhost, rowGhost } from "./ghost";
 import { ADDED, REMOVED } from "./changeOutline";
+import type { BodyMesh } from "../kernel/protocol";
 import { Gimbal, GIMBAL_AXES, IN_PLANE, SCALE_PARTS, type GimbalPart } from "./gimbal";
 import type { PickHit } from "../view/viewport";
 import { DragTyping, type DragTypingTarget } from "./dragTyping";
@@ -3890,38 +3891,74 @@ export class ThickenOp extends FeatureOp<ThickenFeature> {
       ];
       this.active = 0;
     }
-    // (A step made before, opened again: the body shown has the slab on it already - its faces as they were are
-    // not there to keep, and the outline is of what the step made instead.)
-    if (!existing) {
-      if (this.surface) (app.view.body(body)?.faces ?? []).forEach((_, i) => this.keepFace(`all:${i}`, body, i));
-      else for (const r of faces) this.keep(r);
-    }
+    // (A step made before, opened again: the body shown has the slab on it already - its faces as they were come
+    // with the bodies before the step, a moment later: onBefore.)
+    if (!existing) this.keepAll(app.view.body(body));
   }
 
-  /** The picked faces as they were before the step, by where they are: each one's outline, and the way out of the face at each of its points. */
-  private kept = new Map<string, { pts: number[]; nrm: number[] }>();
+  private keepAll(m: BodyMesh | undefined): void {
+    if (!m) return;
+    if (this.surface) m.faces.forEach((_, i) => this.keepFace(`all:${i}`, m, i));
+    else for (const r of this.feature.faces ?? []) this.keep(r, m);
+  }
+
+  protected onBefore(before: Map<string, BodyMesh>): void {
+    this.keepAll(before.get(this.feature.body));
+    this.outlined = "";
+    this.setHint();
+  }
+
+  /**
+   * The picked faces as they were before the step, by where they are: each one's outline, the way out of the face
+   * at each of its points, and where the lines from the outline to its copy stand (`ends`: at both ends of every
+   * edge - every corner of the face - and every so often along a round one).
+   */
+  private kept = new Map<string, { pts: number[]; nrm: number[]; ends: number[] }>();
   private keyOf = (r: FaceRef) => `${r.center.map((v) => v.toFixed(3))}|${r.normal.map((v) => v.toFixed(3))}`;
 
-  private keep(r: FaceRef): void {
+  private keep(r: FaceRef, m: BodyMesh | undefined = this.app.view.body(r.body)): void {
     const key = this.keyOf(r);
-    if (this.kept.has(key)) return;
-    const i = faceIndexOf(this.app, r);
-    if (i !== null) this.keepFace(key, r.body, i);
+    if (this.kept.has(key) || !m) return;
+    let best: { i: number; d: number } | null = null;
+    m.faces.forEach((f, i) => {
+      if (f.normal[0] * r.normal[0] + f.normal[1] * r.normal[1] + f.normal[2] * r.normal[2] < 0.99) return;
+      const d = Math.hypot(f.center[0] - r.center[0], f.center[1] - r.center[1], f.center[2] - r.center[2]);
+      if (!best || d < best.d) best = { i, d };
+    });
+    if (best) this.keepFace(key, m, (best as { i: number }).i);
   }
 
-  private keepFace(key: string, body: string, face: number): void {
-    const m = this.app.view.body(body);
-    const info = m?.faces[face];
-    const g = m?.faceGroups.find((x) => x.face === face);
-    if (!m || !info || !g) return;
-    const pts = faceOutline(this.app, body, face);
+  private keepFace(key: string, m: BodyMesh, face: number): void {
+    const info = m.faces[face];
+    const g = m.faceGroups.find((x) => x.face === face);
+    if (!info || !g) return;
+    // The face's edges: those with every point on a corner of its triangles.
+    const at = (a: ArrayLike<number>, i: number) => `${Math.round(a[3 * i] * 1e4)},${Math.round(a[3 * i + 1] * 1e4)},${Math.round(a[3 * i + 2] * 1e4)}`;
+    const corners = new Set<string>();
+    const vs = new Set<number>();
+    for (let k = g.start; k < g.start + g.count; k++) {
+      vs.add(m.indices[k]);
+      corners.add(at(m.positions, m.indices[k]));
+    }
+    const pts: number[] = [];
+    const ends: number[] = [];
+    for (const eg of m.edgeGroups) {
+      if (!eg.count) continue;
+      let on = true;
+      for (let j = eg.start; j < eg.start + eg.count && on; j++) on = corners.has(at(m.edgePositions, j));
+      if (!on) continue;
+      const first = pts.length;
+      for (let j = eg.start * 3; j < (eg.start + eg.count) * 3; j++) pts.push(m.edgePositions[j]);
+      // (Both ends of the edge; a round one, also every twelfth piece of it.)
+      ends.push(first, pts.length - 3);
+      for (let k = first + 72; k < pts.length - 36; k += 72) ends.push(k);
+    }
     if (!pts.length || pts.length > 60000) return;
     const nrm: number[] = [];
     if (info.type === "PLANE") for (let k = 0; k < pts.length; k += 3) nrm.push(...info.normal);
     else {
       // A curved face: the way out at each point of its outline is the face's own there - that of the nearest
       // corner of its triangles (the outline runs along them).
-      const vs = [...new Set(Array.from({ length: g.count }, (_, k) => m.indices[g.start + k]))];
       for (let k = 0; k < pts.length; k += 3) {
         let best = -1;
         let bd = Infinity;
@@ -3932,7 +3969,7 @@ export class ThickenOp extends FeatureOp<ThickenFeature> {
         nrm.push(m.normals[3 * best], m.normals[3 * best + 1], m.normals[3 * best + 2]);
       }
     }
-    this.kept.set(key, { pts, nrm });
+    this.kept.set(key, { pts, nrm, ends });
   }
 
   /** What this step makes, outlined in dashed yellow while the tool is open: the slab added (or the pocket cut), so it is told from the body it stands on. */
@@ -3950,7 +3987,7 @@ export class ThickenOp extends FeatureOp<ThickenFeature> {
     const f = this.feature;
     const id = f.newBody && !this.surface ? f.id : f.body;
     const m = view.body(id);
-    const mine = this.surface ? [...this.kept.values()] : (f.faces ?? []).map((r) => this.kept.get(this.keyOf(r))).filter((x): x is { pts: number[]; nrm: number[] } => !!x);
+    const mine = this.surface ? [...this.kept.values()] : (f.faces ?? []).map((r) => this.kept.get(this.keyOf(r))).filter((x): x is { pts: number[]; nrm: number[]; ends: number[] } => !!x);
     const key = this.error ? "" : mine.length ? `faces:${mine.length}:${f.thickness}:${!!f.both}` : m ? `made:${id}:${m.key}` : "";
     if (key === this.outlined) return;
     this.outlined = key;
@@ -3960,21 +3997,20 @@ export class ThickenOp extends FeatureOp<ThickenFeature> {
     const segs: number[] = [];
     if (mine.length) {
       const t = f.thickness;
-      for (const { pts, nrm } of mine) {
+      for (const { pts, nrm, ends } of mine) {
         // (Both sides: half each way, and no line where the surface is.)
         const ways = this.surface && f.both ? [t / 2, -t / 2] : [t];
         if (ways.length === 1) segs.push(...pts);
         const at = (k: number, d: number): Vec3 => [pts[k] + nrm[k] * d, pts[k + 1] + nrm[k + 1] * d, pts[k + 2] + nrm[k + 2] * d];
         for (const d of ways) for (let k = 0; k < pts.length; k += 3) segs.push(...at(k, d));
-        // Between the two, at the outline's corners (a round one: every so often).
+        // Between the two, at every corner of the outline (a round one: every so often too) - each line once.
         const [from, to] = ways.length === 2 ? [ways[1], ways[0]] : [0, t];
-        const n = pts.length / 6;
-        for (let e = 0; e < n; e++) {
-          const k = e * 6;
-          const before = e > 0 ? [pts[k] - pts[k - 6], pts[k + 1] - pts[k - 5], pts[k + 2] - pts[k - 4]] : null;
-          const now = [pts[k + 3] - pts[k], pts[k + 4] - pts[k + 1], pts[k + 5] - pts[k + 2]];
-          const turn = before ? (before[0] * now[0] + before[1] * now[1] + before[2] * now[2]) / (Math.hypot(...before) * Math.hypot(...now) || 1) : -1;
-          if (turn < 0.9 || e % 12 === 0) segs.push(...at(k, from), ...at(k, to));
+        const drawn = new Set<string>();
+        for (const k of ends) {
+          const id = `${Math.round(pts[k] * 1e3)},${Math.round(pts[k + 1] * 1e3)},${Math.round(pts[k + 2] * 1e3)}`;
+          if (drawn.has(id)) continue;
+          drawn.add(id);
+          segs.push(...at(k, from), ...at(k, to));
         }
       }
     } else if (m) {

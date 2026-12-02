@@ -132,3 +132,89 @@ html[data-inpw-layout="pro"]
   display: none !important;
 }
 
+
+/* Super Pro — continuous ribbon */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-line {
+  padding-right: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  gap: 5px;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-row {
+  flex: 0 0 auto !important;
+  width: max-content !important;
+  overflow: visible !important;
+  flex-wrap: nowrap !important;
+  padding-right: 0 !important;
+}
+
+html[data-inpw-layout="pro"]
+#inpw-viewport-menus:not([hidden]) {
+  position: static !important;
+  display: flex !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 0 !important;
+  gap: 5px;
+  pointer-events: auto;
+  order: 1;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-end {
+  order: 2;
+  flex: 0 0 auto !important;
+  margin-left: 0 !important;
+  padding-right: 8px;
+}
+
+/* More matches the other ribbon buttons */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-end-btn.sn-all {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  width: 64px !important;
+  min-width: 64px !important;
+  height: 64px !important;
+  border-radius: 7px !important;
+  gap: 4px !important;
+  background: color-mix(
+    in srgb, var(--text) 6%, var(--chrome-solid)
+  );
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-end-btn.sn-all svg {
+  width: 28px !important;
+  height: 28px !important;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-end-btn.sn-all .sn-end-name {
+  font-size: 11px !important;
+}
+
+/* One continuous scrolling ribbon in portrait */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-line.sn-two {
+  display: flex !important;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-line.sn-two .sn-row {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+}
+

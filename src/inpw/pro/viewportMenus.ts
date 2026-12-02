@@ -55,7 +55,7 @@ export function initViewportMenus(): void {
       panel.style.setProperty(
         "--inpw-menu-left",
         `${Math.max(8, Math.min(r.left,
-          window.innerWidth - 190))}px`
+          window.innerWidth - 238))}px`
       );
 
       button.setAttribute("aria-expanded", "true");
@@ -81,22 +81,25 @@ export function initViewportMenus(): void {
   document.body.append(host);
 
   function place(): void {
-    const line = document.querySelector(
-      "#sentence .sn-line"
+    const row = document.querySelector<HTMLElement>(
+      "#sentence .sn-row"
     );
 
-    if (getLayout() !== "pro" || !line) {
+    if (getLayout() !== "pro" || !row) {
       host.hidden = true;
       close();
       return;
     }
 
-    const r = line.getBoundingClientRect();
-    host.hidden = r.height === 0;
+    host.hidden = false;
 
-    host.style.top = `${r.top}px`;
-    host.style.left = `${r.left}px`;
-    host.style.width = `${r.width}px`;
+    if (host.parentElement !== row.parentElement) {
+      row.after(host);
+    }
+
+    host.style.removeProperty("top");
+    host.style.removeProperty("left");
+    host.style.removeProperty("width");
   }
 
   document.addEventListener("pointerdown", e => {

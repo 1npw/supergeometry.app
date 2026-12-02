@@ -86,8 +86,9 @@ const MORE_GROUPS: string[][][] = [
   [["thread"], ["move", "moveVertex"], ["extrude"], ["moveBody"], ["fillet"], ["chamfer"], ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"], ["scale"]],
   // What is cut from the body or built on it.
   [["split"], ["shell"], ["thick"], ["replace"], ["hole"], ["lip"], ["boss"], ["snap"]],
-  // What is made from the pick: a body or a surface (Freeform and Connect together), a plane, an axis, lines.
-  [["loft"], ["revolve"], ["sweep"], ["faceFreeform", "editFreeform", "freeform"], ["connect"], ["plane", "planePerp", "planeEdge"], ["axis"], ["projs", "proje"]],
+  // What is made from the pick: a plane first (a face picked, it is the one wanted most), a body or a surface
+  // (Freeform and Connect together), an axis, lines.
+  [["plane", "planePerp", "planeEdge"], ["loft"], ["revolve"], ["sweep"], ["faceFreeform", "editFreeform", "freeform"], ["connect"], ["axis"], ["projs", "proje"]],
   // Copies of it, and where it stands (and whatever is not named here).
   [["pattern"], ["mirror"], ["rotate"], ["translate"]],
 ];

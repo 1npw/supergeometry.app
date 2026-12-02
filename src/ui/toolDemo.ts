@@ -2858,10 +2858,15 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     document.body.append(box);
   }
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas!.width = W * dpr;
-  canvas!.height = H * dpr;
-  canvas!.style.width = `${W}px`;
-  canvas!.style.height = `${H}px`;
+  // A phone: a smaller picture with its words beside it, a low strip under the top bar - the full window took a
+  // quarter of the screen, over the model being worked on.
+  const side = guide && window.innerWidth <= 720;
+  box.classList.toggle("side", side);
+  const [cw, ch] = side ? [Math.round(W * 0.62), Math.round(H * 0.62)] : [W, H];
+  canvas!.width = cw * dpr;
+  canvas!.height = ch * dpr;
+  canvas!.style.width = `${cw}px`;
+  canvas!.style.height = `${ch}px`;
   (box.children[1] as HTMLElement).textContent = name;
   const step = box.children[2] as HTMLElement;
   step.textContent = "";
@@ -2877,7 +2882,7 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     const s = new Scene();
     d.demo(clock.at((performance.now() - t0) % clock.total), s);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(g, s, W, H, 2.75);
+    draw(g, s, cw, ch, (2.75 * cw) / W);
     if (step.textContent !== s.caption) step.textContent = s.caption;
     frame = requestAnimationFrame(tick);
   };

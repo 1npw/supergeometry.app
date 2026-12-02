@@ -1,3 +1,4 @@
+import { initViewportMenus } from "./inpw/pro/viewportMenus";
 import { initFloatingPanel } from "./inpw/pro/floatingPanel";
 import { initProLayout } from "./inpw/pro/layout";
 import { initNavigation } from "./inpw/navigation";
@@ -44,3 +45,5 @@ initFloatingPanel();
 import "./inpw/pro/ribbon.css";
 
 import "./inpw/pro/history.css";
+
+initViewportMenus();

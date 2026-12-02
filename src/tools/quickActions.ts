@@ -83,7 +83,7 @@ export interface QuickPlace {
  */
 const MORE_GROUPS: string[][][] = [
   // What changes the thing picked itself: where it is, its shape, its size.
-  [["thread"], ["move", "moveVertex"], ["extrude"], ["moveBody"], ["fillet"], ["chamfer"], ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"], ["scale"]],
+  [["thread"], ["move", "moveVertex"], ["scaleEdge"], ["extrude"], ["moveBody"], ["fillet"], ["chamfer"], ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"], ["scale"]],
   // What is cut from the body or built on it.
   [["split"], ["shell"], ["thick"], ["replace"]],
   // What is made from the pick: a plane first (a face picked, it is the one wanted most), a body or a surface
@@ -201,8 +201,10 @@ export class QuickActions {
     // An edge: Move/Rotate Edge in the row, first - then More, then Delete. (A curved edge, or several picked: it
     // cannot be moved so, and the row is More and Delete.)
     if (!free && kind === "edge") {
-      const mv = byId.get("move");
-      if (usable(mv)) picked.push(mv);
+      for (const id of ["move", "scaleEdge"]) {
+        const it = byId.get(id);
+        if (usable(it)) picked.push(it);
+      }
     }
     const del = [byId.get("delete"), byId.get("deleteBody")].find(usable);
     const row = del && !picked.includes(del) ? [...picked, del] : picked;

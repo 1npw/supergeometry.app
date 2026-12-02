@@ -3090,6 +3090,125 @@ export class ScaleRefOp extends FeatureOp<TransformFeature> {
 }
 
 /**
+ * Scale a straight edge about its middle: one handle along it. Its two ends move apart or together, and the flat
+ * faces at them turn to follow (a block's top edge made shorter: the block tapers to it from both ends).
+ */
+export class ScaleEdgeOp extends FeatureOp<MoveFaceFeature> {
+  protected shapeBeforeApart(): boolean {
+    return true;
+  }
+
+  readonly id = "scaleEdge";
+  private gimbal: Gimbal;
+  private axis: Vec3;
+  private length: number;
+  private dragging: { from: ToolPointer; k0: number; r0: number } | null = null;
+  private typing = new DragTyping(this.app);
+
+  constructor(app: AppContext, edge: EdgeRef, existing?: MoveFaceFeature) {
+    super(app, { ...app.store.newIdentity("moveFace", "Scale Edge"), type: "moveFace", edge, translate: [0, 0, 0], scale: 1 }, existing);
+    const e = this.feature.edge!;
+    this.axis = norm(e.dir);
+    this.length = e.length;
+    const side = norm(cross(this.axis, Math.abs(this.axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+    this.gimbal = new Gimbal(app.view, { axes: [this.axis, side, cross(this.axis, side)], cubes: true, parts: (p) => p.kind === "axis" && p.i === 0 });
+    this.gimbal.setCenter(e.mid);
+  }
+
+  protected hint(): string {
+    return "Drag the handle along the edge to make it longer or shorter, or type. Its two ends move; the faces at them turn to follow.";
+  }
+
+  private get factor(): number {
+    return this.feature.scale ?? 1;
+  }
+
+  protected items(): PanelItem[] {
+    return [
+      this.num("Scale", "scale", "number", { min: 0.0001, onInput: (v) => this.setFactor(v) }),
+      // (Its length as it will be: typed, it is the scale that gives it.)
+      {
+        type: "number",
+        label: "Length",
+        value: this.length * this.factor,
+        kind: "length",
+        min: 0.0001,
+        onInput: (v) => {
+          if (!(v > 0) || !(this.length > 0)) return;
+          this.feature.scale = v / this.length;
+          this.app.ui.updatePanelValues([this.factor, v]);
+          this.update();
+        },
+      },
+    ];
+  }
+
+  protected ready(): boolean {
+    return Math.abs(this.factor - 1) > 1e-9;
+  }
+
+  exit(): void {
+    this.gimbal.dispose();
+    super.exit();
+  }
+
+  hover(p: ToolPointer | null): void {
+    this.gimbal.setHot(p && !this.dragging ? this.gimbal.hit(p) : this.dragging ? { kind: "axis", i: 0 } : null);
+  }
+
+  down(p: ToolPointer): boolean {
+    if (!this.gimbal.hit(p)) return false;
+    const c = this.app.view.toScreen(this.gimbal.origin);
+    this.dragging = { from: p, k0: this.factor, r0: c ? Math.max(24, Math.hypot(p.x - c[0], p.y - c[1])) : 60 };
+    return true;
+  }
+
+  private setFactor(k: number): void {
+    this.feature.scale = k;
+    this.app.ui.updatePanelValues([k, this.length * k]);
+    this.update();
+  }
+
+  drag(p: ToolPointer): void {
+    const dr = this.dragging;
+    if (!dr) return;
+    this.typing.track(p);
+    if (this.typing.active) return;
+    const view = this.app.view;
+    let f = (dr.r0 + axisDrag(view, this.gimbal.origin, this.axis, dr.from, p) / view.cam.worldPerPixel(view.height)) / dr.r0;
+    f = Math.max(0.01, p.shift ? f : Math.round(f * 100) / 100);
+    this.setFactor(dr.k0 * f);
+    const t = this.dragTarget();
+    if (t) this.typing.box(p, `\u00d7${this.factor.toFixed(2)}`, t);
+  }
+
+  up(): void {
+    this.dragging = null;
+    this.typing.reset();
+    this.app.ui.setLabel(0, 0, null);
+  }
+
+  /** What a typed value does to the drag (typed during it, or in its value box after). */
+  private dragTarget(): DragTypingTarget | null {
+    const dr = this.dragging;
+    if (!dr) return null;
+    return {
+      kind: "number",
+      apply: (v) => {
+        if (v > 0) this.setFactor(v);
+      },
+      commit: () => ((this.dragging = null), this.done()),
+      cancel: () => this.setFactor(dr.k0),
+    };
+  }
+
+  dragKey(e: KeyboardEvent): boolean {
+    const t = this.dragTarget();
+    return !!t && this.typing.key(e, t);
+  }
+}
+
+/**
  * Scale a flat face within its plane: two in-plane handles (along the face's
  * own axes) and the centre for both at once. The sides tilt to follow.
  */

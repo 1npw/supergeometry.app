@@ -7931,11 +7931,10 @@ html[data-screen="phone"] body.sentence-ui #toast {
   overflow-y: auto;
   touch-action: pan-y;
 }
-/* A computer's screen: all of them in view at once - four across as everywhere, as tall as it takes (it ran to a scroll). */
-@media (pointer: fine) and (min-width: 900px) and (min-height: 640px) {
-  .quick-rest {
-    max-height: calc(100vh - 150px);
-  }
+/* Any screen bigger than a phone's - a tablet's too, worked by finger: all of them in view at once, as tall as it
+   takes (it was a short card to scroll, on a tablet with room for the whole of it). */
+html:not([data-screen="phone"]) .quick-rest {
+  max-height: calc(100vh - 150px);
 }
 /* A tool used a lot (quickActions.ts counts): its rim and ground a little towards blue, the most used the most. */
 .quick-rest .quick-action.used {

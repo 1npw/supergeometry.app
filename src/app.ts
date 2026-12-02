@@ -41,7 +41,7 @@ import { OffsetEdgeOp } from "./tools/offsetEdge";
 import { faceFreeformTool } from "./tools/faceFreeform";
 import { HoleOp } from "./tools/holeOp";
 import { BossOp, LipOp, RibOp, SnapOp } from "./tools/enclosureOps";
-import { bodyCenter, AxisOp, ConnectOp, EdgeOp, ExtrudeOp, FillOp, FillToPlaneOp, ThickenOp, ThreadOp, ImageOp, LoftOp, MidplaneOp, MoveFaceOp, PlaneOp, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./tools/ops";
+import { bodyCenter, ScaleEdgeOp, AxisOp, ConnectOp, EdgeOp, ExtrudeOp, FillOp, FillToPlaneOp, ThickenOp, ThreadOp, ImageOp, LoftOp, MidplaneOp, MoveFaceOp, PlaneOp, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./tools/ops";
 import { add, dist, scale, xDirFor } from "./geom";
 import { entityWorldPolylines } from "./sketch/curves";
 import { FreeformTool } from "./tools/freeform";
@@ -1736,6 +1736,8 @@ export class App implements AppContext {
       case "moveFace": {
         const group = f.faces?.length ? { faces: f.faces, axis: f.axis ?? ([0, 0, 1] as Vec3), center: groupCentre(f.faces) } : null;
         const target = group ?? (f.face ? { face: f.face, plane: { origin: f.face.center, normal: f.face.normal, xDir: xDirFor(f.face.normal) } } : f.edge ? { edge: f.edge } : f.vertex ? { vertex: f.vertex } : null);
+        // (An edge scaled: its own tool.)
+        if (f.edge && f.scale !== undefined) return this.setTool(new ScaleEdgeOp(this, f.edge, f));
         if (target) return this.setTool(new MoveFaceOp(this, target, f));
         break;
       }
@@ -1888,6 +1890,18 @@ export class App implements AppContext {
             ],
           },
           { id: "scale", label: "Scale", icon: "scale", run: wait("Scale", ["body", "face", "edge"], () => this.setTool(scaleWay.kind === "ref" ? new ScaleRefOp(this, bodies()) : new ScaleOp(this, scaleWay.kind === "xyz", bodies()))) },
+          // An edge alone, made longer or shorter: it asks for the edge.
+          {
+            id: "scaleEdge",
+            label: "Scale Edge",
+            icon: "scale",
+            run: wait("Scale Edge (tap a straight edge)", ["edge"], () => {
+              const s = this.selection.find((x): x is Extract<Sel, { kind: "edge" }> => x.kind === "edge");
+              const ref = s && this.view.body(s.body)?.edges[s.edge]?.type === "LINE" ? edgeRefOf(this, s) : null;
+              if (!ref) return this.ui.toast("Scale Edge needs one straight edge");
+              this.setTool(new ScaleEdgeOp(this, ref));
+            }),
+          },
           { id: "mirror", label: "Mirror", icon: "mirror", run: transform("mirror", "Mirror") },
           {
             id: "pattern",
@@ -3324,7 +3338,7 @@ function guideKeyOf(tool: Tool): string | null {
     case "thicken":
       return "thick";
     case "moveFace":
-      return f.vertex ? "moveVertex" : f.edge ? "moveEdge" : "moveFace";
+      return f.vertex ? "moveVertex" : f.edge ? (f.scale !== undefined ? "scaleEdge" : "moveEdge") : "moveFace";
     case "extrude":
       return (f.source as { kind?: string } | undefined)?.kind === "face" && f.mode !== "new" ? "offsetFace" : "extrude";
     default:

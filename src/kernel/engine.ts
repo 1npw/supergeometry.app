@@ -3163,7 +3163,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       }
       if (!f.edge) throw new Error("Nothing to move");
       const eb = need(bodies, f.edge.body);
-      bodies.set(f.edge.body, staysClosed(eb, moveEdge(eb, f.edge, move)));
+      bodies.set(f.edge.body, staysClosed(eb, moveEdge(eb, f.edge, move, f.scale ?? 1)));
       return;
     }
   }
@@ -3441,17 +3441,24 @@ function rotateAbout(p: Vec3, o: Vec3, a: Vec3, deg: number): Vec3 {
  * Move a straight edge: each flat face on it turns about its far side so it
  * passes through the edge's new position.
  */
-function moveEdge(body: Shape3D, ref: EdgeRef, move: (p: Vec3) => Vec3): Shape3D {
+function moveEdge(body: Shape3D, ref: EdgeRef, move: (p: Vec3) => Vec3, factor = 1): Shape3D {
   const edge = resolveEdge(body, ref);
-  if (edge.geomType !== "LINE") throw new Error("Only straight edges can be moved");
+  if (edge.geomType !== "LINE") throw new Error(factor !== 1 ? "Only straight edges can be scaled" : "Only straight edges can be moved");
+  if (!(factor > 0)) throw new Error("The scale has to be more than 0");
   const a = edge.startPoint.toTuple() as Vec3;
   const b = edge.endPoint.toTuple() as Vec3;
-  const a2 = move(a);
-  const b2 = move(b);
+  // (Scale Edge: its two ends, each as far from its middle as the scale says.)
+  const mid = scale(add(a, b), 0.5);
+  const grow = (p: Vec3): Vec3 => (factor === 1 ? p : add(mid, scale(sub(p, mid), factor)));
+  const a2 = move(grow(a));
+  const b2 = move(grow(b));
   // A body of flat faces: just the edge's two corners move; every other corner
   // stays (bending faces are split) - repeated moves don't drift or pile up.
   const poly = movePolyhedronPoints(body, [[a, a2], [b, b2]]);
   if (poly) return poly;
+  // (Longer or shorter along its own line: the two faces on it stay in their planes - there is nothing to turn. It
+  // is the faces at its ends that follow, and only a body of flat faces has those worked out.)
+  if (factor !== 1) throw new Error("Scale Edge works on bodies of flat, straight-edged faces");
   const d2 = norm(sub(b2, a2));
   const faces = body.faces.filter((g) => g.edges.some((e) => e.isSame(edge)));
   if (faces.some((g) => g.geomType !== "PLANE")) throw new Error("Only edges between flat faces can be moved");

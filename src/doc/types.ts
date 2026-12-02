@@ -593,6 +593,11 @@ export interface MoveFaceFeature extends FeatureBase {
   axis?: Vec3;
   translate: Vec3;
   rotate?: { origin: Vec3; axis: Vec3; angle: number };
+  /**
+   * Scale Edge: the edge made longer or shorter about its middle - its length times this (1, or none: as it is).
+   * Its two ends move apart or together along it; the flat faces at them turn to follow.
+   */
+  scale?: number;
 }
 
 /**

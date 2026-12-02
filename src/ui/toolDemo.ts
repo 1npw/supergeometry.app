@@ -2674,6 +2674,26 @@ Object.assign(DEMOS, {
       s.face(circle([0, 0], 1.9, 0, 18).map((q) => at(lerp(11.1, 15.9, k[i]) + q[0], y + q[1])), "#ffffff", { flat: true, layer: 2 });
     });
   },
+  scaleEdge: (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    // A block's top edge picked, its handle dragged along it: the edge shortens about its middle, and the block
+    // tapers to it from both ends.
+    say(s, t, 0, "Tap a straight edge.");
+    const on = h.tap(0.06, 0.26, [14, 0, 12]);
+    say(s, t, 0.32, "Drag the handle along the edge to make it longer or shorter. The faces at its ends turn to follow.");
+    const f = lerp(1, 0.4, on ? h.drag(0.44, 0.8, [14, 9, 12], [14, 3.6, 12]) : 0);
+    h.away(0.86);
+    const [A, B, C, E, F, G, H]: V[] = [[-14, -9, 0], [14, -9, 0], [14, 9, 0], [-14, -9, 12], [14, -9 * f, 12], [14, 9 * f, 12], [-14, 9, 12]];
+    s.face([E, F, G, H], GREY);
+    s.face([B, C, G, F], GREY);
+    s.face([A, B, F, E], GREY);
+    if (on) {
+      s.line(F, G, PICK, false, 3.4, 6);
+      if (f < 0.99) for (const y of [-9, 9]) s.line([14, y, 12], [14, y * f, 12], CUT, true, 1.6, 6);
+      s.arrow([14, 0, 12], [14, 9 * f + 4, 12]);
+    }
+  },
   "fe-up": thickSide(1, 0),
   "fe-down": thickSide(0, 1),
   "fe-both": thickSide(1, 1),

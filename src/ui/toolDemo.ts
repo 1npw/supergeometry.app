@@ -2854,7 +2854,7 @@ function hide(): void {
  * waits with them. (Every scene ran in the same few seconds: a long line was gone before it was read.) Gives the
  * loop's length, and the scene's time (0 to 1) for the clock's.
  */
-function paced(demo: Demo, base: number): { total: number; at: (ms: number) => number } {
+function paced(demo: Demo, base: number, pages: (text: string) => number = () => 1): { total: number; at: (ms: number) => number; within: (ms: number) => number } {
   const N = 200;
   const parts: { a: number; b: number; ms: number; from: number }[] = [];
   let was: string | null = null;
@@ -2864,7 +2864,8 @@ function paced(demo: Demo, base: number): { total: number; at: (ms: number) => n
     if (s.caption === was) continue;
     was = s.caption;
     if (parts.length) parts[parts.length - 1].b = i / N;
-    parts.push({ a: i / N, b: 1, ms: was ? 1100 + 62 * was.length : 0, from: 0 });
+    // (Words shown a page at a time - a phone's strip: a little more for each turn of the page.)
+    parts.push({ a: i / N, b: 1, ms: was ? 1100 + 62 * was.length + 700 * (pages(was) - 1) : 0, from: 0 });
   }
   let total = 0;
   for (const p of parts) {
@@ -2872,14 +2873,59 @@ function paced(demo: Demo, base: number): { total: number; at: (ms: number) => n
     p.from = total;
     total += p.ms;
   }
+  const partAt = (ms: number) => {
+    let p = parts[0];
+    for (const q of parts) if (ms >= q.from) p = q;
+    return p;
+  };
   return {
     total,
     at: (ms) => {
-      let p = parts[0];
-      for (const q of parts) if (ms >= q.from) p = q;
+      const p = partAt(ms);
       return p.a + (p.b - p.a) * Math.min(1, (ms - p.from) / p.ms);
     },
+    // How far through its own words' time the clock is (0 to 1).
+    within: (ms) => {
+      const p = partAt(ms);
+      return p.ms > 0 ? Math.min(0.999, (ms - p.from) / p.ms) : 0;
+    },
   };
+}
+
+/**
+ * Words too long for the room they have - a phone's strip, a few short lines - as pages that each fit, shown one
+ * after the other: two, or three, as the length asks. Tried in the strip's own place for the words, so what fits is
+ * what is seen to fit; the words are shared evenly, so the last page is not a word or two. A page that is not the
+ * last ends in "...".
+ */
+function pagesOf(text: string, el: HTMLElement): string[] {
+  const fits = (t: string) => ((el.textContent = t), el.scrollHeight <= el.clientHeight + 1);
+  const was = el.textContent;
+  try {
+    if (!text || el.clientHeight < 8 || fits(text)) return [text];
+    const words = text.split(" ");
+    /** Pages filled word by word, each to `most` letters at the most (or until it is full). */
+    const fill = (most: number): string[] => {
+      const out: string[] = [];
+      let cur = "";
+      for (const w of words) {
+        const t = cur ? `${cur} ${w}` : w;
+        if (cur && (t.length > most || !fits(`${t} \u2026`))) {
+          out.push(cur);
+          cur = w;
+        } else cur = t;
+      }
+      if (cur) out.push(cur);
+      return out;
+    };
+    const full = fill(Infinity);
+    // (As many pages as it takes full; then the same number, evenly filled - unless that needs one more.)
+    const even = fill(Math.ceil(text.length / full.length) + 6);
+    const pages = even.length === full.length ? even : full;
+    return pages.map((t, i) => (i < pages.length - 1 ? `${t} \u2026` : t));
+  } finally {
+    el.textContent = was;
+  }
 }
 
 function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h: number) => [number, number], alive: () => boolean): void {
@@ -2931,14 +2977,24 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
   let looked = 0;
   const g = canvas!.getContext("2d")!;
   const t0 = performance.now();
-  const clock = paced(d.demo, d.ms || LOOP_MS);
+  // A phone's strip has room for a few lines: longer words are paged (worked out once for each line of words).
+  const paged = new Map<string, string[]>();
+  const pagesFor = (text: string): string[] => {
+    let p = paged.get(text);
+    if (!p) paged.set(text, (p = side ? pagesOf(text, step) : [text]));
+    return p;
+  };
+  const clock = paced(d.demo, d.ms || LOOP_MS, (text) => pagesFor(text).length);
   const tick = () => {
     if (!alive()) return hide();
     const s = new Scene();
-    d.demo(clock.at((performance.now() - t0) % clock.total), s);
+    const now = (performance.now() - t0) % clock.total;
+    d.demo(clock.at(now), s);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     draw(g, s, cw, ch, (2.75 * cw) / W);
-    if (step.textContent !== s.caption) step.textContent = s.caption;
+    const pages = pagesFor(s.caption);
+    const words = pages.length > 1 ? pages[Math.floor(clock.within(now) * pages.length)] : s.caption;
+    if (step.textContent !== words) step.textContent = words;
     // A phone: File, Items, History or More opened come down over where the guide is - it steps aside while one is
     // open, and is back when none is. (Looked at a few times a second, not each frame.)
     if (side && performance.now() - looked > 200) {
@@ -2966,25 +3022,63 @@ export function showGuide(key: string | null, name = ""): void {
   show(d, name, (w) => [Math.max(8, (window.innerWidth - w) / 2), 58], () => guide);
 }
 
+/** The button under a press or a pointer that may have a picture. */
+const buttonAt = (target: EventTarget | null): HTMLElement | null =>
+  (target as Element | null)?.closest?.<HTMLElement>(".sn-word[data-key], .quick-action[data-tool], [data-demo], #left-col [data-left], #right-col [data-right]") ?? null;
+/** A button's picture and its name - none for a button that has no picture. */
+function pictureOf(el: HTMLElement): { d: { demo: Demo; ms: number }; name: string } | null {
+  const said = el.getAttribute("aria-label") ?? (el as HTMLElement & { word?: { label?: string } }).word?.label ?? ((el.dataset.left ?? el.dataset.right) ? el.title.replace(/ ?[(:].*$/, "") : "");
+  // (A button at the side of the screen - Isolate, Fit, Display - by its own id, whatever tool is in use.)
+  const side = el.dataset.left ?? el.dataset.right;
+  const d = side ? (DEMOS[SAME[`ui-${side}`] ?? `ui-${side}`] ? { demo: DEMOS[SAME[`ui-${side}`] ?? `ui-${side}`], ms: 0 } : null) : demoFor(el.dataset.tool ?? el.dataset.demo ?? el.dataset.key ?? "", said);
+  return d ? { d, name: said || (el.textContent ?? "").replace(/[\u25be\u203a]/g, "").trim() } : null;
+}
+
 if (typeof document !== "undefined") {
+  // A finger has no pointer to rest on a button: a button tapped shows its picture in the guide's window, where a
+  // tool just started shows its own - and it stays until the workspace is pressed. (Worked out at the press: the
+  // button may be gone by the time the tap has done its work. Shown after it: a tool the tap starts has shown its
+  // own guide by then, or put the last one away.)
+  let tapped: { d: { demo: Demo; ms: number }; name: string } | null = null;
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      const el = e.pointerType === "touch" && settings.value.showHints ? buttonAt(e.target) : null;
+      tapped = el ? pictureOf(el) : null;
+    },
+    true,
+  );
+  document.addEventListener(
+    "click",
+    () => {
+      const t = tapped;
+      tapped = null;
+      if (!t) return;
+      window.setTimeout(() => {
+        if (!settings.value.showHints) return;
+        hide();
+        guide = true;
+        show(t.d, t.name, (w) => [Math.max(8, (window.innerWidth - w) / 2), 58], () => guide);
+      }, 40);
+    },
+    true,
+  );
   document.addEventListener(
     "pointerover",
     (e) => {
       if (e.pointerType === "touch" || !settings.value.showHints) return;
-      const el = (e.target as Element | null)?.closest?.<HTMLElement>(".sn-word[data-key], .quick-action[data-tool], [data-demo], #left-col [data-left], #right-col [data-right]") ?? null;
+      const el = buttonAt(e.target);
       if (el === over) return;
       // (Off a button: its picture goes; the guide of a tool in use stays until the workspace is pressed.)
       if (!el) return void (over && hide());
-      const name = el.getAttribute("aria-label") ?? (el as HTMLElement & { word?: { label?: string } }).word?.label ?? ((el.dataset.left ?? el.dataset.right) ? el.title.replace(/ ?[(:].*$/, "") : "");
-      // (A button at the side of the screen - Isolate, Fit, Display - by its own id, whatever tool is in use.)
-      const side = el.dataset.left ?? el.dataset.right;
-      const d = side ? (DEMOS[SAME[`ui-${side}`] ?? `ui-${side}`] ? { demo: DEMOS[SAME[`ui-${side}`] ?? `ui-${side}`], ms: 0 } : null) : demoFor(el.dataset.tool ?? el.dataset.demo ?? el.dataset.key ?? "", name);
-      if (!d) return void (over && hide());
+      const pic = pictureOf(el);
+      if (!pic) return void (over && hide());
+      const { d, name } = pic;
       hide();
       over = el;
       timer = window.setTimeout(() => {
         if (over !== el) return;
-        show(d, name || (el.textContent ?? "").replace(/[\u25be\u203a]/g, "").trim(), (w, h) => {
+        show(d, name, (w, h) => {
           // Over the button, or under it where there is no room; never off the screen.
           const r = el.getBoundingClientRect();
           const above = r.top - h - 10;

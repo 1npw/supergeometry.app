@@ -8040,6 +8040,7 @@ html[data-screen="phone"] body.sentence-ui #toast {
   display: none;
 }
 .tool-demo.side.tight .tool-demo-step {
+  height: calc(3 * 1.28em);
   text-align: center;
 }
 .tool-demo.side .tool-demo-step {
@@ -8049,6 +8050,10 @@ html[data-screen="phone"] body.sentence-ui #toast {
   text-align: left;
   font-size: 11px;
   line-height: 1.28;
+  /* (Four lines' room, always: longer words are shown a page at a time, and the strip keeps its height.) */
+  height: calc(4 * 1.28em);
+  overflow: hidden;
+  text-wrap: wrap;
 }
 
 /* Between two groups of tools under More: a grey line right across, the next group on a row of its own. */

@@ -2886,18 +2886,38 @@ const where = (sel: string): DOMRect | null => {
  * small buttons round it - and it stays there, whatever opens at the bottom. Where that is little room, the words go
  * under the picture.
  */
+/**
+ * A phone on its side: the room in the top left corner, beside the bar (which is in the middle there) - how wide a
+ * strip it takes, or 0 where there is none worth having (a phone upright: the bar is the screen's width).
+ */
+function cornerRoom(): number {
+  const bar = where("#topbar");
+  const w = bar && bar.left > 60 ? Math.min(250, Math.round(bar.left - 16)) : 0;
+  return w >= 180 ? w : 0;
+}
+
 function placeSide(): void {
   if (!box) return;
   const bar = where("#topbar");
+  // (On its side: in the top left corner, level with the bar - out of the model's way altogether, and over the
+  // buttons at the left edge, which start further down.)
+  const corner = cornerRoom();
+  if (corner) {
+    box.classList.remove("tight");
+    box.style.width = `${corner}px`;
+    box.style.left = "8px";
+    box.style.bottom = "auto";
+    box.style.top = `${Math.round(bar ? bar.top : 8)}px`;
+    return;
+  }
   const top = Math.round(bar ? bar.bottom + 6 : 50);
   let x1 = window.innerWidth - 8;
   for (const e of Array.from(document.querySelectorAll<HTMLElement>("#viewcube, #viewcube-host .vc-roll, #viewcube-host button"))) {
     const r = e.getBoundingClientRect();
     if (r.width > 0 && r.left > 60 && r.top < top + 130) x1 = Math.min(x1, r.left - 8);
   }
-  // (A phone on its side: the bar at the top is in the middle, and the buttons at the left edge start not far
-  // under it - the strip begins where the bar does, clear of them. Upright, the bar is the screen's width: at the
-  // left edge.)
+  // (On its side with no room in the corner: under the bar, from where the bar starts - clear of the buttons at
+  // the left edge. Upright, the bar is the screen's width: at the left edge.)
   const x0 = bar && bar.left > 60 ? Math.round(bar.left) : 8;
   const w = Math.round(Math.max(150, Math.min(250, x1 - x0)));
   box.classList.toggle("tight", w < 215);
@@ -3030,7 +3050,10 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
   // (A phone on its side too: short, if not narrow - the full window stood over more than half of it.)
   const side = guide && (window.innerWidth <= 720 || window.innerHeight <= 500);
   box.classList.toggle("side", side);
-  const [cw, ch] = side ? [Math.round(W * 0.5), Math.round(H * 0.5)] : [W, H];
+  // (In a narrow corner - a phone on its side - the picture a little smaller still, so its words have room.)
+  const corner = side ? cornerRoom() : 0;
+  const small = corner && corner < 215 ? 0.42 : 0.5;
+  const [cw, ch] = side ? [Math.round(W * small), Math.round(H * small)] : [W, H];
   canvas!.width = cw * dpr;
   canvas!.height = ch * dpr;
   canvas!.style.width = `${cw}px`;

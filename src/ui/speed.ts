@@ -2,15 +2,12 @@
 // and send when something feels slow ("it feels slower" says nothing about where; "9 frames a second with 40 000
 // edge pieces" does). A small card that stays up until it is closed. Nothing is measured while it is closed, and
 // nothing leaves the device: Copy puts the lines on the clipboard, for you to paste where you choose.
-//
-// It also has the one switch that changes how the model is drawn, to try on a slow device: Thick edges.
 
 import type { RegenResult } from "../kernel/protocol";
 import type { BodyMesh } from "../kernel/protocol";
-import { settings } from "../settings";
 
 interface Host {
-  view: { bodyList: BodyMesh[]; refreshBodies(): void };
+  view: { bodyList: BodyMesh[] };
   result: RegenResult | null;
   ui: { toast(text: string): void };
 }
@@ -50,32 +47,16 @@ export function toggleSpeed(app: Host, version: string): void {
   const [rEdges, vEdges] = row("Edge pieces");
   const [rMem, vMem] = row("Engine memory");
   const [rDev, vDev] = row("Screen size");
-  // Thick edges: the one thing in how the model is drawn that a slow graphics chip may feel.
-  const thick = document.createElement("button");
-  thick.className = "menu-toggle speed-switch";
-  thick.setAttribute("role", "switch");
-  thick.innerHTML = 'Thick edges <span class="switch"></span>';
-  const paint = () => {
-    const on = settings.value.thickEdges;
-    thick.classList.toggle("on", on);
-    thick.setAttribute("aria-checked", String(on));
-  };
-  paint();
-  thick.addEventListener("click", () => {
-    settings.set("thickEdges", !settings.value.thickEdges);
-    paint();
-    app.view.refreshBodies();
-  });
   const copy = Object.assign(document.createElement("button"), { className: "speed-copy", textContent: "Copy these numbers" });
   const lines = (): string =>
-    [`superGeometry ${version}`, ...[rFps, rGap, rBuild, rModel, rEdges, rMem, rDev].map((r) => `${r.firstChild!.textContent}: ${r.lastChild!.textContent}`), `Thick edges: ${settings.value.thickEdges ? "on" : "off"}`].join("\n");
+    [`superGeometry ${version}`, ...[rFps, rGap, rBuild, rModel, rEdges, rMem, rDev].map((r) => `${r.firstChild!.textContent}: ${r.lastChild!.textContent}`)].join("\n");
   copy.addEventListener("click", () => {
     void navigator.clipboard
       ?.writeText(lines())
       .then(() => app.ui.toast("Copied - paste it where you report it"))
       .catch(() => app.ui.toast("Could not copy here - a screenshot of the card does as well"));
   });
-  box.append(head, rFps, rGap, rBuild, rModel, rEdges, rMem, rDev, thick, copy);
+  box.append(head, rFps, rGap, rBuild, rModel, rEdges, rMem, rDev, copy);
   document.body.append(box);
 
   // Frames counted as they come; the numbers on the card change twice a second (not each frame: that would be work

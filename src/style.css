@@ -8106,23 +8106,9 @@ html[data-screen="phone"] .speed-readout {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.speed-readout .speed-switch {
-  width: 100%;
-  margin-top: 6px;
-  padding: 6px 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: none;
-  border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
 .speed-copy {
   width: 100%;
-  margin-top: 4px;
+  margin-top: 8px;
   padding: 7px 0;
   border-radius: 9px;
   border: 1px solid rgba(255, 255, 255, 0.16);

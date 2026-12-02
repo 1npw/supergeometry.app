@@ -2945,7 +2945,7 @@ function pagesOf(text: string, el: HTMLElement): string[] {
   }
 }
 
-function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h: number) => [number, number], alive: () => boolean): void {
+function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h: number) => [number, number], alive: () => boolean, once = false): void {
   if (!box) {
     box = document.createElement("div");
     box.className = "tool-demo";
@@ -3005,6 +3005,9 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
   let odd = false;
   const tick = () => {
     if (!alive()) return hide();
+    // (A button's picture brought up by a tap, with no tool in use: played through once, then gone - there is no
+    // work on the model to press and send it away, and it stood there for good.)
+    if (once && !toolOn && performance.now() - t0 > clock.total) return hide();
     // (A phone: every other frame - the picture moves as well at half the rate, and the model's own drawing, behind
     // it, has the time.)
     if (side && (odd = !odd)) return void (frame = requestAnimationFrame(tick));
@@ -3033,7 +3036,10 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
  * A tool has just been started: its picture at the top of the screen, in the guide text's place, until the
  * workspace is pressed. `key`: the tool, as its button names it; none known: nothing shown (and what was up goes).
  */
+/** A tool is in use (its guide stays until the workspace is pressed; a tapped button's picture, as long). */
+let toolOn = false;
 export function showGuide(key: string | null, name = ""): void {
+  toolOn = !!key;
   if (typeof document === "undefined") return;
   hide();
   if (!key || !settings.value.showHints) return;
@@ -3079,7 +3085,7 @@ if (typeof document !== "undefined") {
         if (!settings.value.showHints) return;
         hide();
         guide = true;
-        show(t.d, t.name, (w) => [Math.max(8, (window.innerWidth - w) / 2), 58], () => guide);
+        show(t.d, t.name, (w) => [Math.max(8, (window.innerWidth - w) / 2), 58], () => guide, true);
       }, 40);
     },
     true,

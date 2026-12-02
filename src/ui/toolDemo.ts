@@ -1804,18 +1804,33 @@ Object.assign(DEMOS, {
   intersect: (t: number, s: Scene) => {
     ground(s);
     const h = new Hand(s, t);
-    // Two blocks crossing: what both hold is a plain block where they cross.
+    // A block and a round bar standing side by side, the bar partly inside the block - both the same height, so
+    // neither is on top. What both hold is the slice of the bar inside the block: that stays, where it is.
+    // (Drawn as its three pieces - block only, bar only, shared - so none is drawn through another.)
+    const [cx, r, edge, top] = [5, 8.5, 7, 12];
+    const n = 40;
+    const ring: V2[] = Array.from({ length: n }, (_, i) => [cx + r * Math.cos((i / n) * 2 * Math.PI), r * Math.sin((i / n) * 2 * Math.PI)] as V2);
+    const y = Math.sqrt(r * r - (edge - cx) ** 2);
+    const inside = ring.filter((q) => q[0] < edge);
+    const outside = ring.filter((q) => q[0] >= edge);
+    // (Round the ring from the top of the chord, through the bar's far side, to the bottom of the chord.)
+    const shared: V2[] = [[edge, y], ...inside, [edge, -y]];
+    const barOnly: V2[] = [[edge, -y], ...outside.slice(outside.findIndex((q) => q[1] < 0)), ...outside.slice(0, outside.findIndex((q) => q[1] < 0)), [edge, y]];
+    const blockOnly: V2[] = [[-17, -10], [edge, -10], [edge, -y], ...[...inside].reverse(), [edge, y], [edge, 10], [-17, 10]];
+    const up = (poly: V2[], color: string, look: Look & { round?: boolean | ((i: number) => boolean) } = {}) => s.prism(poly.map((q) => [q[0], q[1], 0] as V), [0, 0, top], color, look);
     say(s, t, 0, "Tap a body...");
-    const a = h.tap(0.05, 0.22, [-12, 0, 12]);
+    const a = h.tap(0.05, 0.22, [-9, 0, top]);
     say(s, t, 0.28, "...then the bodies it overlaps. Only the part they share is kept.");
-    const b = h.tap(0.34, 0.52, [0, 12, 12]);
-    const p = b ? span(t, 0.56, 0.84) : 0;
-    h.away(0.58);
-    if (p < 1) {
-      s.box([-18, -5, 0], [18, 5, 12], a && !b ? PICK : GREY, { alpha: 1 - p });
-      s.box([-5, -16, 0], [5, 16, 12], b && p < 0.05 ? PICK : "#8f96a3", { alpha: 1 - p });
+    const b = h.tap(0.34, 0.52, [11, 0, top]);
+    const k = b ? span(t, 0.58, 0.84) : 0;
+    h.away(0.56);
+    if (k < 0.97) {
+      up(blockOnly, a && !b ? PICK : GREY, { alpha: 1 - k, round: (i) => i >= 3 && i < 3 + inside.length });
+      up(barOnly, b && k < 0.05 ? PICK : "#8f96a3", { alpha: 1 - k, round: (i) => i >= 1 && i < barOnly.length - 1 });
     }
-    if (p > 0.05) s.box([-5, -5, 0], [5, 5, 12], ADD, { layer: 1 });
+    up(shared, b ? ADD : a ? PICK : GREY, { round: (i) => i >= 1 && i < shared.length - 1 });
+    // (The bar's outline on the block's top, so the two are read as two before anything is picked.)
+    if (!b) s.path(inside.map((q) => [q[0], q[1], top + 0.05] as V), LINE, false, false, 1.3, 2);
   },
   // ---------------------------------------------------------------- Add, New (and Cut, Intersect): what the pushed shape becomes
   join: (t: number, s: Scene) => {

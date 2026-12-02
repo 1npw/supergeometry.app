@@ -94,3 +94,29 @@ html[data-inpw-layout="pro"] #sentence .sn-sheet {
   }
 }
 
+
+/* Uniform Super Pro ribbon buttons */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-row .sn-word:not(.sn-slot):not(.sn-subject) {
+  width: 64px !important;
+  min-width: 64px !important;
+  height: 64px !important;
+  min-height: 64px !important;
+  flex: 0 0 64px !important;
+  box-sizing: border-box;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-row .sn-icon {
+  width: 28px !important;
+  height: 28px !important;
+  flex-shrink: 0;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-row .sn-icon svg {
+  width: 28px !important;
+  height: 28px !important;
+}
+

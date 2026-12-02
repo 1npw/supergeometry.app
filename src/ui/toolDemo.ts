@@ -2808,6 +2808,49 @@ let guide = false;
 let timer = 0;
 let frame = 0;
 
+/** What the app does when the guide is switched off from its own window (its switch in More, a word about it). */
+let saidOff: (() => void) | null = null;
+export function onGuideOff(fn: () => void): void {
+  saidOff = fn;
+}
+
+/** A thing on the screen, where it is - none if it is not shown. */
+const where = (sel: string): DOMRect | null => {
+  const r = document.querySelector<HTMLElement>(sel)?.getBoundingClientRect();
+  return r && r.width > 0 && r.height > 0 ? r : null;
+};
+/**
+ * A phone's guide, put in its place: to the right of Undo and Redo, its foot level with theirs - above the line at
+ * the bottom, and above a list opened from it, since those two buttons step up over the list. As wide as there is
+ * room for before the buttons at the right edge; where that is little, the words go under the picture.
+ */
+let placed = "";
+function placeSide(): void {
+  if (!box) return;
+  const dock = where("#undo-dock");
+  const line = where(".sn-line");
+  const x0 = Math.round(dock ? dock.right + 6 : 8);
+  let foot = Math.round(dock ? dock.bottom : line ? line.top - 8 : window.innerHeight - 80);
+  // (The tag over the line - what is picked, the tool in use - stands at the right, where this goes: over it, then.)
+  const tag = where(".sn-tag");
+  if (tag && tag.right > x0 && tag.top < foot) foot = Math.round(tag.top - 6);
+  let x1 = window.innerWidth - 8;
+  const h = box.offsetHeight;
+  for (const sel of ["#right-col", "#left-col"]) {
+    const r = where(sel);
+    if (r && r.left > x0 && r.top < foot && r.bottom > foot - h) x1 = Math.min(x1, r.left - 6);
+  }
+  const w = Math.round(Math.max(150, Math.min(250, x1 - x0)));
+  const sig = `${x0}|${foot}|${w}`;
+  if (sig === placed) return;
+  placed = sig;
+  box.classList.toggle("tight", w < 215);
+  box.style.width = `${w}px`;
+  box.style.left = `${x0}px`;
+  box.style.top = "auto";
+  box.style.bottom = `${window.innerHeight - foot}px`;
+}
+
 function hide(): void {
   clearTimeout(timer);
   cancelAnimationFrame(frame);
@@ -2855,14 +2898,27 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     box.className = "tool-demo";
     canvas = document.createElement("canvas");
     box.append(canvas, document.createElement("span"), Object.assign(document.createElement("p"), { className: "tool-demo-step" }));
+    // The guide of a tool in use can be switched off from here (as the guide text could): More > Video guide brings
+    // it back.
+    const x = Object.assign(document.createElement("button"), { className: "tool-demo-x", textContent: "\u00d7", title: "Switch the video guide off (More > Video guide shows it again)" });
+    x.setAttribute("aria-label", "Switch the video guide off");
+    x.addEventListener("pointerdown", (e) => e.stopPropagation());
+    x.addEventListener("click", (e) => {
+      e.stopPropagation();
+      settings.set("showHints", false);
+      hide();
+      saidOff?.();
+    });
+    box.append(x);
     document.body.append(box);
   }
+  box.classList.toggle("guided", guide);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   // A phone: a smaller picture with its words beside it, a low strip under the top bar - the full window took a
   // quarter of the screen, over the model being worked on.
   const side = guide && window.innerWidth <= 720;
   box.classList.toggle("side", side);
-  const [cw, ch] = side ? [Math.round(W * 0.62), Math.round(H * 0.62)] : [W, H];
+  const [cw, ch] = side ? [Math.round(W * 0.5), Math.round(H * 0.5)] : [W, H];
   canvas!.width = cw * dpr;
   canvas!.height = ch * dpr;
   canvas!.style.width = `${cw}px`;
@@ -2871,9 +2927,17 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
   const step = box.children[2] as HTMLElement;
   step.textContent = "";
   box.hidden = false;
-  const [x, y] = place(box.offsetWidth, box.offsetHeight);
-  box.style.left = `${Math.round(x)}px`;
-  box.style.top = `${Math.round(y)}px`;
+  placed = "";
+  if (side) placeSide();
+  else {
+    box.classList.remove("tight");
+    box.style.width = "";
+    box.style.bottom = "auto";
+    const [x, y] = place(box.offsetWidth, box.offsetHeight);
+    box.style.left = `${Math.round(x)}px`;
+    box.style.top = `${Math.round(y)}px`;
+  }
+  let looked = performance.now();
   const g = canvas!.getContext("2d")!;
   const t0 = performance.now();
   const clock = paced(d.demo, d.ms || LOOP_MS);
@@ -2884,6 +2948,11 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     draw(g, s, cw, ch, (2.75 * cw) / W);
     if (step.textContent !== s.caption) step.textContent = s.caption;
+    // (A phone: the buttons it stands beside move when a list opens. Looked at a few times a second, not each frame.)
+    if (side && performance.now() - looked > 250) {
+      looked = performance.now();
+      placeSide();
+    }
     frame = requestAnimationFrame(tick);
   };
   cancelAnimationFrame(frame);

@@ -65,7 +65,7 @@ import { Timelapse } from "./ui/timelapse";
 import { fileFreshBodies } from "./doc/insertProject";
 import { Sentence } from "./ui/sentence";
 import { Ghost } from "./tools/ghost";
-import { setDemoMode, showGuide } from "./ui/toolDemo";
+import { onGuideOff, setDemoMode, showGuide } from "./ui/toolDemo";
 import { ADDED, REMOVED } from "./tools/changeOutline";
 import { arrangement, drawnRegions, materialRegions } from "./sketch/regions";
 import { evaluate, setUnits, setVariables, fmtLen, toDisplay, trim } from "./units";
@@ -2402,6 +2402,11 @@ export class App implements AppContext {
     paintHints();
     // (Also switched off by the × on the guide text itself.)
     settings.onChange(paintHints);
+    // (Switched off from the guide's own X: the switch here follows, and a word on where it is.)
+    onGuideOff(() => {
+      paintHints();
+      this.ui.toast("Video guide is off. More \u2192 Video guide turns it on again.");
+    });
     moreItem("m-hints", () => {
       settings.set("showHints", !settings.value.showHints);
       paintHints();

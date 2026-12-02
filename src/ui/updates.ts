@@ -29,6 +29,7 @@ export const UPDATES: Update[] = [
       "3D Sketch (when a sketch starts, beside XY, XZ, YZ - or under Draw): straight lines between points on bodies, like a wireframe, from one body to another too, snapping to corners. Closed flat shapes extrude like any sketch's; Generate Geometry, beside Draw, turns them into faces - and a solid where they close all round.",
     ],
     fixed: [
+      "Video guide on a phone: a small strip beside Undo and Redo, above the line at the bottom (it stood over the view cube and the top buttons); it steps up over a list opened from the line. The X in its corner switches the video guide off; More > Video guide brings it back.",
       "A tap with a pen or a finger that slips a little while pressing still picks what is under it (it turned the view instead, and nothing was picked).",
       "Freeform: a new shape put in place with its arrows keeps them when you let go, to move it again (they went after the first move). Tap the shape to go on to its points, edges and faces.",
       "A new project no longer updates the app by itself when a newer version is out (the page reloaded a moment into the project): More > Update is marked NEW, as at any other time.",

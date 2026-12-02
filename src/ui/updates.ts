@@ -24,6 +24,7 @@ export const UPDATES: Update[] = [
       "What a step changes is drawn on the model in dashed lines, in every tool and when a step is opened again from History: green for what is added, red for what is taken away. A face turned shows both, either side of the line it turns about; Scale keeps the shape as it was in white.",
       "What is picked - a face, an edge, a point - is shown in a soft yellow with a dashed outline, on round faces too. The edges of bodies are drawn a little thicker.",
       "Value boxes: a box just opened is typed over at once, without clearing it first; tap the box again to add to what it holds. A minus stays when you type over a negative value.",
+      "Sketch: a circle just drawn - from its centre, through two points or through three - shows its diameter in a box beside it, to type the size right away. It goes when something else is pressed.",
       "A straight edge picked: Move/Rotate Edge is the first round button beside it, then More, then Delete (it was under More).",
       "Quick buttons, More: the tools are in groups with a line between them, in the same order whatever is picked. The two patterns under Pattern are named Linear and Circular. Offset from Edge has a plainer icon.",
       "Sketch, where to draw: the pointer over XY, XZ, YZ, Plane or 3D Sketch on the bottom line lights it in the view (the plane, your planes, the bodies). A plane the pointer is over, there or in the view, shows in its own colour with a yellow frame round it.",

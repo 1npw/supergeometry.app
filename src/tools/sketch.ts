@@ -1786,13 +1786,46 @@ export class SketchTool implements Tool {
    * length already shows that dimension, which takes typing the same way.
    */
   private pickBox: { id: string; widget: DimWidget; typed: { v: number; text: string } | null } | null = null;
+  /**
+   * The circle just drawn, by its centre or through two or three points, with no size typed: its diameter is in a
+   * box beside it straight away, to type - until something else is pressed. (A line's length box needs the line
+   * picked; a circle drawn by eye is nearly always given its size next.)
+   */
+  private freshCircle: string | null = null;
   private closePickBox(): void {
     this.pickBox?.widget.dispose();
     this.pickBox = null;
   }
   private refreshPickBox(): void {
-    const id = this.kind === "select" && this.phase === "draw" && this.plane && this.selected.size === 1 && !this.selPts.length ? [...this.selected][0] : null;
+    const can = this.kind === "select" && this.phase === "draw" && !!this.plane && !this.selPts.length;
+    if (this.selected.size || !can) this.freshCircle = null;
+    const id = can ? (this.selected.size === 1 ? [...this.selected][0] : !this.selected.size ? this.freshCircle : null) : null;
     const l = id && !id.startsWith(LINKED) ? this.entities.find((e) => e.id === id) : null;
+    // (The circle just drawn: its diameter the same way. A circle picked later has its own diameter box already.)
+    if (id && id === this.freshCircle && l?.kind === "circle" && !dimOf(this.constraints, id, "diameter") && !dimOf(this.constraints, id, "radius") && l.radius > 1e-9) {
+      if (this.pickBox?.id !== id) {
+        this.closePickBox();
+        const box: NonNullable<SketchTool["pickBox"]> = {
+          id,
+          typed: null,
+          widget: new DimWidget(this.app.view, {
+            value: 2 * l.radius,
+            boxAt: "beyond",
+            noLine: true,
+            onInput: (v, text) => {
+              if (v > 0) box.typed = { v, text };
+            },
+            onCommit: () => this.applyPickBox(),
+          }),
+        };
+        this.pickBox = box;
+      }
+      const at = (q: Vec2) => sketchToWorld(this.plane!, q, 0.02).toArray() as Vec3;
+      // Past its rim, to the right of it: its middle is where the arrows to move it are.
+      this.pickBox.widget.set(at(l.center), at([l.center[0] + l.radius, l.center[1]]));
+      if (!this.pickBox.typed) this.pickBox.widget.setValue(2 * l.radius);
+      return;
+    }
     if (!id || l?.kind !== "line" || dimOf(this.constraints, id, "length")) return this.closePickBox();
     const len = Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
     if (len < 1e-9) return this.closePickBox();
@@ -1823,6 +1856,20 @@ export class SketchTool implements Tool {
     if (!b?.typed) return;
     const { v, text } = b.typed;
     b.typed = null;
+    if (this.entities.find((e) => e.id === b.id)?.kind === "circle") {
+      const next = setDim(this.constraints, b.id, "diameter", v, isExpression(text) ? text.trim() : null);
+      const res = sizeStrict(this.entities, next.filter((c) => this.constraints.includes(c)), next.filter((c) => !this.constraints.includes(c)), [b.id]);
+      if (!res.ok) {
+        this.refreshPickBox();
+        return this.refused();
+      }
+      this.opLabel = "Circle diameter";
+      this.commit(res.result.entities, res.constraints);
+      // (It has its size now: the box goes, the dimension on the sketch is there in its place.)
+      this.freshCircle = null;
+      this.refreshPickBox();
+      return;
+    }
     const base = this.constraints;
     const next = setDim(base, b.id, "length", v, isExpression(text) ? text.trim() : null);
     const added = next.filter((c) => !base.includes(c));
@@ -2374,6 +2421,11 @@ export class SketchTool implements Tool {
 
   down(p: ToolPointer): boolean {
     this.pen = p.type === "pen";
+    // (The diameter box of a circle just drawn: something else pressed, and it goes.)
+    if (this.freshCircle) {
+      this.freshCircle = null;
+      this.refreshPickBox();
+    }
     if (this.phase !== "draw") return false;
     // 3D Sketch: a tap places a point (see tap); a drag turns the view, on the body too.
     if (this.kind === "bodyDraw") return false;
@@ -4773,7 +4825,15 @@ export class SketchTool implements Tool {
         this.app.ui.setLabel(0, 0, null);
         if (e) this.commitAdd([e], cs);
         // A closed shape: back to Select (an arc is open - keep drawing them).
-        if (e && e.kind !== "arc") return this.shapeClosed();
+        if (e && e.kind !== "arc") {
+          this.shapeClosed();
+          // (A circle with no size typed: its diameter box beside it, to type now.)
+          if (e.kind === "circle" && !cs.some((c) => c.type === "dim")) {
+            this.freshCircle = e.id;
+            this.refreshPickBox();
+          }
+          return;
+        }
       }
     }
     if (k === "rect" || k === "circle" || k === "polygon" || k === "ellipse") this.setHint();

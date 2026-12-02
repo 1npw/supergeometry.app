@@ -6,7 +6,7 @@
 // gear's outline swept with a twist (362 spline faces, 25 places each) ran
 // the engine out of memory (0.2 GB to 3.8 GB) and broke it. Where the place
 // on the surface is known, ask there.
-import { getOC, type Edge, type Face, type Shape3D } from "replicad";
+import { BoundingBox, getOC, type Edge, type Face, type Shape3D } from "replicad";
 
 type Tuple = [number, number, number];
 type Vec3 = Tuple;
@@ -178,6 +178,54 @@ function sweptFace(f: Face): boolean {
   }
 }
 
+/**
+ * The kernel's points and vectors read straight out of its memory. Each X(), Y(), Z() asked of one is a call into
+ * the kernel, and the sums below read six for every point of a surface they evaluate: two thirds of their time went
+ * on those calls (0.77 µs a point, the point itself 0.38 µs on a plain surface). Read from memory, they are the very
+ * same numbers. Null where the kernel's objects can't be read so (another build of it): then they are asked.
+ * (`f64(top)`: the memory as numbers, reaching at least to number `top`; `index`: where an object's are.)
+ */
+type Heap = { f64(top: number): Float64Array; index(obj: object): number };
+let heapOf: { oc: object; heap: Heap | null } | null = null;
+function kernelHeap(): Heap | null {
+  const oc = getOC() as any;
+  if (heapOf && heapOf.oc === oc) return heapOf.heap;
+  let heap: Heap | null = null;
+  try {
+    const mem = oc.wasmMemory as WebAssembly.Memory | undefined;
+    if (mem) {
+      let h = new Float64Array(mem.buffer);
+      // (Memory grown since: a new view. The old one is empty - or, where the memory is shared between threads,
+      // as long as it was, short of what was made since.)
+      const f64 = (top: number) => (h.length > top ? h : (h = new Float64Array(mem.buffer)));
+      // Where an object's address is kept: found on a point made for it, and checked on each kind read so.
+      const probe = [new oc.gp_Pnt(1.25, -2.5, 3.75), new oc.gp_Vec(-4.5, 5.25, 6.125), new oc.gp_Pnt2d(7.5, -8.25), new oc.gp_Vec2d(-9.75, 10.5)];
+      try {
+        const own = Object.getOwnPropertyNames(probe[0]);
+        const rec = own.length === 1 ? probe[0][own[0]] : null;
+        const want = [[1.25, -2.5, 3.75], [-4.5, 5.25, 6.125], [7.5, -8.25], [-9.75, 10.5]];
+        const fits = (k: string) =>
+          probe.every((o, i) => {
+            const r = o[own[0]];
+            const at = r && typeof r[k] === "number" && r[k] % 8 === 0 ? r[k] / 8 : -1;
+            return at > 0 && want[i].every((x, j) => f64(at + j)[at + j] === x);
+          });
+        const field = rec ? Object.keys(rec).find(fits) : undefined;
+        if (field) {
+          const key = own[0];
+          heap = { f64, index: (obj: any) => obj[key][field] / 8 };
+        }
+      } finally {
+        for (const o of probe) o.delete();
+      }
+    }
+  } catch {
+    heap = null;
+  }
+  heapOf = { oc, heap };
+  return heap;
+}
+
 /** Breaks of [a, b]: its ends and the given joints inside, each piece cut in `k`. */
 function pieces(a: number, b: number, joints: number[], k: number): number[] {
   const lo = Math.min(a, b);
@@ -202,6 +250,14 @@ function faceSums(f: Face, R: Vec3, size: number): Sums {
   const n = new oc.gp_Vec();
   const q = new oc.gp_Pnt2d();
   const d = new oc.gp_Vec2d();
+  // (Their coordinates read from the kernel's memory where that can be done: see kernelHeap.)
+  const heap = kernelHeap();
+  const [ip, iN, iq, id] = heap ? [p, n, q, d].map((o) => heap.index(o)) : [-1, -1, -1, -1];
+  const top = Math.max(ip, iN, iq, id) + 2;
+  const qX = heap ? () => heap.f64(top)[iq] : () => q.X();
+  const qY = heap ? () => heap.f64(top)[iq + 1] : () => q.Y();
+  const dX = heap ? () => heap.f64(top)[id] : () => d.X();
+  const dY = heap ? () => heap.f64(top)[id + 1] : () => d.Y();
   const ex = new oc.TopExp_Explorer(f.wrapped, oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
   const intervals = (count: number, fill: (arr: InstanceType<typeof oc.NCollection_Array1_double>) => void) => {
     const arr = new oc.NCollection_Array1_double(1, count + 1);
@@ -241,7 +297,7 @@ function faceSums(f: Face, R: Vec3, size: number): Sums {
       if (!across.length) continue;
       const other = (t: number) => {
         c.D1(t, q, d);
-        return alongV ? q.X() : q.Y();
+        return alongV ? qX() : qY();
       };
       const base = [...tJoints];
       for (let i = 0; i + 1 < base.length; i++) {
@@ -302,12 +358,23 @@ function faceSums(f: Face, R: Vec3, size: number): Sums {
       for (const [x, wt] of GAUSS) {
         if (alongV) g.Normal(o, c + h * x, p, n);
         else g.Normal(c + h * x, o, p, n);
-        const nx = n.X();
-        const ny = n.Y();
-        const nz = n.Z();
-        const X = p.X();
-        const Y = p.Y();
-        const Z = p.Z();
+        let nx: number, ny: number, nz: number, X: number, Y: number, Z: number;
+        if (heap) {
+          const H = heap.f64(top);
+          nx = H[iN];
+          ny = H[iN + 1];
+          nz = H[iN + 2];
+          X = H[ip];
+          Y = H[ip + 1];
+          Z = H[ip + 2];
+        } else {
+          nx = n.X();
+          ny = n.Y();
+          nz = n.Z();
+          X = p.X();
+          Y = p.Y();
+          Z = p.Z();
+        }
         const dx = X - R[0];
         const dy = Y - R[1];
         const dz = Z - R[2];
@@ -365,9 +432,9 @@ function faceSums(f: Face, R: Vec3, size: number): Sums {
       const m = (b + a) / 2;
       for (const [x, wt] of GAUSS) {
         c.D1(m + h * x, q, d);
-        const dOther = alongV ? d.X() : d.Y();
+        const dOther = alongV ? dX() : dY();
         if (dOther === 0) continue;
-        const got = alongV ? inner(q.Y(), q.X()) : inner(q.X(), q.Y());
+        const got = alongV ? inner(qY(), qX()) : inner(qX(), qY());
         const f2 = sign * dOther * wt * h;
         for (let j = 0; j < 8; j++) out[j] += got[j] * f2;
       }
@@ -445,9 +512,18 @@ const measured = new WeakMap<object, (Sums & { R: Vec3 }) | null>();
  */
 let sumsNow = new Map<string, Sums>();
 let sumsWas = new Map<string, Sums>();
-function faceKey(f: Face, R: Vec3, size: number): string | null {
+/**
+ * What a face is, as below, read once per face asked about (its box and its sums both ask): `base` all of it but
+ * how far out its edges lie from a point, and the edges' points (x, y, z and a weight each) for that.
+ */
+type FaceShape = { base: string; pts: number[] };
+const shapesRead = new WeakMap<Face, FaceShape | null>();
+function faceShape(f: Face): FaceShape | null {
+  const had = shapesRead.get(f);
+  if (had !== undefined) return had;
+  let out: FaceShape | null = null;
   try {
-    const parts: number[] = [size, R[0], R[1], R[2]];
+    const parts: number[] = [];
     const { uMin, uMax, vMin, vMax } = f.UVBounds;
     parts.push(uMin, uMax, vMin, vMax);
     for (const [u, v] of [[0.5, 0.5], [0.31, 0.47], [0.73, 0.19]]) {
@@ -458,14 +534,11 @@ function faceKey(f: Face, R: Vec3, size: number): string | null {
     parts.push(edges.length);
     // (Summed: the order the kernel hands the edges out in is its own business.)
     const sum = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-    // (And how far out its edges lie: a hole centred in a face sums to the same point whatever its size - a plate
-    // whose hole was made wider was measured with the old hole, and a join to it refused. Both ends, as above: an
-    // edge may run either way round.)
-    let spread = 0;
+    const pts: number[] = [];
     for (const e of edges) {
       const [p0, p1, pm] = [e.startPoint, e.endPoint, e.pointAt(0.5)];
       for (const [k, q] of [p0, p1, pm].entries()) {
-        spread += ((q.x - R[0]) ** 2 + (q.y - R[1]) ** 2 + (q.z - R[2]) ** 2) * (k === 2 ? 1 : 0.5);
+        pts.push(q.x, q.y, q.z, k === 2 ? 1 : 0.5);
         sum[k * 3] += q.x * (k === 2 ? 1 : 0.5);
         sum[k * 3 + 1] += q.y * (k === 2 ? 1 : 0.5);
         sum[k * 3 + 2] += q.z * (k === 2 ? 1 : 0.5);
@@ -473,16 +546,98 @@ function faceKey(f: Face, R: Vec3, size: number): string | null {
     }
     // (Its two ends together, whichever is which: an edge may run either way round.)
     parts.push(sum[0] + sum[3], sum[1] + sum[4], sum[2] + sum[5], sum[6], sum[7], sum[8]);
-    parts.push(spread);
-    return `${f.orientation}|${parts.join(",")}`;
+    out = { base: `${f.orientation}|${parts.join(",")}`, pts };
   } catch {
-    return null;
+    out = null;
   }
+  shapesRead.set(f, out);
+  return out;
+}
+function faceKey(f: Face, R: Vec3, size: number): string | null {
+  const s = faceShape(f);
+  if (!s) return null;
+  // (And how far out its edges lie: a hole centred in a face sums to the same point whatever its size - a plate
+  // whose hole was made wider was measured with the old hole, and a join to it refused. Both ends, as above: an
+  // edge may run either way round.)
+  let spread = 0;
+  const p = s.pts;
+  for (let i = 0; i < p.length; i += 4) spread += ((p[i] - R[0]) ** 2 + (p[i + 1] - R[1]) ** 2 + (p[i + 2] - R[2]) ** 2) * p[i + 3];
+  return `${s.base}|${size},${R[0]},${R[1]},${R[2]}|${spread}`;
 }
 /** What is kept of faces measured, let go (a test measures a body afresh to compare). */
 export function forgetFaceSums(): void {
   sumsNow = new Map();
   sumsWas = new Map();
+  boxesKept = null;
+}
+
+/**
+ * A shape's exact box (the kernel's best fit, not its quick one), put together from its faces' boxes, the slow ones
+ * kept by what the face is (as its sums are, above). The kernel's own exact box of a body is the union of its
+ * faces' exact boxes - added to one box face by face, as here - so this is the very same box, to the last digit
+ * (checked on 229 bodies of seven projects). What it saves: a face a step left as it was isn't boxed again. A
+ * spline, offset, round or revolved face takes the kernel 1 to 10 ms to box, and every face of a body was boxed
+ * again for every new body - a jet engine's first build spent 4.9 of its 23 s on boxes (Delete Face checks each
+ * face of the result against the body's by its box, a body's volume is summed from a point its box sets, and so is
+ * each curved face's area shown). A plane, cylinder, cone or extruded face is boxed at once (0.005 to 0.1 ms, less
+ * than telling what the face is), into the same box.
+ * Null where the shape has edges or points outside its faces, or no faces: the kernel's own box then.
+ */
+let boxesKept: { oc: object; now: Map<string, unknown>; was: Map<string, unknown>; quick: Set<unknown> } | null = null;
+export function boxByFaces(s: { wrapped: unknown; faces: Face[] }): BoundingBox | null {
+  const oc = getOC() as any;
+  const TA = oc.TopAbs_ShapeEnum;
+  const loose = (what: unknown, outside: unknown): boolean => {
+    const ex = new oc.TopExp_Explorer(s.wrapped, what, outside);
+    try {
+      return ex.More();
+    } finally {
+      ex.delete();
+    }
+  };
+  try {
+    if (loose(TA.TopAbs_EDGE, TA.TopAbs_FACE) || loose(TA.TopAbs_VERTEX, TA.TopAbs_EDGE)) return null;
+    const faces = s.faces;
+    if (!faces.length) return null;
+    let kept = boxesKept;
+    if (!kept || kept.oc !== oc) {
+      const T = oc.GeomAbs_SurfaceType;
+      kept = boxesKept = { oc, now: new Map(), was: new Map(), quick: new Set([T.GeomAbs_Plane, T.GeomAbs_Cylinder, T.GeomAbs_Cone, T.GeomAbs_SurfaceOfExtrusion]) };
+    }
+    const box = new oc.Bnd_Box();
+    for (const f of faces) {
+      const a = new oc.BRepAdaptor_Surface(f.wrapped, false);
+      let type: unknown;
+      try {
+        type = a.GetType();
+      } finally {
+        a.delete();
+      }
+      if (kept.quick.has(type)) {
+        oc.BRepBndLib.AddOptimal(f.wrapped, box, false, false);
+        continue;
+      }
+      // (The face's own box kept as the kernel made it, gap and all: added to the body's as the kernel adds it.)
+      const key = faceShape(f)?.base;
+      let own = key === undefined ? undefined : (kept.now.get(key) ?? kept.was.get(key));
+      if (!own) {
+        own = new oc.Bnd_Box();
+        oc.BRepBndLib.AddOptimal(f.wrapped, own, false, false);
+      }
+      if (key !== undefined && !kept.now.has(key)) {
+        // (Not for ever: the faces of bodies long gone are let go, two lots back.)
+        if (kept.now.size >= 6000) {
+          kept.was = kept.now;
+          kept.now = new Map();
+        }
+        kept.now.set(key, own);
+      }
+      box.Add(own);
+    }
+    return new BoundingBox(box);
+  } catch {
+    return null;
+  }
 }
 function faceSumsKept(f: Face, R: Vec3, size: number): Sums {
   const key = faceKey(f, R, size);

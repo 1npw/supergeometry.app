@@ -2312,7 +2312,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         if (body) {
           const face = resolveFace(body, f.face);
           by.push(face);
-          const info = faceInfo(face);
+          const info = faceInfoKept(face);
           if (info.plane) plane = { ...info.plane, xDir: dot(info.plane.normal, f.plane.normal) > 0.999 ? f.plane.xDir : info.plane.xDir };
         }
       }
@@ -3775,7 +3775,7 @@ export function threadFace(body: Shape3D, face: Face, pitch: number, left = fals
       at.push(add(add(cy.c, scale(a, t + way * 0.3 * pitch)), add(scale(side, rr * Math.cos(th)), scale(side2, rr * Math.sin(th)))));
     }
     try {
-      return !insideOf(body, at).some(Boolean);
+      return !insideOf(body, at, true).some(Boolean);
     } catch {
       return false;
     }
@@ -4139,9 +4139,11 @@ function placedAt(body: Shape3D, face: Face, out: Vec3, f: { at: Vec3; around?: 
 /**
  * Which of the points are inside the solid (or any of its solids). (The
  * kernel's distance measure says when a point is inside a solid; its classifier
- * isn't in this build.)
+ * isn't in this build.) `any`: only whether one of them is - the rest are left
+ * unasked (false) once one is found. (Each point asked measures its way to the
+ * faces near it: a valve's six threads asked six points at each end, 1.4 s.)
  */
-function insideOf(s: Shape3D, at: Vec3[]): boolean[] {
+function insideOf(s: Shape3D, at: Vec3[], any = false): boolean[] {
   const oc = getOC();
   const out = at.map(() => false);
   const solids = subShapes(s, "SOLID");
@@ -4149,13 +4151,14 @@ function insideOf(s: Shape3D, at: Vec3[]): boolean[] {
     const d = new oc.BRepExtrema_DistShapeShape();
     try {
       d.LoadS1(solid);
-      at.forEach((q, k) => {
-        if (out[k]) return;
+      for (const [k, q] of at.entries()) {
+        if (out[k]) continue;
         const point = makeVertex(q);
         d.LoadS2(point.wrapped);
         d.Perform();
         if (d.IsDone() && d.InnerSolution()) out[k] = true;
-      });
+        if (any && out[k]) return out;
+      }
     } finally {
       d.delete();
     }
@@ -6233,7 +6236,9 @@ function faceInfo(face: Face): FaceInfo {
 /**
  * A face's facts, kept from the last time it was shown: a step changes a few of a body's faces and leaves the rest
  * the very same faces, and each one's exact area was measured again for the whole body all the same (a freeform
- * shoe with a hole cut in it: 1.7 s of measuring faces that hadn't changed).
+ * shoe with a hole cut in it: 1.7 s of measuring faces that hadn't changed). Also for the faces looked through to
+ * find the one a step was built on: measured afresh there, each step that looked measured a body's curved faces
+ * again (1.3 s of the 62 s seven test projects took to build).
  */
 let infosNow = new Map<number, { face: { IsEqual(o: unknown): boolean; IsNull(): boolean }; info: FaceInfo }[]>();
 let infosWas = new Map<number, { face: { IsEqual(o: unknown): boolean; IsNull(): boolean }; info: FaceInfo }[]>();
@@ -6364,7 +6369,7 @@ function resolveFace(body: Shape3D, ref: FaceRef, only?: (f: Face) => boolean): 
     let near: { face: Face; score: number } | null = null;
     for (const face of faces) {
       if (only && !only(face)) continue;
-      const fi = faceInfo(face);
+      const fi = faceInfoKept(face);
       const align = dot(fi.normal, ref.normal);
       const off = dist(fi.center, ref.center) / size;
       const grew = Math.abs(Math.log((fi.area + 1e-9) / (ref.area + 1e-9)));
@@ -6391,7 +6396,7 @@ function resolveFace(body: Shape3D, ref: FaceRef, only?: (f: Face) => boolean): 
     if (steps && steps![i] !== ref.step) continue;
     if (same.length && origins![i] !== curve) continue;
     if (only && !only(face)) continue;
-    const fi = faceInfo(face);
+    const fi = faceInfoKept(face);
     const align = dot(fi.normal, ref.normal);
     if (align < 0.5 && !same.length) continue;
     const score = dist(fi.center, ref.center) / size + (1 - align) * 4 + Math.abs(Math.log((fi.area + 1e-9) / (ref.area + 1e-9)));
@@ -6411,7 +6416,7 @@ function pushedTwin(faces: Face[], ref: FaceRef, size: number, only?: (f: Face) 
   let near: { face: Face; score: number } | null = null;
   for (const face of faces) {
     if (only && !only(face)) continue;
-    const fi = faceInfo(face);
+    const fi = faceInfoKept(face);
     if (dot(fi.normal, ref.normal) < 0.999) continue;
     const v = sub(fi.center, ref.center);
     const along = dot(v, ref.normal);

@@ -1338,6 +1338,9 @@ export class Viewport {
           for (let i = 0; i < c.pts.length - 1; i++) pts.push(...c.pts[i].toArray(), ...c.pts[i + 1].toArray());
         }
         if (!pts.length) return;
+        // (A sketch's line picked is dashed only if it is a construction line - as it is drawn. Dashed like every
+        // other pick, a regular line and a construction line picked together could not be told apart.)
+        const whole = !this.sketches.find((k) => k.id === h.sketch)?.entities.find((e) => e.id === h.entity)?.construction;
         // A picked curve: dark edges to it, and wider. In the same blue as the fill of the shape it bounds, and
         // no wider than the others, it could hardly be told from them.
         if (cased) {
@@ -1346,9 +1349,9 @@ export class Viewport {
           fatLines(pts, 0x05080e, true);
           (this.highlightGroup.children[this.highlightGroup.children.length - 1] as LineSegments2).renderOrder = 3.5;
           width = 5;
-          fatLines(pts, color);
+          fatLines(pts, color, whole);
           width = w;
-        } else fatLines(pts, color);
+        } else fatLines(pts, color, whole);
         return;
       }
       if (h.kind === "point") {

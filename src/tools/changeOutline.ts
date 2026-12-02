@@ -47,6 +47,15 @@ function newLines(now: BodyMesh, was: BodyMesh | undefined): number[] {
   const out: number[] = [];
   const pieces = new Set<string>();
   const lines = new Map<string, [number, number][]>();
+  // The round edges the body had: one of them that is there still - the same kind, ends, middle and length - is not
+  // new, though it is drawn in other pieces (how finely a round edge is drawn goes by the body's size: a block
+  // made longer had its far end's arcs, untouched, shown as new).
+  const curved: BodyMesh["edges"] = [];
+  const near = (a: ArrayLike<number>, b: ArrayLike<number>, tol: number) => Math.abs(a[0] - b[0]) <= tol && Math.abs(a[1] - b[1]) <= tol && Math.abs(a[2] - b[2]) <= tol;
+  const hadCurve = (e: BodyMesh["edges"][number]): boolean => {
+    const tol = 1e-4 * (1 + e.length);
+    return curved.some((w) => w.type === e.type && Math.abs(w.length - e.length) <= tol && near(w.mid, e.mid, tol) && ((near(w.start, e.start, tol) && near(w.end, e.end, tol)) || (near(w.start, e.end, tol) && near(w.end, e.start, tol))));
+  };
   if (was) {
     const e = was.edgePositions;
     for (let k = 0; k + 5 < e.length; k += 6) {
@@ -54,7 +63,10 @@ function newLines(now: BodyMesh, was: BodyMesh | undefined): number[] {
       pieces.add(a < b ? `${a}|${b}` : `${b}|${a}`);
     }
     for (const edge of was.edges) {
-      if (edge.type !== "LINE") continue;
+      if (edge.type !== "LINE") {
+        curved.push(edge);
+        continue;
+      }
       const l = lineOf(edge.start, edge.end);
       if (l) lines.set(l.key, [...(lines.get(l.key) ?? []), [l.t0, l.t1]]);
     }
@@ -70,6 +82,7 @@ function newLines(now: BodyMesh, was: BodyMesh | undefined): number[] {
       for (const [x, y] of left) if (y - x > 1e-4) out.push(l.o[0] + l.d[0] * x, l.o[1] + l.d[1] * x, l.o[2] + l.d[2] * x, l.o[0] + l.d[0] * y, l.o[1] + l.d[1] * y, l.o[2] + l.d[2] * y);
       continue;
     }
+    if (edge && curved.length && hadCurve(edge)) continue;
     for (let j = g.start; j + 1 < g.start + g.count; j += 2) {
       const k = j * 3;
       const [a, b] = [`${Q(e[k])},${Q(e[k + 1])},${Q(e[k + 2])}`, `${Q(e[k + 3])},${Q(e[k + 4])},${Q(e[k + 5])}`];

@@ -37,6 +37,17 @@ check("a block's volume from its triangles", near(meshVolume(b0), 12000, 1e-3), 
   check("a hole of 5 through it: removed - its two rims (and the wall's seam)", !!c && !c.added && total(c.segs) > rims * 0.99 && total(c.segs) < rims + 10.01, c && { added: c.added, len: total(c.segs) });
 }
 {
+  // A plate with a round end, its far flat end pushed far out: the round end is as it was - none of its arcs drawn,
+  // though the bigger body has them in other pieces.
+  const pts = [[0, 0], [40, 0], [40, 20], [0, 20]];
+  const s = (len: number) => sketch("p", XY(), [{ id: "l", kind: "polyline", points: [[0, 0], [len, 0], [len, 20], [0, 20]], closed: false } as never, { id: "a", kind: "arc", a: [0, 20], m: [-10, 10], b: [0, 0] } as never]);
+  const [a, b] = [await mesh([s(40), extrude("P", s(40), 8)]), await mesh([s(3000), extrude("P", s(3000), 8)])];
+  const c = bodyChange(a, b);
+  const xs = c ? c.segs.filter((_, i) => i % 3 === 0) : [];
+  check("a round-ended plate made longer at its flat end: nothing drawn at the round end", !!c && c.added && xs.length > 0 && Math.min(...xs) >= 40 - 1e-6, c && { added: c.added, minX: Math.min(...xs), pieces: [a.edgePositions.length / 6, b.edgePositions.length / 6] });
+  void pts;
+}
+{
   // A body the step made: all of it, added.
   const c = bodyChange(undefined, b0);
   check("a body made by the step: added, every edge of it", !!c && c.added && near(total(c.segs), 4 * (40 + 30 + 10), 1e-3), c && total(c.segs));

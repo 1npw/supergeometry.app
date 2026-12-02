@@ -1,0 +1,125 @@
+
+/* Super Pro — unified dropdown menus */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-sheet.sn-kids {
+  width: 230px !important;
+  min-width: 200px !important;
+  max-width: calc(100vw - 24px) !important;
+  max-height: min(60dvh, 520px) !important;
+  align-self: flex-start !important;
+  padding: 6px !important;
+  border-radius: 8px;
+  background: var(--chrome-solid);
+  border: 1px solid var(--line);
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box;
+}
+
+/* Vertical tool list */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-sheet.sn-kids .sn-group-words {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 2px !important;
+  width: 100% !important;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-sheet.sn-kids .sn-word {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  min-height: 40px !important;
+  flex: 0 0 auto !important;
+  padding: 6px 9px !important;
+  border-radius: 5px;
+  box-sizing: border-box;
+}
+
+/* Icon left, label right */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-sheet.sn-kids .sn-body {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  width: 100%;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-sheet.sn-kids .sn-icon,
+html[data-inpw-layout="pro"]
+#sentence .sn-sheet.sn-kids .sn-icon svg {
+  width: 23px !important;
+  height: 23px !important;
+  flex-shrink: 0;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-sheet.sn-kids .sn-text {
+  font-size: 13px !important;
+  text-align: left !important;
+  white-space: normal !important;
+  flex: 1;
+}
+
+/* Category headings */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-sheet .sn-group-cap {
+  font-size: 11px !important;
+  color: var(--muted);
+  padding: 7px 9px;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-sheet .sn-group + .sn-group {
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+  padding-top: 5px;
+}
+
+/* Match Inspect and View to the modeling ribbon */
+
+html[data-inpw-layout="pro"]
+.inpw-viewport-button {
+  width: 64px !important;
+  height: 64px !important;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: color-mix(
+    in srgb, var(--text) 6%, var(--chrome-solid)
+  );
+  gap: 3px;
+}
+
+html[data-inpw-layout="pro"]
+.inpw-viewport-button svg {
+  width: 28px;
+  height: 28px;
+}
+
+html[data-inpw-layout="pro"]
+.inpw-viewport-button[aria-expanded="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Matching dropdown widths */
+
+html[data-inpw-layout="pro"]
+body #left-col.inpw-menu-open,
+html[data-inpw-layout="pro"]
+body #right-col.inpw-menu-open {
+  width: 230px !important;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+

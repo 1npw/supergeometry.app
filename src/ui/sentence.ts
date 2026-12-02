@@ -1339,6 +1339,35 @@ export class Sentence {
         this.sheet.style.marginLeft = `${Math.round(Math.max(0, Math.min(room - w, was)))}px`;
       }
     }
+
+    if (document.documentElement.dataset.inpwLayout === "pro") {
+      const anchor = o.kind === "all"
+        ? this.end.querySelector<HTMLElement>(".sn-all")
+        : this.row.querySelector<HTMLElement>(
+            `[data-key="${CSS.escape(top ?? o.key)}"]`
+          );
+
+      const line = this.line.getBoundingClientRect();
+      const width = this.sheet.offsetWidth;
+      const previous = parseFloat(this.sheet.style.marginLeft) || 0;
+      const left = anchor
+        ? anchor.getBoundingClientRect().left - line.left
+        : previous;
+
+      this.sheet.style.marginLeft =
+        `${Math.max(0, Math.min(left, line.width - width))}px`;
+
+      this.sheet.style.maxHeight =
+        `${Math.max(80, Math.min(520,
+          window.innerHeight -
+          this.sheet.getBoundingClientRect().top - 20
+        ))}px`;
+
+      document.body.classList.remove("sn-crowd");
+      this.lift();
+      return;
+    }
+
     // A phone held upright (the list is as wide as the screen): no taller than leaves the buttons at the right edge
     // clear above it - it scrolls instead.
     this.sheet.style.maxHeight = "";

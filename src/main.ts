@@ -47,3 +47,5 @@ import "./inpw/pro/ribbon.css";
 import "./inpw/pro/history.css";
 
 initViewportMenus();
+
+import "./inpw/pro/dropdowns.css";

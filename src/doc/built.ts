@@ -2,8 +2,9 @@
 // bodies' meshes, sketches' planes, errors...) is kept with the steps it was built for, and given to the view straight
 // away when the project opens with the same steps - while the engine builds it again behind (needed to edit it). A
 // phone took seconds to show a part it had shown a minute before. (Its own store, apart from the projects': a
-// project's text is never held up by its model's meshes. Each kept for this version of the app, the projects opened
-// last only, and forgotten with the project.)
+// project's text is never held up by its model's meshes. Each kept for the geometry engine that built it - not for
+// the app's version: an update that leaves the engine as it was keeps them all - the projects opened last only, and
+// forgotten with the project.)
 
 import type { RegenResult } from "../kernel/protocol";
 import type { Feature, ProjectDoc } from "./types";
@@ -53,7 +54,7 @@ function ask<T>(mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBReques
   );
 }
 
-/** What a build is kept for: the steps and variables as built, by this version of the app. */
+/** What a build is kept for: the steps and variables as built, by this geometry engine. */
 export function builtKey(doc: Pick<ProjectDoc, "features" | "variables">, features: readonly Feature[] = doc.features): string {
   const text = JSON.stringify([features, doc.variables ?? null]);
   // (FNV-1a, two ways round: a key, not the megabytes of an import's steps.)
@@ -64,7 +65,7 @@ export function builtKey(doc: Pick<ProjectDoc, "features" | "variables">, featur
     a = Math.imul(a ^ c, 0x01000193) >>> 0;
     b = Math.imul(b ^ c, 0x5bd1e995) >>> 0;
   }
-  return `${__APP_VERSION__}:${text.length}:${a.toString(36)}:${b.toString(36)}`;
+  return `${typeof __ENGINE_ID__ === "string" ? __ENGINE_ID__ : "dev"}:${text.length}:${a.toString(36)}:${b.toString(36)}`;
 }
 
 /** The build kept for the project, if it was for these steps. */

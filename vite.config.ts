@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
@@ -75,10 +76,48 @@ function versionFile(): Plugin {
   };
 }
 
+/**
+ * Which geometry engine this build has: a mark made of every file the engine's worker is built from (found by
+ * following its imports from src/kernel/worker.ts) and of the versions of the geometry kernel it runs on. A model
+ * kept as built (doc/built.ts) is kept for this mark: an update that changes only the screen - a button, a guide,
+ * a colour - leaves the mark as it was, and every project still opens at once. (They were kept for the app's
+ * version: each new version built every project again from nothing at its first opening.)
+ */
+function engineId(): string {
+  const root = resolve(".");
+  const seen = new Set<string>();
+  const todo = [resolve("src/kernel/worker.ts")];
+  const find = (from: string, spec: string): string | null => {
+    const base = resolve(dirname(from), spec);
+    for (const p of [base, `${base}.ts`, join(base, "index.ts")]) if (existsSync(p) && statSync(p).isFile()) return p;
+    return null;
+  };
+  while (todo.length) {
+    const file = todo.pop()!;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const text = readFileSync(file, "utf8");
+    // (Its own files only - "./x", "../y": what it takes from a package goes by the package's version, below.)
+    for (const m of text.matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)) {
+      const next = find(file, m[1]);
+      if (next) todo.push(next);
+    }
+  }
+  const h = createHash("sha1");
+  for (const file of [...seen].sort()) {
+    h.update(relative(root, file).replace(/\\/g, "/"));
+    // (Line ends as one kind: the same files give the same mark on any machine.)
+    h.update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
+  }
+  const all = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+  for (const dep of ["replicad", "replicad-opencascadejs", "three"]) h.update(`${dep}@${all.dependencies?.[dep] ?? all.devDependencies?.[dep] ?? ""}`);
+  return h.digest("hex").slice(0, 12);
+}
+
 export default defineConfig({
   // Relative base so the build works from any static host sub-path (GitHub Pages etc.).
   base: "./",
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __ENGINE_ID__: JSON.stringify(engineId()) },
   worker: { format: "es" },
   optimizeDeps: { exclude: ["replicad-opencascadejs"] },
   build: { target: "es2022", chunkSizeWarningLimit: 4000 },

@@ -1,3 +1,4 @@
+import { initFloatingPanel } from "./inpw/pro/floatingPanel";
 import { initProLayout } from "./inpw/pro/layout";
 import { initNavigation } from "./inpw/navigation";
 import { initAppearance } from "./ui/appearance";
@@ -37,3 +38,5 @@ initNavigation();
 import "./inpw/pro/layout.css";
 
 initProLayout();
+
+initFloatingPanel();

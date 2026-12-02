@@ -1,0 +1,82 @@
+
+/* Inpw Pro floating project explorer */
+
+#inpw-items-handle {
+  display: none;
+}
+
+html[data-inpw-layout="pro"] body #items {
+  position: fixed !important;
+  left: var(--inpw-panel-x, 8px) !important;
+  top: var(--inpw-panel-y, 150px) !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+
+  max-width: calc(100vw - 16px) !important;
+  max-height: var(--inpw-panel-height, 55vh) !important;
+
+  background: var(--chrome-solid);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: auto;
+  z-index: 33;
+}
+
+html[data-inpw-layout="pro"] #inpw-items-handle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+
+  position: sticky;
+  top: 0;
+  z-index: 2;
+
+  background: var(--chrome-solid);
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+html[data-inpw-layout="pro"] #inpw-items-handle:active {
+  cursor: grabbing;
+}
+
+.inpw-panel-grip {
+  font-size: 22px;
+  color: var(--muted);
+}
+
+.inpw-panel-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#inpw-items-handle button {
+  min-width: 34px;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--chrome);
+  color: var(--text);
+  font-size: 19px;
+  cursor: pointer;
+}
+
+html[data-inpw-layout="pro"]
+#items.inpw-collapsed > :not(#inpw-items-handle) {
+  display: none !important;
+}
+
+html[data-inpw-layout="pro"]
+#items.inpw-collapsed {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+

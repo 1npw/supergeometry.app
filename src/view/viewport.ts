@@ -137,7 +137,9 @@ const COLORS = {
   body: 0xb9bec7,
   edge: 0x23262b,
   hover: 0x7fb2ff,
-  select: 0x2f7bff,
+  // (What is picked: yellow, its lines dashed - as a tool's look ahead is; what a step adds is green, what it takes
+  // away red. It was a blue close to the pointer's own and to a sketch shape's fill.)
+  select: 0xffd23a,
   sketch: 0xe8e8e8,
   sketchActive: 0xffc23d,
   // (A sketch's construction lines: an orange that stands out on a body's grey, a plane's blue and the dark floor
@@ -172,7 +174,7 @@ export class Viewport {
   readonly overlay = new Group();
   readonly grid = new AdaptiveGrid();
   /** Called before each render, e.g. to keep handles a constant screen size. */
-  readonly frameHooks = new Set<() => void>();
+  readonly frameHooks = new Set<() => void>([() => this.sizeDashes()]);
   private bodiesGroup = new Group();
   private sketchGroup = new Group();
   private constructionGroup = new Group();
@@ -1303,12 +1305,19 @@ export class Viewport {
     let width = 4;
     let cased = false;
     let hovering = false;
-    const fatLines = (pts: number[], color: number) => {
+    // (The picked things' lines are dashed; the pointer's are whole.)
+    let dashing = false;
+    this.dashMats = [];
+    this.dashWpp = 0;
+    const fatLines = (pts: number[], color: number, whole = false) => {
       const geo = new LineSegmentsGeometry().setPositions(pts);
-      const mat = new LineMaterial({ color, linewidth: width, depthTest: false });
+      const dashed = dashing && !whole;
+      const mat = new LineMaterial({ color, linewidth: width, depthTest: false, ...(dashed ? { dashed: true, dashSize: 8, gapSize: 5 } : {}) });
       mat.resolution.set(this.width, this.height);
       this.lineMaterials.push(mat);
+      if (dashed) this.dashMats.push(mat);
       const line = new LineSegments2(geo, mat);
+      if (dashed) line.computeLineDistances();
       line.renderOrder = 4;
       this.highlightGroup.add(line);
     };
@@ -1333,10 +1342,10 @@ export class Viewport {
         if (cased) {
           const w = width;
           width = 10;
-          fatLines(pts, 0x05080e);
+          fatLines(pts, 0x05080e, true);
           (this.highlightGroup.children[this.highlightGroup.children.length - 1] as LineSegments2).renderOrder = 3.5;
           width = 5;
-          fatLines(pts, 0x5aa2ff);
+          fatLines(pts, color);
           width = w;
         } else fatLines(pts, color);
         return;
@@ -1464,8 +1473,11 @@ export class Viewport {
     width = 4;
     const firstSel = this.highlightGroup.children.length;
     cased = true;
-    for (const s of selected) add(s, COLORS.select, 0.42);
+    dashing = true;
+    for (const s of selected) add(s, COLORS.select, 0.34);
+    dashing = false;
     cased = false;
+    this.sizeDashes();
     // A newly selected thing flashes briefly, so it's obvious what was picked.
     if (fresh) {
       const mats: { m: MeshBasicMaterial | LineMaterial | PointsMaterial; base: number }[] = [];
@@ -1479,6 +1491,17 @@ export class Viewport {
     }
     this.dirty = true;
   }
+
+  /** The picked things' dashed lines: their dashes keep their size on screen as the view zooms (set when it has changed). */
+  private dashMats: LineMaterial[] = [];
+  private dashWpp = 0;
+  private sizeDashes = (): void => {
+    if (!this.dashMats.length) return;
+    const w = this.cam.worldPerPixel(this.height);
+    if (Math.abs(w - this.dashWpp) < this.dashWpp * 0.02) return;
+    this.dashWpp = w;
+    for (const m of this.dashMats) m.dashScale = 1 / w;
+  };
 
   /** Advance the selection flash; returns true while it runs. */
   private tickPulse(now: number): boolean {

@@ -1440,12 +1440,19 @@ export class Viewport {
         m.renderOrder = 3;
         this.highlightGroup.add(m);
         // Outline the face/body with its edges so it reads clearly.
+        // (A face's edges: those with every point on a corner of its triangles - a round face's too. They were
+        // told by lying in the face's plane: a round face has none, and got no outline.)
         const outline: number[] = [];
-        b.data.edges.forEach((e, i) => {
-          if (h.kind === "face" && !edgeOnFace(e, b.data.faces[h.face])) return;
-          const g = b.data.edgeGroups.find((x) => x.edge === i);
-          if (g) outline.push(...Array.from(b.data.edgePositions.slice(g.start * 3, (g.start + g.count) * 3)));
-        });
+        const pos = b.data.positions;
+        const ep = b.data.edgePositions;
+        const at = (a: ArrayLike<number>, i: number) => `${Math.round(a[3 * i] * 1e4)},${Math.round(a[3 * i + 1] * 1e4)},${Math.round(a[3 * i + 2] * 1e4)}`;
+        const corners = h.kind === "face" ? new Set(idx.map((v) => at(pos, v))) : null;
+        for (const g of b.data.edgeGroups) {
+          if (!g.count) continue;
+          let on = true;
+          if (corners) for (let j = g.start; j < g.start + g.count && on; j++) on = corners.has(at(ep, j));
+          if (on) for (let j = g.start * 3; j < (g.start + g.count) * 3; j++) outline.push(ep[j]);
+        }
         const w = width;
         width = 2;
         if (outline.length) fatLines(outline, color);

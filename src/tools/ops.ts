@@ -2842,6 +2842,10 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
  * to where it started.
  */
 export class ScaleOp extends FeatureOp<TransformFeature> {
+  protected shapeBeforeApart(): boolean {
+    return true;
+  }
+
   readonly id = "scale";
   private gimbal: Gimbal;
   private dragging: { part: GimbalPart; from: ToolPointer; k0: Vec3; r0: number } | null = null;
@@ -3000,6 +3004,10 @@ function scaleWays(app: AppContext, now: "uniform" | "xyz" | "ref", bodies: stri
 }
 
 export class ScaleRefOp extends FeatureOp<TransformFeature> {
+  protected shapeBeforeApart(): boolean {
+    return true;
+  }
+
   readonly id = "scale";
   private a: Vec3 | null = null;
   private b: Vec3 | null = null;
@@ -3086,6 +3094,10 @@ export class ScaleRefOp extends FeatureOp<TransformFeature> {
  * own axes) and the centre for both at once. The sides tilt to follow.
  */
 export class ScaleFaceOp extends FeatureOp<ScaleFaceFeature> {
+  protected shapeBeforeApart(): boolean {
+    return true;
+  }
+
   readonly id = "scaleFace";
   private gimbal: Gimbal;
   private axes: Vec3[];

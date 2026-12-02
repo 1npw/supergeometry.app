@@ -9,7 +9,7 @@ import type { PickHit, PickOptions } from "../view/viewport";
 import { hitToSel, sourcesOf, viewMenu, type AppContext, type Sel, type Tool } from "./tool";
 import { DragTyping } from "./dragTyping";
 import { Ghost } from "./ghost";
-import { ADDED, REMOVED, bodyChange } from "./changeOutline";
+import { ADDED, BEFORE, REMOVED, bodyChange } from "./changeOutline";
 import type { BodyMesh } from "../kernel/protocol";
 import { screenClass } from "../device";
 import { smallerSize } from "../geom";
@@ -80,6 +80,14 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
   protected outlinesChange(): boolean {
     return true;
   }
+  /**
+   * The shape as it was drawn in white, apart from the green and red of what is new: for a tool that makes the
+   * whole shape another size (Scale) - there every line of it is "gone", and in the step's own colour the shape
+   * before could not be told from the one after.
+   */
+  protected shapeBeforeApart(): boolean {
+    return false;
+  }
   /** The bodies before the step are known (a step opened again: a moment after its tool). */
   protected onBefore(_before: Map<string, BodyMesh>): void {}
 
@@ -126,13 +134,18 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
     this.clearChange();
     this.changeKey = key;
     if (!key) return;
-    const [added, removed]: number[][] = [[], []];
+    const [added, removed, before]: number[][] = [[], [], []];
+    const apart = this.shapeBeforeApart();
     for (const m of now) {
       const was = this.before.get(m.id);
       if (was && was.key === m.key) continue;
       const c = bodyChange(was, m);
-      if (c) (c.added ? added : removed).push(...c.segs);
+      if (!c) continue;
+      added.push(...c.added, ...(apart ? [] : c.old.added));
+      removed.push(...c.removed, ...(apart ? [] : c.old.removed));
+      if (apart) before.push(...c.old.added, ...c.old.removed);
     }
+    if (before.length) this.changeGhosts.push(new Ghost(this.app.view, before, BEFORE));
     if (added.length) this.changeGhosts.push(new Ghost(this.app.view, added, ADDED));
     if (removed.length) this.changeGhosts.push(new Ghost(this.app.view, removed, REMOVED));
   }

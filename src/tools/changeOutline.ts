@@ -92,15 +92,157 @@ function newLines(now: BodyMesh, was: BodyMesh | undefined): number[] {
   return out;
 }
 
+/** Where a point is to a body, from its triangles: inside it, outside it, or on its skin (to `tol`). */
+function sideOf(tris: Float64Array, p: number[], tol: number): "in" | "out" | "on" {
+  // A ray from the point, a way no face of a drawn part is likely to run along: in, where it leaves the body an odd
+  // number of times.
+  const d = [0.5377, 0.3141, 0.7823];
+  let hits = 0;
+  for (let k = 0; k < tris.length; k += 9) {
+    const [ax, ay, az] = [tris[k], tris[k + 1], tris[k + 2]];
+    const [e1x, e1y, e1z] = [tris[k + 3] - ax, tris[k + 4] - ay, tris[k + 5] - az];
+    const [e2x, e2y, e2z] = [tris[k + 6] - ax, tris[k + 7] - ay, tris[k + 8] - az];
+    const [px, py, pz] = [d[1] * e2z - d[2] * e2y, d[2] * e2x - d[0] * e2z, d[0] * e2y - d[1] * e2x];
+    const det = e1x * px + e1y * py + e1z * pz;
+    if (Math.abs(det) < 1e-14) continue;
+    const [tx, ty, tz] = [p[0] - ax, p[1] - ay, p[2] - az];
+    const u = (tx * px + ty * py + tz * pz) / det;
+    if (u < -1e-9 || u > 1 + 1e-9) continue;
+    const [qx, qy, qz] = [ty * e1z - tz * e1y, tz * e1x - tx * e1z, tx * e1y - ty * e1x];
+    const v = (d[0] * qx + d[1] * qy + d[2] * qz) / det;
+    if (v < -1e-9 || u + v > 1 + 1e-9) continue;
+    const t = (e2x * qx + e2y * qy + e2z * qz) / det;
+    if (Math.abs(t) <= tol) return "on";
+    if (t > 0) hits++;
+  }
+  return hits % 2 ? "in" : "out";
+}
+
+function trianglesOf(m: BodyMesh): Float64Array {
+  const out = new Float64Array(m.indices.length * 3);
+  for (let k = 0; k < m.indices.length; k++) {
+    const v = 3 * m.indices[k];
+    out[3 * k] = m.positions[v];
+    out[3 * k + 1] = m.positions[v + 1];
+    out[3 * k + 2] = m.positions[v + 2];
+  }
+  return out;
+}
+
 /**
- * The change from `was` (the body before the step; none: the step made the body) to `now`: the lines to draw, and
- * whether material was added or taken away - or null where nothing of the kind changed (the same volume: a body
- * moved, a face split).
+ * A point on a body's skin, stepped a little way into each of the body's own triangles it lies on: where those
+ * steps come to, to another body. (A line that lies on the other body's skin is neither in it nor out of it - the
+ * faces beside the line say which: a boss's foot on a plate's top has the boss's wall beside it, outside the
+ * plate; a pocket's rim has the pocket's wall, inside it.)
  */
-export function bodyChange(was: BodyMesh | undefined, now: BodyMesh): { segs: number[]; added: boolean } | null {
+function besideOf(own: Float64Array, other: Float64Array, p: number[], tol: number): "in" | "out" | "on" {
+  let found: "in" | "out" | "on" = "on";
+  for (let k = 0; k < own.length; k += 9) {
+    const a = [own[k], own[k + 1], own[k + 2]];
+    const e1 = [own[k + 3] - a[0], own[k + 4] - a[1], own[k + 5] - a[2]];
+    const e2 = [own[k + 6] - a[0], own[k + 7] - a[1], own[k + 8] - a[2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const nn = Math.hypot(n[0], n[1], n[2]);
+    if (nn < 1e-14) continue;
+    const w = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+    if (Math.abs(w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / nn > tol) continue;
+    // (Where in the triangle: its two sides' shares.)
+    const [d11, d12, d22] = [e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2], e1[0] * e2[0] + e1[1] * e2[1] + e1[2] * e2[2], e2[0] * e2[0] + e2[1] * e2[1] + e2[2] * e2[2]];
+    const [w1, w2] = [w[0] * e1[0] + w[1] * e1[1] + w[2] * e1[2], w[0] * e2[0] + w[1] * e2[1] + w[2] * e2[2]];
+    const det = d11 * d22 - d12 * d12;
+    const [u, v] = [(d22 * w1 - d12 * w2) / det, (d11 * w2 - d12 * w1) / det];
+    if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+    // A step from the point towards the triangle's middle: far enough to be off the line, near enough to be beside it.
+    const c = [a[0] + (e1[0] + e2[0]) / 3, a[1] + (e1[1] + e2[1]) / 3, a[2] + (e1[2] + e2[2]) / 3];
+    const to = [c[0] - p[0], c[1] - p[1], c[2] - p[2]];
+    const L = Math.hypot(to[0], to[1], to[2]);
+    if (L < tol * 4) continue;
+    const step = Math.min(L * 0.5, tol * 200);
+    const side = sideOf(other, [p[0] + (to[0] / L) * step, p[1] + (to[1] / L) * step, p[2] + (to[2] / L) * step], tol);
+    if (side !== "on") {
+      // (Both sides found, one each way: a line where the two skins cross - by the first.)
+      if (found === "on") found = side;
+    }
+  }
+  return found;
+}
+
+/**
+ * The change from `was` (the body before the step; none: the step made the body) to `now`: the lines to draw where
+ * material was added, and those where it was taken away - or null where nothing of the kind changed. `old`: those
+ * of them that are the body's lines as it was (gone with the step), for a tool that draws the shape before it in a
+ * colour of its own.
+ *
+ * Each line is told by where it lies: one the body has now, outside the body as it was, is at material added -
+ * inside it, at material taken away; one the body had and has no more, inside the body as it is now, was covered
+ * by material added - outside it, was taken away. So a step that does both at once (a face tilted about its
+ * middle: one half out of the body, the other into it) is drawn in both colours, parted where the face turns. A
+ * straight line that crosses from the one into the other is cut there. A line on the other body's skin goes by the
+ * faces beside it (see besideOf).
+ */
+export function bodyChange(was: BodyMesh | undefined, now: BodyMesh): { added: number[]; removed: number[]; old: { added: number[]; removed: number[] } } | null {
   if (now.edgePositions.length / 6 > 120_000 || (was && was.edgePositions.length / 6 > 120_000)) return null;
   const [v0, v1] = [was ? meshVolume(was) : 0, meshVolume(now)];
-  if (Math.abs(v1 - v0) <= 1e-6 * Math.max(v0, v1, 1e-9)) return null;
-  const segs = [...newLines(now, was), ...(was ? newLines(was, now) : [])];
-  return segs.length ? { segs, added: v1 > v0 } : null;
+  const fresh = newLines(now, was);
+  const gone = was ? newLines(was, now) : [];
+  if (!fresh.length && !gone.length) return null;
+  const same = Math.abs(v1 - v0) <= 1e-6 * Math.max(v0, v1, 1e-9);
+  // (The same volume, and not a line of it where it was: a body moved - nothing added, nothing taken away.)
+  if (same && was && gone.length >= was.edgePositions.length) return null;
+  const [added, removed, oldAdded, oldRemoved]: number[][] = [[], [], [], []];
+  if (!was) return { added: fresh, removed, old: { added: oldAdded, removed: oldRemoved } };
+  const grew = v1 >= v0;
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const m of [was, now]) for (let k = 0; k < m.positions.length; k++) [lo[k % 3], hi[k % 3]] = [Math.min(lo[k % 3], m.positions[k]), Math.max(hi[k % 3], m.positions[k])];
+  const tol = 1e-5 * (Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1);
+  // (Too much to tell line by line - a body of very many triangles: by the whole, as one colour.)
+  const work = (fresh.length + gone.length) / 6;
+  const cheap = work * (was.indices.length + now.indices.length) > 6e7;
+  const [trisWas, trisNow] = cheap ? [new Float64Array(0), new Float64Array(0)] : [trianglesOf(was), trianglesOf(now)];
+  const sort = (segs: number[], own: Float64Array, other: Float64Array, inIs: number[], outIs: number[], whole: number[]) => {
+    if (cheap) return void whole.push(...segs);
+    const N = work * other.length > 4e7 ? 1 : 12;
+    const at = (k: number, t: number) => [segs[k] + (segs[k + 3] - segs[k]) * t, segs[k + 1] + (segs[k + 4] - segs[k + 1]) * t, segs[k + 2] + (segs[k + 5] - segs[k + 2]) * t];
+    const where = (k: number, t: number): "in" | "out" | "on" => {
+      const p = at(k, t);
+      const side = sideOf(other, p, tol);
+      return side === "on" ? besideOf(own, other, p, tol) : side;
+    };
+    const put = (k: number, a: number, b: number, side: "in" | "out" | "on") => {
+      if (b - a < 1e-9) return;
+      (side === "in" ? inIs : side === "out" ? outIs : whole).push(...at(k, a), ...at(k, b));
+    };
+    for (let k = 0; k + 5 < segs.length; k += 6) {
+      // The line in pieces, each told at its middle; where two pieces next to each other differ, the place between
+      // them where it changes is found (halving) and the line cut there.
+      let from = 0;
+      let last = where(k, 0.5 / N);
+      for (let i = 1; i <= N; i++) {
+        const next = i < N ? where(k, (i + 0.5) / N) : null;
+        if (next === last) continue;
+        let cut = i / N;
+        if (next && next !== "on" && last !== "on") {
+          let [a, b] = [(i - 0.5) / N, (i + 0.5) / N];
+          for (let n = 0; n < 12; n++) {
+            const mid = (a + b) / 2;
+            if (where(k, mid) === last) a = mid;
+            else b = mid;
+          }
+          cut = (a + b) / 2;
+        }
+        put(k, from, next ? cut : 1, last);
+        from = cut;
+        if (next) last = next;
+      }
+    }
+  };
+  // What the body has now: outside the old one, added; inside it, taken away.
+  sort(fresh, trisNow, trisWas, removed, added, grew ? added : removed);
+  // What it had: inside the new one, covered by what was added; outside it, taken away.
+  sort(gone, trisWas, trisNow, oldAdded, oldRemoved, grew ? oldAdded : oldRemoved);
+  return added.length || removed.length || oldAdded.length || oldRemoved.length ? { added, removed, old: { added: oldAdded, removed: oldRemoved } } : null;
 }
+
+/** The colour a tool draws the shape as it was in, where it tells it apart from what is added and taken away. */
+export const BEFORE = 0xf2f4f8;

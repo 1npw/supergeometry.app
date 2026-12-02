@@ -63,7 +63,9 @@ export function initFloatingPanel(): void {
 
   function minimumTop(): number {
     const topbar = document.getElementById("topbar");
-    const ribbon = document.getElementById("toolbar");
+    const ribbon =
+      document.querySelector<HTMLElement>("#sentence .sn-line")
+      ?? document.getElementById("toolbar");
 
     let top = Math.max(
       8,
@@ -200,7 +202,7 @@ export function initFloatingPanel(): void {
     requestAnimationFrame(place);
   });
 
-  for (const id of ["topbar", "toolbar"]) {
+  for (const id of ["topbar", "toolbar", "sentence"]) {
     const element = document.getElementById(id);
     if (element) observer.observe(element);
   }

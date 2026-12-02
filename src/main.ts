@@ -40,3 +40,5 @@ import "./inpw/pro/layout.css";
 initProLayout();
 
 initFloatingPanel();
+
+import "./inpw/pro/ribbon.css";

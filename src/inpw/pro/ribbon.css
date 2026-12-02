@@ -1,0 +1,96 @@
+
+/* Super Pro — modeling ribbon */
+
+html[data-inpw-layout="pro"] body #sentence {
+  position: fixed !important;
+  top: calc(58px + var(--safe-t, 0px)) !important;
+  bottom: auto !important;
+  left: calc(8px + var(--safe-l, 0px)) !important;
+  right: calc(140px + var(--safe-r, 0px)) !important;
+
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  margin: 0 !important;
+
+  display: flex;
+  flex-direction: column !important;
+  gap: 6px;
+  z-index: 34;
+}
+
+html[data-inpw-layout="pro"] body #sentence[hidden] {
+  display: none !important;
+}
+
+/* Main modeling ribbon */
+
+html[data-inpw-layout="pro"] #sentence .sn-line {
+  order: -10;
+  min-height: 70px;
+  border-radius: 9px;
+  background: var(--chrome-solid);
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 12px rgba(0,0,0,.12);
+  backdrop-filter: none;
+}
+
+html[data-inpw-layout="pro"] #sentence .sn-row {
+  gap: 5px;
+  padding: 5px 8px;
+  align-items: center;
+}
+
+/* Larger modeling icons */
+
+html[data-inpw-layout="pro"]
+#sentence .sn-row .sn-word:not(.sn-slot):not(.sn-subject) {
+  min-width: 58px;
+  min-height: 58px;
+  border-radius: 7px;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-row .sn-word:not(.sn-slot):not(.sn-subject) .sn-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-row .sn-icon,
+html[data-inpw-layout="pro"]
+#sentence .sn-row .sn-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+html[data-inpw-layout="pro"]
+#sentence .sn-row .sn-text {
+  font-size: 11px;
+}
+
+/* Tool menus open underneath the ribbon */
+
+html[data-inpw-layout="pro"] #sentence .sn-sheet {
+  order: 10;
+  align-self: flex-start;
+  max-width: 100%;
+  max-height: min(45dvh, 420px);
+  background: var(--chrome-solid);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.16);
+}
+
+/* Narrow screens */
+
+@media (max-width: 720px) {
+  html[data-inpw-layout="pro"] body #sentence {
+    top: calc(110px + var(--safe-t, 0px)) !important;
+    right: calc(8px + var(--safe-r, 0px)) !important;
+  }
+}
+

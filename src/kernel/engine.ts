@@ -74,6 +74,7 @@ import { useReleases } from "./release";
 import { areaProperties, measureArea as trueArea, measureVolume, normalOnEdge, quickVolume, roughVolume, surfaceAt, volumeProperties } from "./ocFree";
 import { binarySTL, faceTriangles, meshEdgeLines, meshFaces, meshOff, type FaceMesh } from "./meshing";
 import { loftInLine } from "./loftAlign";
+import { edgesAlong, seamsAway } from "./seam";
 import { railLoft } from "./loftRails";
 import { edgeOrigins, edgeSteps, faceAliases, faceOrigins, faceSteps, inheritTags, movedTags, oldEdgeSteps, sameSteps, seamEdges, setOrigins, tagBody, type OriginOf } from "./provenance";
 import { arrangement, closestOnEntity, onPlane, regionRef } from "../sketch/regions";
@@ -1838,9 +1839,23 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
             }
           }
         }
-        const edges = found.filter((e): e is Edge => !!e);
+        let edges = found.filter((e): e is Edge => !!e);
         if (!edges.length) throw new Error(EDGE_GONE);
-        if (edges.length < found.length) editNotes.push(`${found.length - edges.length} tiny piece${found.length - edges.length > 1 ? "s" : ""} of the edges it was built on ${found.length - edges.length > 1 ? "are" : "is"} gone - the rest are ${f.type === "fillet" ? "rounded" : "chamfered"}.`);
+        // Edges with no corner along them, picked with others that have one (a face's whole outline, one side of
+        // it running smoothly into a round made before): left as they are, the rest rounded. The kernel, given one
+        // such edge among the others, refuses them all - and "too big" was all that was said.
+        if (edges.length > 1) {
+          const sharp = edges.filter((e) => !smoothEdge(body, e));
+          if (sharp.length && sharp.length < edges.length) {
+            const n = edges.length - sharp.length;
+            editNotes.push(`${n} of the edges ${n > 1 ? "are" : "is"} smooth already (no corner to ${f.type === "fillet" ? "round" : "cut"}) and ${n > 1 ? "were" : "was"} left as ${n > 1 ? "they are" : "it is"}.`);
+            edges = sharp;
+          }
+        }
+        // (Plain rounds and bevels only: the others are built on whole edges, each in its own way.)
+        const plainAsked = (f.type === "fillet" && !f.g2 && !f.chord && !(f.radius2 !== undefined && f.radius2 > 0 && Math.abs(f.radius2 - f.radius) > 1e-9)) || (f.type === "chamfer" && !(f.distance2 !== undefined && f.distance2 > 0));
+        // The round (or bevel) of these edges on this body, by every way there is - or the reason it can't be.
+        const attempt = (body: Shape3D, edges: Edge[]): Shape3D => {
         let result: Shape3D | null = null;
         // Two-Distance chamfer: each edge's first distance runs along one of
         // its two faces (Flip: the other one), the second along the other.
@@ -1891,7 +1906,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         // before the next edge is worked on it.)
         const one = (b: Shape3D, list: Edge[]): Shape3D => {
           let last: unknown = null;
-          for (const k of [1, 1 - 1e-6, 1 - 1e-5, 1 - 1e-4, 1 - 1e-3]) {
+          for (const k of [...(plainKind && takesWholeFace(b, list, f.radius, f.type === "chamfer") ? [] : [1]), 1 - 1e-6, 1 - 1e-5, 1 - 1e-4, 1 - 1e-3]) {
             try {
               const r = f.radius * k;
               const got = flatSplinesPlain((f.type === "fillet" ? b.fillet(r, (finder) => finder.inList(list)) : b.chamfer(r, (finder) => finder.inList(list))) as Shape3D);
@@ -1913,6 +1928,14 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           }
           throw last;
         };
+        /** What a bevel of these edges takes, about: a wedge along each, half the distance squared by the sine of its corner. */
+        const wedgeTaken = () =>
+          edges.reduce((sum, e) => {
+            const two = body.faces.filter((fc) => fc.edges.some((x) => x.isSame(e)));
+            if (two.length !== 2) return sum;
+            const [n1, n2] = two.map((fc) => norm(fc.normalAt(e.pointAt(0.5)).toTuple() as Vec3));
+            return sum + 0.5 * f.radius * f.radius * len(cross(n1, n2)) * e.length;
+          }, 0);
         let wrong = false;
         let asGiven: Shape3D | null = null;
         // (Two rounds side by side on a face too narrow for both: refused before the kernel is asked - it went
@@ -1925,6 +1948,8 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           // Edges that run on from each other along one line but lie between different walls: one after another
           // (see edgesApart). Else all at once.
           const plain = plainKind;
+          // (Exactly a face's whole width: not asked of the kernel - see takesWholeFace. A hair less, below.)
+          if (plain && takesWholeFace(body, edges, f.radius, f.type === "chamfer")) throw new Error("kernel: the whole width of a face");
           const runs = plain ? edgesApart(body, edges) : null;
           result = (runs && oneAfterAnother(body, runs, (b, list) => (f.type === "fillet" ? b.fillet(f.radius, (finder) => finder.inList(list)) : b.chamfer(f.radius, (finder) => finder.inList(list))) as Shape3D)) ?? edge(f.radius);
         } catch (err) {
@@ -1998,7 +2023,12 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
               try {
                 const exact = flatSplinesPlain(planeChamfer(body, edges, f.radius, past));
                 const [v0, v1, v2] = [volumeOf(body), volumeOf(result), volumeOf(exact)].map(Math.abs);
-                if (shapeValid(exact) && subShapes(exact, "SOLID").length === 1 && looseness(exact) < tight(looseness(result)) && Math.abs(v2 - v1) <= 0.03 * Math.max(v0 - v1, 1e-9)) {
+                // (Or, where the kernel's own is too broken to measure by, what such a bevel takes: a wedge along
+                // each edge, half the distance squared by the sine of the corner - give or take its ends.)
+                const wedge = wedgeTaken();
+                const asKernel = Math.abs(v2 - v1) <= 0.03 * Math.max(v0 - v1, 1e-9);
+                const asWedge = wedge > 0 && v0 - v2 > 0.6 * wedge && v0 - v2 < 1.5 * wedge;
+                if (shapeValid(exact) && subShapes(exact, "SOLID").length === 1 && looseness(exact) < tight(looseness(result)) && (asKernel || asWedge)) {
                   result = exact;
                   editNotes.push("The bevel was cut exactly by the app: the kernel's own came out with gaps here.");
                   break;
@@ -2039,6 +2069,24 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
               if (isFault(err)) throw err;
               broken = false;
             }
+          // A bevel the kernel would not make at all, on straight edges between flat faces: the plain wedge cut
+          // off (see above), where it is sound and takes what such a bevel takes. (An edge ending at a round
+          // made before: refused at any distance on one side of a part, made with a gap on the other.)
+          if (!result && f.type === "chamfer" && !wrong)
+            for (const past of [1, 0]) {
+              try {
+                const exact = flatSplinesPlain(planeChamfer(body, edges, f.radius, past));
+                const [v0, v2] = [volumeOf(body), volumeOf(exact)].map(Math.abs);
+                const wedge = wedgeTaken();
+                if (sane(exact) && looseness(exact) <= Math.max(sizeOf(body) * 5e-4, looseness(body) * 1.05) && wedge > 0 && v0 - v2 > 0.6 * wedge && v0 - v2 < 1.5 * wedge) {
+                  result = exact;
+                  editNotes.push("The bevel was cut exactly by the app: the kernel could not make it here.");
+                  break;
+                }
+              } catch (err) {
+                if (isFault(err)) throw err;
+              }
+            }
           if (!result && broken && (edges.length > 1 || f.type === "chamfer"))
             try {
               const each = oneAfterAnother(body, edges.map((e) => [e]), one);
@@ -2049,6 +2097,67 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
             } catch (err) {
               if (isFault(err)) throw err;
             }
+        }
+        // Inside corners and outside ones picked together (a face's whole outline, a boss's foot on it with its
+        // outer edges): where they meet, the kernel builds no corner for a bevel, and for a round only sometimes.
+        // The inside ones, then the outside ones - each found again on the body the first left, shortened where
+        // the first ran into them (or the other way round, where that is what comes out sound).
+        // (Both only between plain faces - flat, round, cone, ball: on a loft's free-form sides, a second bevel
+        // on the body the first left brought the kernel down.)
+        const plainFaces = () => {
+          const PLAIN = new Set(["PLANE", "CYLINDRE", "CONE", "SPHERE", "TORUS"]);
+          return body.faces.every((fc) => PLAIN.has(fc.geomType) || !fc.edges.some((x) => edges.some((e) => e.isSame(x))));
+        };
+        if (!result && plainKind && turns.includes(1) && turns.includes(-1) && plainFaces()) {
+          const groups = [edges.filter((_, i) => turns[i] === -1), edges.filter((_, i) => turns[i] !== -1)];
+          const tolAlong = sizeOf(body) * 1e-5;
+          for (const order of [groups, [groups[1], groups[0]]]) {
+            try {
+              const first = one(body, order[0]);
+              if (!sane(first)) continue;
+              const rest = edgesAlong(first, order[1], tolAlong);
+              if (!rest.length) continue;
+              const both = one(first, rest);
+              // (Each took from its own side: the whole is held to being sound and in one piece.)
+              if (shapeValid(both) && subShapes(both, "SOLID").length === lumps) {
+                result = both;
+                editNotes.push(`The inside corners and the outside ones were ${f.type === "fillet" ? "rounded" : "bevelled"} one after the other: together, the kernel builds no corner where they meet.`);
+                break;
+              }
+            } catch (err) {
+              if (isFault(err)) throw err;
+            }
+          }
+        }
+        // Still nothing, and several edges: each in its turn on the body the one before left - found again there
+        // by where it ran, whole or what is left of it (straight or curved). The kernel builds many an outline edge
+        // by edge that it will not build at once: a face's outline where one corner was bevelled before, smaller
+        // than the round now asked for - every edge of it took the round alone, and all of them together "did not
+        // fit". Held to what any result is: sound, in one piece, material taken from the right side.
+        if (!result && plainKind && edges.length > 1 && edges.length <= 40 && plainFaces()) {
+          const tolAlong = sizeOf(body) * 1e-5;
+          for (const order of [edges, [...edges].reverse()]) {
+            try {
+              let now = body;
+              let did = 0;
+              for (const e of order) {
+                const list = now === body ? [e] : edgesAlong(now, [e], tolAlong);
+                // (Nothing left of it: a round before it took its place.)
+                if (!list.length) continue;
+                const next = one(now, list);
+                if (!shapeValid(next) || subShapes(next, "SOLID").length !== lumps) throw new Error("not sound");
+                now = next;
+                did++;
+              }
+              if (did > 1 && sane(now)) {
+                result = now;
+                editNotes.push(`The edges were ${f.type === "fillet" ? "rounded" : "bevelled"} one after another: all at once, the kernel could not build where they meet.`);
+                break;
+              }
+            } catch (err) {
+              if (isFault(err)) throw err;
+            }
+          }
         }
         // (No other way made it either: the kernel's own, where it at least took material from the right side - a
         // helical wheel's 180 tooth edges bevelled come out "not valid" to the kernel's own check, and sound. The
@@ -2062,7 +2171,47 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           if (edges.every((e) => smoothEdge(body, e))) throw new Error(`${edges.length > 1 ? "Those edges are" : "That edge is"} smooth already: the faces either side run into each other with no corner to ${f.type === "fillet" ? "round" : "cut"}. Pick an edge with a corner.`);
           throw new Error(`That ${f.type} doesn't fit here - the ${what} is too big for the faces around ${edges.length > 1 ? "those edges" : "that edge"}. Try a smaller ${what}.`);
         }
-        bodies.set(bodyId, flatSplinesPlain(result));
+        return result;
+        };
+        // A round face's seam at an end of one of the edges (see seam.ts): the kernel rounds and bevels next to
+        // nothing that ends on one - it throws, or hands back a body with a gap or half of it gone, and what the
+        // other ways then make of it is a poorer shape. So where there is such a seam, and the kernel's own is not
+        // clean as the body is, the body with the seam taken out of the way is worked on first; the face is made
+        // whole again after. (Where the kernel's own is clean, the body is left as it is: a ball with a boss on it
+        // took its rounds either way, and with the seam moved a later cut left it in two.)
+        const kernelClean = (): boolean => {
+          try {
+            const r = (f.type === "fillet" ? body.fillet(f.radius, (finder) => finder.inList(edges)) : body.chamfer(f.radius, (finder) => finder.inList(edges))) as Shape3D;
+            return isHealthy(healthOf(r)) && subShapes(r, "SOLID").length === subShapes(body, "SOLID").length && looseness(r) <= Math.max(sizeOf(body) * 1e-4, looseness(body) * 1.05);
+          } catch (err) {
+            if (isFault(err)) throw err;
+            return false;
+          }
+        };
+        let result: Shape3D | null = null;
+        let seamless = false;
+        const away = plainAsked ? seamsAway(body, edges) : null;
+        if (away && !kernelClean())
+          try {
+            const made = attempt(away.body, away.edges);
+            const [was, now] = [healthOf(body), healthOf(made)];
+            if (isHealthy(now) && now.shells === was.shells) {
+              result = made;
+              seamless = true;
+            }
+          } catch (err) {
+            if (isFault(err)) throw err;
+          }
+        if (!result) result = attempt(body, edges);
+        let made = flatSplinesPlain(result);
+        if (seamless)
+          try {
+            const one = unify(made);
+            if (one.faces.length < made.faces.length && shapeValid(one) && openEdges(one).length === 0 && Math.abs(volumeOf(one) - volumeOf(made)) <= 1e-7 * Math.abs(volumeOf(made))) made = one;
+          } catch (err) {
+            if (isFault(err)) throw err;
+          }
+        bodies.set(bodyId, made);
       }
       return;
     }
@@ -6887,7 +7036,9 @@ function planeChamfer(body: Shape3D, edges: Edge[], d: number, past = 1): Shape3
       const u = norm(cross(norm(P(fc.normalAt())), t));
       return dot(sub(P(fc.center), mid), u) < 0 ? scale(u, -1) : u;
     });
-    const eps = Math.max(1e-4, d * 1e-3);
+    // (A twentieth of the bevel in from the edge: a thousandth was within what a body rounded before allows its
+    // faces to be off by - neither side was told to be inside, and the bevel was not cut.)
+    const eps = Math.max(1e-4, d * 0.05);
     const inward = norm(add(u1, u2));
     const [inn, outer] = insideOf(body, [add(mid, scale(inward, eps)), sub(mid, scale(inward, eps))]);
     if (!inn || outer) throw new Error("a hollow corner");
@@ -8399,6 +8550,51 @@ function roundsCollide(body: Shape3D, edges: Edge[], r: number, bevel: boolean):
           for (let k = 0; k < N; k++) if (pointToEdge(P(a.pointAt((k + 0.5) / N)), b) < need * (1 - 1e-4)) close++;
           if (close > N / 2) return true;
         }
+    }
+  } catch (err) {
+    if (isFault(err)) throw err;
+  }
+  return false;
+}
+
+/**
+ * A round (or bevel) that takes a flat face beside its edge exactly to that face's far edge - or two that between
+ * them take exactly all of it: 2 on the rim of a wall 2 thick, 4 on both edges of a block 8 wide. The kernel, asked
+ * for exactly that, at best refuses and at worst breaks down altogether (a tray's rim rounded its wall's thickness:
+ * two of its four sides were refused, the other two brought the engine down). A hair less is the same shape to a
+ * millionth of a millimetre, and is what is asked for instead.
+ */
+function takesWholeFace(body: Shape3D, edges: Edge[], r: number, bevel: boolean): boolean {
+  if (edges.length > 64) return false;
+  try {
+    const P = (v: { toTuple(): number[] }) => v.toTuple() as Vec3;
+    const takes = (e: Edge): number => {
+      const two = body.faces.filter((fc) => fc.edges.some((x) => x.isSame(e)));
+      if (two.length !== 2) return 0;
+      if (bevel) return r;
+      const at = P(e.pointAt(0.5));
+      const [n1, n2] = two.map((fc) => norm(P(fc.normalAt(at))));
+      const turn = Math.acos(Math.max(-1, Math.min(1, dot(n1, n2))));
+      return r * Math.tan(Math.min(turn, Math.PI * 0.9) / 2);
+    };
+    const ends = (e: Edge) => [P(e.startPoint), P(e.endPoint)];
+    const meet = (a: Edge, b: Edge) => ends(a).some((p) => ends(b).some((q) => dist(p, q) < 1e-6 * Math.max(1, a.length)));
+    for (const fc of body.faces) {
+      if (fc.geomType !== "PLANE") continue;
+      const all = fc.edges;
+      for (const a of edges) {
+        if (!all.some((x) => x.isSame(a))) continue;
+        const mine = takes(a);
+        if (!(mine > 0)) continue;
+        for (const b of all) {
+          if (b.isSame(a) || meet(a, b)) continue;
+          const need = mine + (edges.some((x) => x.isSame(b)) ? takes(b) : 0);
+          let exact = 0;
+          const N = 5;
+          for (let k = 0; k < N; k++) if (Math.abs(pointToEdge(P(a.pointAt((k + 0.5) / N)), b) - need) < 1e-5 * Math.max(1, need)) exact++;
+          if (exact > N / 2) return true;
+        }
+      }
     }
   } catch (err) {
     if (isFault(err)) throw err;

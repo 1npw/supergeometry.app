@@ -4324,11 +4324,13 @@ body.history-open #topbar {
   .menu-wrap {
     position: static;
   }
+  /* (A little in from the edge: the lists come down past Isolate, Section and Measure, which stand at the left
+     edge half way down - at the edge they covered them. Clear of the buttons at the right edge too.) */
   #file-menu,
   #more-menu {
-    left: 0;
+    left: 48px;
     top: 44px;
-    max-width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px - 48px - 56px);
   }
 }
 /* Tablets: File / More open from the top bar's left edge too (like phones), so

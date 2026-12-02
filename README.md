@@ -32,11 +32,34 @@ Built upon the original SuperGeometry project, this edition aims to make 3D mode
 - Customizable to your workflow.
 - Available for personal and professional use.
 
+## SuperGeometry for Android
+
+### Portrait workspace
+
+| Super Splash | Precision sketching | S Pen radial menu |
+|:---:|:---:|:---:|
+| ![](docs/inpw/screenshots/super-splash.png) | ![](docs/inpw/screenshots/precision-sketching.png) | ![](docs/inpw/screenshots/s-pen-radial-menu.png) |
+
+| Advanced sketching | Freeform modeling | Customizable appearance |
+|:---:|:---:|:---:|
+| ![](docs/inpw/screenshots/advanced-sketching.png) | ![](docs/inpw/screenshots/freeform-modeling.png) | ![](docs/inpw/screenshots/warm-studio-customization.png) |
+
+*Actual Android application screenshots captured on a Samsung Galaxy Tab S11.*
+
+
+
+## Make it yours
+
+Choose from nine built-in themes or customize
+individual workspace colors.
+
+[Explore all nine themes](docs/inpw/THEMES.md)
+
 ## Discover the Inpw Edition
 
 | Feature | Description |
 |---|---|
-| Native Android application | Dedicated Android APK |
+| Dedicated Android application | Dedicated Android APK |
 | Super Layout | Preserves the original SuperGeometry interface |
 | Super Pro Layout | Alternative professional CAD workspace |
 | S Pen integration | Dedicated stylus mode and contextual radial menus |
@@ -236,28 +259,3 @@ AGPL-3.0-or-later: anyone can use, study, change and host it, but modified
 versions offered to the public must stay open source. OpenCascade (via
 `replicad-opencascadejs`) is LGPL-2.1; replicad and three.js are MIT; web-ifc
 (the IFC reader) is MPL-2.0.
-
-
-## SuperGeometry for Android
-
-### Portrait workspace
-
-| Super Splash | Precision sketching | S Pen radial menu |
-|:---:|:---:|:---:|
-| ![](docs/inpw/screenshots/super-splash.png) | ![](docs/inpw/screenshots/precision-sketching.png) | ![](docs/inpw/screenshots/s-pen-radial-menu.png) |
-
-| Advanced sketching | Freeform modeling | Customizable appearance |
-|:---:|:---:|:---:|
-| ![](docs/inpw/screenshots/advanced-sketching.png) | ![](docs/inpw/screenshots/freeform-modeling.png) | ![](docs/inpw/screenshots/warm-studio-customization.png) |
-
-*Actual Android application screenshots captured on a Samsung Galaxy Tab S11.*
-
-
-
-## Make it yours
-
-Choose from nine built-in themes or customize
-individual workspace colors.
-
-[Explore all nine themes](docs/inpw/THEMES.md)
-

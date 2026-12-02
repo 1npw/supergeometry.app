@@ -1,0 +1,7 @@
+14791d34053acf30394912a8b963277bee60b35fbb3038795d86555ba0415a44  FreeType-2.13.0-source.tar.gz
+0d6913eae4bcc09a3653ceced6dda1aec11c35a1513d4c06762c9b002092c68a  OCCT-8.0.1-source.tar.gz
+2d2601a82d2d3b7e143a3c8d43ef616671391034bc46891a9816b79cf2d3e7a8  RapidJSON-source.tar.gz
+2ddabab4c6ddd770d3c44516d138afa7f94cac6652a45db683bb653edda95e8a  replicad-1.2.0-source.tar.gz
+92180710da11a6e67ab75eaac8b494b29d32011415c22e29f7fecb1c796da783  replicad-opencascadejs-1.1.0-source.tar.gz
+1e0342c8dbdc04d1835c776d5e95ab25fcad56a5f4cafcbecad92a959b6b00b7  taucad-opencascadejs-source.tar.gz
+225eee1b6c0f8e1a3502f1f7db06ba8a94e7aeb42da0704da5f028dfeb7750d6  web-ifc-0.0.81-source.tar.gz

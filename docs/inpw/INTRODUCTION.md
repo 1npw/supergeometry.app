@@ -1,0 +1,153 @@
+# SuperGeometry – Inpw Edition
+
+### Your creativity. Your tools. Your freedom.
+
+**Made by people, for people, with people.**
+
+![Android](https://img.shields.io/badge/Platform-Android-3DDC84)
+![License](https://img.shields.io/badge/License-AGPL--3.0+-blue)
+![Version](https://img.shields.io/badge/Version-0.7.7_Beta-orange)
+![Open Source](https://img.shields.io/badge/Open_Source-Yes-green)
+
+## Creativity without restrictions
+
+**Tired of paying for expensive software licenses, recurring subscriptions, and applications that lock essential features behind paywalls?**
+
+We believe that creativity, engineering and innovation should be accessible to everyone.
+
+SuperGeometry – Inpw Edition brings a powerful, open-source parametric CAD experience to Android, with a modern, intuitive and customizable interface designed for tablets and stylus users.
+
+Built upon the original SuperGeometry project, this edition aims to make 3D modeling more accessible, comfortable and enjoyable without sacrificing its capabilities.
+
+### No subscriptions. No paywalls. Just creativity.
+
+- Free to download and use.
+- Free and open-source software.
+- No mandatory subscriptions.
+- No premium feature restrictions introduced by Inpw.
+- Customizable to your workflow.
+- Available for personal and professional use.
+
+## Discover the Inpw Edition
+
+| Feature | Description |
+|---|---|
+| Native Android application | Dedicated Android APK |
+| Super Layout | Preserves the original SuperGeometry interface |
+| Super Pro Layout | Alternative professional CAD workspace |
+| S Pen integration | Dedicated stylus mode and contextual radial menus |
+| Custom appearance | Multiple themes and independent layout preferences |
+| Project manager | Grid and detailed views, sorting and project management |
+| Model library | Import models and insert existing projects |
+| Floating project explorer | Movable and collapsible project panel |
+| History timeline | Horizontal parametric history in Super Pro |
+| Native file saving | Android system file-saving interface |
+| Animated startup | Custom animated application logo |
+
+The original SuperGeometry CAD engine remains at the heart of this edition.
+
+## Download
+
+The first public Android beta is currently being prepared.
+
+Official Inpw APK releases will be available free of charge:
+
+[GitHub Releases](https://github.com/1npw/supergeometry.app/releases)
+
+This is experimental beta software. Please back up important projects and report any unexpected behavior.
+
+## A personal note from Inpw
+
+**Made by people, for people, with people.**
+
+I am not the creator of SuperGeometry, and I do not claim credit for the incredible work behind its original development.
+
+SuperGeometry – Inpw Edition is simply an extension of that work, created with the kind permission of its original creator, to whom I am sincerely grateful.
+
+My motivation is not recognition or financial gain. I simply want to contribute to a community of people who create, share, learn and build together.
+
+I love beauty, thoughtful design, simplicity and the freedom to create. I believe that powerful software can also be beautiful, intuitive and accessible to everyone.
+
+This project is my modest contribution to that vision.
+
+I want this edition to evolve with its community. Everyone is welcome to share ideas, provide feedback, suggest improvements or contribute to its development. Different perspectives and experiences are what make open-source projects stronger.
+
+This is not an attempt to replace SuperGeometry, but to complement it, extend its possibilities and bring its incredible capabilities to more people.
+
+All credit for the original software and its foundations belongs to the SuperGeometry creator and its contributors.
+
+Thank you to everyone who creates, shares and contributes to making technology more accessible.
+
+**Let's build something beautiful together.**
+
+— Inpw
+
+## Built for the community. Improved by the community.
+
+This project is an evolving initiative.
+
+Everyone is welcome to participate through:
+
+- Feature requests and suggestions.
+- User interface and workflow improvements.
+- Bug reports.
+- Device compatibility feedback.
+- Code contributions.
+- New ideas and constructive criticism.
+
+[Report an issue or share an idea](https://github.com/1npw/supergeometry.app/issues)
+
+[Explore the source code](https://github.com/1npw/supergeometry.app/tree/inpw-pro)
+
+## Known limitations
+
+- This edition is currently in beta.
+- Development and initial testing have focused on the Samsung Galaxy Tab S11 with S Pen.
+- Compatibility with all Android devices and styluses has not yet been established.
+- Not all import formats and CAD workflows have been independently tested in the Android edition.
+- The current development dependency tree contains a known high-severity vulnerability in node-tar through Capacitor CLI. The production npm audit reported zero known vulnerabilities at the time of preparation.
+- Full TypeScript validation remains pending.
+
+## License and distribution
+
+SuperGeometry – Inpw Edition is free and open-source software distributed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later).
+
+The AGPL applies to the application source code and compiled Android APK, including the modifications introduced by Inpw. Third-party components retain their respective licenses.
+
+- The application is available free of charge.
+- Users are free to use, study, modify and redistribute the software in accordance with the AGPL.
+- Redistribution of compiled APKs must comply with applicable corresponding source code requirements.
+- Required copyright notices, attribution and license notices must be preserved.
+- Third-party distributions must not falsely claim to be official Inpw releases or imply endorsement by the original developers.
+
+Although commercial redistribution is permitted under the AGPL, users are encouraged to download this edition free of charge from the Inpw GitHub repository.
+
+This is an independent, unofficial derivative of SuperGeometry. Permission to develop this edition does not imply official affiliation or endorsement.
+
+The software is provided without warranty.
+
+Copyright (C) 2026 SuperGeometry contributors.
+
+Android adaptations and interface enhancements (C) 2026 Inpw contributors.
+
+[License](LICENSE)
+
+## Support the original creator
+
+None of this would exist without the incredible work behind SuperGeometry.
+
+Please consider supporting the original developer:
+
+- [Original SuperGeometry application](https://supergeometry.app)
+- [Original GitHub repository](https://github.com/superGeometry/supergeometry.app)
+- [MakerWorld](https://makerworld.com/en/@supergeometry/upload)
+- [Ko-fi](https://ko-fi.com/supergeometry)
+
+---
+
+# Original SuperGeometry documentation
+
+The following documentation is preserved from the original project. It describes the upstream browser-based application; some instructions may differ in the Android edition.
+
+---
+

@@ -159,7 +159,7 @@ interface BodyView {
   capStencil: Mesh[];
   /** The cut's outline, drawn thick. */
   outline: LineSegments2 | null;
-  edges: LineSegments;
+  edges: LineSegments | LineSegments2;
   hidden: LineSegments;
   /** Unique edge endpoints (the body's vertices). */
   vertices: Vector3[];
@@ -231,6 +231,14 @@ export class Viewport {
   private capGroup = new Group();
   private capPlaneGeo = new PlaneGeometry(1, 1);
   private edgeMat: LineBasicMaterial;
+  /**
+   * A body's edges, a little thicker than the one screen dot a plain line is: on a sharp screen that dot is a third
+   * of a millimetre's worth of nothing, and the edges were hard to see. (A body with more edge pieces than
+   * FAT_EDGES_MOST keeps the plain line: a thick one is drawn as a strip per piece.)
+   */
+  private edgeFat!: LineMaterial;
+  private static EDGE_PX = 1.5;
+  private static FAT_EDGES_MOST = 150_000;
   private hiddenMat: LineDashedMaterial;
   /** Hidden edges on a dark body: light, where the dark ones could not be seen. */
   private hiddenLightMat: LineDashedMaterial;
@@ -272,6 +280,7 @@ export class Viewport {
         }),
     );
     this.edgeMat = new LineBasicMaterial({ color: COLORS.edge });
+    this.edgeFat = this.lineMaterial(COLORS.edge, Viewport.EDGE_PX, true);
     // Hidden edges: dashed, and only where an edge really is behind something (drawn where the depth already
     // there is nearer). They were drawn over every edge, the ones in plain sight too, in a grey close to the
     // body's own - on a lit face they could not be seen, and the edges in front looked broken.
@@ -405,6 +414,7 @@ export class Viewport {
     // A 2D section's lines are light (on the dark background), a 3D model's dark (on its grey faces). Wireframe
     // has no faces: its lines are light too (dark on the dark background, only the dashes over them showed).
     this.edgeMat.color.set((this.sectionStyle === "flat" && this.clip) || s.shader === "wireframe" ? 0xd8dbe2 : COLORS.edge);
+    this.edgeFat.color.copy(this.edgeMat.color);
     if (this.sectionStyle === "flat" && this.clip) {
       const m = (this.flatMat ??= new MeshBasicMaterial({ color: (this.scene.background as Color).clone(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
       m.clippingPlanes = [this.clip];
@@ -516,6 +526,8 @@ export class Viewport {
       if (keep.has(id)) continue;
       b.mesh.geometry.dispose();
       b.edges.geometry.dispose();
+      // (The dashed hidden lines have the plain geometry; the thick edges, one of their own.)
+      b.hidden.geometry.dispose();
     }
     this.openMats.forEach((m) => this.releaseLineMaterial(m));
     this.openMats = [];
@@ -557,7 +569,7 @@ export class Viewport {
       cap.onAfterRender = (r) => r.clearStencil();
       const eg = new BufferGeometry();
       eg.setAttribute("position", new BufferAttribute(data.edgePositions, 3));
-      const edges = new LineSegments(eg, this.edgeMat);
+      const edges = data.edgePositions.length / 6 <= Viewport.FAT_EDGES_MOST ? new LineSegments2(new LineSegmentsGeometry().setPositions(data.edgePositions), this.edgeFat) : new LineSegments(eg, this.edgeMat);
       const hidden = new LineSegments(eg, this.hiddenFor(data.id));
       hidden.computeLineDistances();
       hidden.renderOrder = 5;
@@ -832,7 +844,7 @@ export class Viewport {
   private applyClip(): void {
     const planes = this.clip ? [this.clip] : [];
     // (The caps lie on the cut itself: never clipped.)
-    for (const m of [this.bodyMat, this.edgeMat, this.hiddenMat, this.hiddenLightMat, ...this.stencilMats, ...[...this.colorMats.values()].map((c) => c.body)]) {
+    for (const m of [this.bodyMat, this.edgeMat, this.edgeFat, this.hiddenMat, this.hiddenLightMat, ...this.stencilMats, ...[...this.colorMats.values()].map((c) => c.body)]) {
       m.clippingPlanes = planes;
       m.needsUpdate = true;
     }

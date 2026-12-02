@@ -163,7 +163,7 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
   if (manager && act.importModel) {
     const importBtn = el("button", "text-btn", "Import model");
     importBtn.type = "button";
-    importBtn.title = "Import a model into the current project";
+    importBtn.title = "Import a model into the project library";
     importBtn.addEventListener("click", () => {
       close();
       act.importModel!();

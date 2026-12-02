@@ -1,3 +1,4 @@
+import { emptyDoc, type Feature } from "../doc/types";
 // Insert menu: files (STEP/STL/OBJ/DXF/projects), images, variables.
 
 import { newId, parseProject } from "../doc/store";
@@ -31,6 +32,7 @@ export function pickFile(accept: string): Promise<File | null> {
     input.type = "file";
     input.accept = acceptFor(accept);
     input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.addEventListener("cancel", () => resolve(null), { once: true });
     input.click();
   });
 }
@@ -103,7 +105,7 @@ export function sayRounds(app: AppContext, id: string, name: string, before = -1
   setTimeout(look, 400);
 }
 
-export async function insertFile(app: AppContext, selectedFile?: File): Promise<void> {
+export async function insertFile(app: AppContext, selectedFile?: File, libraryOnly = false): Promise<void> {
   const file = selectedFile ?? await pickFile(".step,.stp,.stl,.obj,.3mf,.glb,.gltf,.brep,.brp,.fcstd,.ifc,.dxf,.svg,.dwg,.super,.tessel");
   if (!file) return;
   const ext = file.name.split(".").pop()!.toLowerCase();
@@ -210,7 +212,7 @@ export async function insertFile(app: AppContext, selectedFile?: File): Promise<
         colours.forEach((c, i) => c && (d.colors![i ? `${step.id}:${i}` : step.id] = c));
       });
     } else app.store.add(step);
-    if (format === "stl") sayRounds(app, step.id, file.name);
+    if (format === "stl" && !libraryOnly) sayRounds(app, step.id, file.name);
     app.ui.setStatus(null);
   } catch (err) {
     app.ui.setStatus(null);
@@ -571,4 +573,55 @@ function toBase64(bytes: Uint8Array): string {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
+}
+
+
+/** Import into an independent document, without touching the live store. */
+export async function importLibraryModel(
+  app: AppContext
+): Promise<ProjectDoc | null> {
+  const file = await pickFile(
+    ".step,.stp,.stl,.obj,.3mf,.glb,.gltf,.brep,.brp,.fcstd,.ifc,.dxf,.svg,.super,.tessel"
+  );
+
+  if (!file) return null;
+
+  const doc = emptyDoc();
+  doc.name = file.name.replace(/\.[^.]+$/, "");
+
+  const ext = file.name.split(".").pop()?.toLowerCase();
+
+  if (ext === "super" || ext === "tessel") {
+    const project = parseProject(await file.text());
+    project.name = doc.name;
+    return project;
+  }
+
+  const isolatedStore = {
+    doc,
+    get features() {
+      return doc.features;
+    },
+    newIdentity(type: Feature["type"], label?: string) {
+      return {
+        id: newId(type),
+        name: label || doc.name
+      };
+    },
+    add(feature: Feature) {
+      doc.features.push(feature);
+    },
+    commit(mutate: (d: ProjectDoc) => void) {
+      mutate(doc);
+    }
+  };
+
+  const isolated = {
+    store: isolatedStore,
+    ui: app.ui
+  } as unknown as AppContext;
+
+  await insertFile(isolated, file, true);
+
+  return doc.features.length ? doc : null;
 }

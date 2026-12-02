@@ -19,7 +19,7 @@ import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, Fill
 import { emptyDoc } from "./doc/types";
 import { editedStep, reopenWhyNot, retypeMove } from "./doc/freeformEdits";
 import { DragTyping } from "./tools/dragTyping";
-import { createVariable, insertFile, insertImage, acceptFor, MESH_MAX } from "./io/insert";
+import { importLibraryModel, createVariable, insertFile, insertImage, acceptFor, MESH_MAX } from "./io/insert";
 import { saveFile } from "./io/save";
 import { RefImages } from "./ui/refImages";
 import { WebWindow } from "./ui/webWindow";
@@ -2787,7 +2787,7 @@ export class App implements AppContext {
       ...(someoneNew ? { tutorial: () => (this.tutorialAsked(), this.startTutorial()) } : {}),
       newProject: () => void this.newProject(),
       openFile: () => this.open(),
-      importModel: () => void insertFile(this),
+      importModel: () => void this.importToLibrary(),
       insertKept: (id) => void this.insertKeptProject(id),
       download: (id) => void this.downloadKept(id),
       remove: (id) => forgetProject(id),
@@ -2848,6 +2848,29 @@ export class App implements AppContext {
       back.append(box);
       document.body.append(back);
     }, 350);
+  }
+
+  private async importToLibrary(): Promise<void> {
+    try {
+      const doc = await importLibraryModel(this);
+
+      if (doc) {
+        await keepProject(
+          newProjectId(),
+          doc.name,
+          JSON.stringify(doc)
+        );
+
+        this.ui.toast(`Imported "${doc.name}" into Project Manager`);
+      }
+    } catch (err) {
+      this.ui.toast(
+        `Could not import: ${(err as Error).message}`,
+        "error"
+      );
+    }
+
+    await this.showProjects();
   }
 
   private async insertKeptProject(id: string): Promise<void> {

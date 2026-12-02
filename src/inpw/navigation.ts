@@ -62,3 +62,31 @@ export function initNavigation(): void {
 
   apply();
 }
+
+
+function addProjectManagerButton(): void {
+  const logo = document.getElementById("inpw-logo");
+  if (!logo) return;
+  if (document.getElementById("inpw-project-manager-btn")) return;
+
+  const button = document.createElement("button");
+  button.id = "inpw-project-manager-btn";
+  button.className = "text-btn";
+  button.type = "button";
+  button.textContent = "Projects";
+  button.title = "Open Project Manager";
+
+  button.addEventListener("click", () => {
+    document.getElementById("m-open")?.click();
+  });
+
+  logo.after(button);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener(
+    "DOMContentLoaded", addProjectManagerButton
+  );
+} else {
+  queueMicrotask(addProjectManagerButton);
+}

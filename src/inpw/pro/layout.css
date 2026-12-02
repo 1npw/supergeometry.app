@@ -83,3 +83,24 @@ html[data-inpw-layout="pro"] body #viewcube-host {
   bottom: auto !important;
 }
 
+
+#inpw-timeline-btn {
+  display: none !important;
+}
+
+html[data-inpw-layout="pro"] #inpw-timeline-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid var(--line);
+}
+
+html[data-inpw-layout="pro"] #inpw-timeline-btn.on {
+  color: var(--accent);
+}
+
+html[data-inpw-layout="pro"] #undo-dock {
+  width: max-content !important;
+  flex-wrap: nowrap !important;
+}
+

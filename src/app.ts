@@ -363,7 +363,11 @@ export class App implements AppContext {
       .then(() => this.attachLibrary());
     // Every visit starts at the projects, with a welcome: shown as soon as the
     // projects are read, while the geometry kernel is still loading behind it.
-    void loaded.then(() => this.showProjects(true, true));
+    void loaded.then(() => {
+      if (document.documentElement.dataset.nativeAndroid !== "true") {
+        return this.showProjects(true, true);
+      }
+    });
     Promise.all([this.kernel.ready, loaded])
       .then(async () => {
         this.ui.setStatus(null);
@@ -2645,6 +2649,46 @@ export class App implements AppContext {
   /** The open project has an entry in the library (an empty new one doesn't, yet). */
   private projectKept = false;
 
+  private timelineObserver: MutationObserver | null = null;
+
+  private restoreProTimeline(): void {
+    this.timelineObserver?.disconnect();
+
+    const id = this.projectId;
+    const history = document.getElementById("history");
+    if (!id || !history) return;
+
+    const key = `inpw.timeline.${id}`;
+
+    if (document.documentElement.dataset.inpwLayout === "pro") {
+      let open = true;
+
+      try {
+        open = localStorage.getItem(key) !== "closed";
+      } catch {}
+
+      this.ui.toggleHistory(open);
+    }
+
+    this.timelineObserver = new MutationObserver(() => {
+      if (this.projectId !== id ||
+          document.documentElement.dataset.inpwLayout !== "pro") return;
+
+      try {
+        localStorage.setItem(
+          key,
+          history.classList.contains("open") ? "open" : "closed"
+        );
+      } catch {}
+    });
+
+    this.timelineObserver.observe(history, {
+      attributes: true,
+      attributeFilter: ["class"]
+    });
+  }
+
+
   /** Startup: the open project is the library's current one (work from before the library is kept now). */
   private async attachLibrary(): Promise<void> {
     let id = await currentProjectId();
@@ -2653,6 +2697,8 @@ export class App implements AppContext {
       await setCurrentProject(id);
     }
     this.projectId = id;
+    this.restoreProTimeline();
+
     this.projectKept = (await libraryEntries()).some((e) => e.id === id);
     // The library's copy follows when the app goes to the background (the
     // autosave holds the newest state meanwhile, and is copied in at the next
@@ -2705,6 +2751,8 @@ export class App implements AppContext {
     await setCurrentProject(id);
     // The id and the document change together: an autosave due meanwhile went to the old project.
     this.projectId = id;
+    this.restoreProTimeline();
+
     this.projectKept = kept;
     // (Its first build is one that may be too much: marked, as at the start.)
     this.builtOnce = false;
@@ -2716,6 +2764,8 @@ export class App implements AppContext {
     if (this.kernel.running) void this.kernel.stop(KernelClient.SWITCH_WAIT_MS);
     this.kernel.newProject();
     this.store.openDoc(doc);
+
+
     // A new one starts from the default view (not looking up from below, as the last was left).
     if (!doc.features.length) this.view.cam.iso();
     setTimeout(() => this.fit(), 400);

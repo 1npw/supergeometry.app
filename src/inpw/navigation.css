@@ -117,3 +117,21 @@ html[data-inpw-navigation="true"] body.history-open:not(.items-open) #topbar {
   margin-left: 0 !important;
 }
 
+
+#inpw-project-manager-btn {
+  display: none;
+}
+
+html[data-inpw-navigation="true"]
+#inpw-project-manager-btn {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+html[data-inpw-nav-collapsed="true"]
+#inpw-project-manager-btn {
+  display: none !important;
+}
+

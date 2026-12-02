@@ -1,3 +1,4 @@
+import "../inpw/projectManager.css";
 // File → Open: the projects kept on this device, as a gallery of pictures.
 // Tap one to open it; New project starts one; Open file… still takes any
 // .super file. It also opens by itself when the app starts, with a welcome
@@ -101,9 +102,18 @@ function wholeScreen(): boolean {
 export function showLibrary(entries: LibraryEntry[], currentId: string | null, act: LibraryActions, opts: LibraryOptions = {}): void {
   const back = el("div", "dialog-back");
   const box = el("div", "dialog library");
+
+  const manager =
+    document.documentElement.dataset.nativeAndroid === "true";
+
+  if (manager) {
+    back.classList.add("inpw-manager-back");
+    box.classList.add("inpw-manager");
+  }
+
   if (opts.welcome) box.classList.add("welcome");
   const head = el("div", "library-head");
-  head.append(el("div", "panel-title", opts.welcome ? "Welcome to superGeometry.app" : "Projects"));
+  head.append(el("div", "panel-title", manager ? "Project Manager" : opts.welcome ? "Welcome to superGeometry.app" : "Projects"));
   // No projects yet: New project is the way in.
   const newBtn = el("button", entries.length ? "text-btn" : "text-btn primary", "New project");
   newBtn.type = "button";
@@ -160,6 +170,93 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
   }
 
   const grid = el("div", "library-grid");
+
+  if (manager) {
+    const controls = el("div", "inpw-manager-controls");
+
+    const search = el("input", "inpw-project-search");
+    search.type = "search";
+    search.placeholder = "Search projects...";
+    search.setAttribute("aria-label", "Search projects");
+
+    const sort = el("select", "inpw-project-sort");
+    sort.setAttribute("aria-label", "Sort projects");
+
+    for (const [value, label] of [
+      ["recent", "Recently modified"],
+      ["oldest", "Oldest first"],
+      ["name", "Name A-Z"]
+    ]) {
+      const option = el("option", "", label);
+      option.value = value;
+      sort.append(option);
+    }
+
+    const gridBtn = el("button", "text-btn", "Grid");
+    const listBtn = el("button", "text-btn", "List");
+
+    const setView = (list: boolean) => {
+      grid.classList.toggle("inpw-list", list);
+      gridBtn.classList.toggle("primary", !list);
+      listBtn.classList.toggle("primary", list);
+
+      try {
+        localStorage.setItem(
+          "inpw.manager.view", list ? "list" : "grid"
+        );
+      } catch {}
+    };
+
+    gridBtn.addEventListener("click", () => setView(false));
+    listBtn.addEventListener("click", () => setView(true));
+
+    let list = false;
+    try {
+      list = localStorage.getItem("inpw.manager.view") === "list";
+    } catch {}
+
+    setView(list);
+
+    const filter = () => {
+      const query = search.value.trim().toLowerCase();
+
+      grid.querySelectorAll<HTMLElement>(".library-card")
+        .forEach(card => {
+          const name = card.querySelector(".library-name")
+            ?.textContent?.toLowerCase() ?? "";
+
+          card.hidden = !name.includes(query);
+        });
+    };
+
+    search.addEventListener("input", filter);
+
+    sort.addEventListener("change", () => {
+      const cards = Array.from(
+        grid.querySelectorAll<HTMLElement>(".library-card")
+      );
+
+      cards.sort((a, b) => {
+        if (sort.value === "name") {
+          return (a.querySelector(".library-name")?.textContent ?? "")
+            .localeCompare(
+              b.querySelector(".library-name")?.textContent ?? ""
+            );
+        }
+
+        const diff = Number(b.dataset.modified)
+          - Number(a.dataset.modified);
+
+        return sort.value === "oldest" ? -diff : diff;
+      });
+
+      grid.append(...cards);
+    });
+
+    controls.append(search, sort, gridBtn, listBtn);
+    box.append(controls);
+  }
+
   const close = () => {
     if (back.isConnected) opts.onClose?.();
     back.remove();
@@ -188,6 +285,8 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
   };
   for (const e of entries) {
     const card = el("div", "library-card");
+    card.dataset.modified = String(e.modified);
+
     const isOpen = e.id === currentId;
     if (isOpen) card.classList.add("current");
     const pic = el("button", "library-pic");
@@ -247,6 +346,7 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
   grid.addEventListener(
     "wheel",
     (ev) => {
+      if (manager) return;
       if (Math.abs(ev.deltaX) >= Math.abs(ev.deltaY) || grid.scrollWidth <= grid.clientWidth) return;
       ev.preventDefault();
       grid.scrollLeft += ev.deltaY;
@@ -255,7 +355,7 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
   );
   grid.dataset.ownBar = "";
   box.append(grid);
-  box.append(supportBox());
+  if (!manager) box.append(supportBox());
   box.append(el("div", "dialog-note library-note", "Clearing this site's data in the browser's settings deletes your projects - save the ones that matter as files too."));
   back.append(box);
   back.addEventListener("pointerdown", (ev) => ev.target === back && close());

@@ -49,3 +49,6 @@ import "./inpw/pro/history.css";
 initViewportMenus();
 
 import "./inpw/pro/dropdowns.css";
+
+import { initTimeline } from "./inpw/pro/timeline";
+initTimeline();

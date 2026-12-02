@@ -2895,10 +2895,14 @@ function placeSide(): void {
     const r = e.getBoundingClientRect();
     if (r.width > 0 && r.left > 60 && r.top < top + 130) x1 = Math.min(x1, r.left - 8);
   }
-  const w = Math.round(Math.max(150, Math.min(250, x1 - 8)));
+  // (A phone on its side: the bar at the top is in the middle, and the buttons at the left edge start not far
+  // under it - the strip begins where the bar does, clear of them. Upright, the bar is the screen's width: at the
+  // left edge.)
+  const x0 = bar && bar.left > 60 ? Math.round(bar.left) : 8;
+  const w = Math.round(Math.max(150, Math.min(250, x1 - x0)));
   box.classList.toggle("tight", w < 215);
   box.style.width = `${w}px`;
-  box.style.left = "8px";
+  box.style.left = `${x0}px`;
   box.style.bottom = "auto";
   box.style.top = `${top}px`;
 }
@@ -3023,7 +3027,8 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   // A phone: a smaller picture with its words beside it, a low strip under the top bar - the full window took a
   // quarter of the screen, over the model being worked on.
-  const side = guide && window.innerWidth <= 720;
+  // (A phone on its side too: short, if not narrow - the full window stood over more than half of it.)
+  const side = guide && (window.innerWidth <= 720 || window.innerHeight <= 500);
   box.classList.toggle("side", side);
   const [cw, ch] = side ? [Math.round(W * 0.5), Math.round(H * 0.5)] : [W, H];
   canvas!.width = cw * dpr;

@@ -3147,6 +3147,13 @@ if (typeof document !== "undefined") {
             if (list.left - 10 - w >= 8) return [list.left - 10 - w, y];
             return [x, Math.min(window.innerHeight - h - 8, list.bottom + 10)];
           }
+          // A button at the side of the screen - Isolate, Section, Measure; Fit, Display, Settings: beside its
+          // column, level with the button - not over the buttons above it.
+          const col = el.closest<HTMLElement>("#left-col, #right-col")?.getBoundingClientRect();
+          if (col && col.width > 0) {
+            const y = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2));
+            return [col.left + col.width / 2 < window.innerWidth / 2 ? col.right + 10 : col.left - 10 - w, y];
+          }
           // Over the button, or under it where there is no room; never off the screen.
           const above = r.top - h - 10;
           return [x, above >= 8 ? above : Math.min(window.innerHeight - h - 8, r.bottom + 10)];

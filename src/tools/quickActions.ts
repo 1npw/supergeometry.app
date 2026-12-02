@@ -261,6 +261,8 @@ export class QuickActions {
       b.className = `quick-action${it.active ? " on" : ""}${it.id === "delete" || it.id === "deleteBody" ? " danger" : ""}`;
       b.title = it.shortcut ? `${it.label} (${it.shortcut})` : it.label;
       b.setAttribute("aria-label", it.label);
+      // (Which tool it is, for the picture of what it does: ui/toolDemo.ts.)
+      b.dataset.tool = it.id;
       const icon = icons[it.icon as keyof typeof icons];
       const glyph = document.createElement("i");
       glyph.className = "quick-glyph";

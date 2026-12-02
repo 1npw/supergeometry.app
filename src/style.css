@@ -7950,6 +7950,33 @@ html[data-screen="phone"] body.sentence-ui #toast {
 .quick-rest[hidden] {
   display: none;
 }
+/* What a tool does, shown while the pointer rests on it (ui/toolDemo.ts): a small dark card, the picture and the
+   tool's name under it. Never in the pointer's way. */
+.tool-demo {
+  position: fixed;
+  z-index: 1200;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 6px 7px;
+  border-radius: 14px;
+  background: rgba(24, 26, 30, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  color: #e9ebef;
+  font: 600 12px system-ui, sans-serif;
+}
+.tool-demo[hidden] {
+  display: none;
+}
+.tool-demo canvas {
+  display: block;
+  border-radius: 9px;
+  background: #1c1e23;
+}
+
 /* Between two groups of tools under More: a grey line right across, the next group on a row of its own. */
 .quick-sep {
   grid-column: 1 / -1;

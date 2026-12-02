@@ -170,6 +170,8 @@ line at the bottom alone: every one of those tools is on it too.
 **Right edge** - **Fit**, **Display** (shaded, wireframe, X-ray; zebra
 stripes, a curvature map and, for printing, an **Overhang check** that turns
 the faces needing support red) and
+**Tool animations**: rest the pointer on a tool - on the line at the bottom, in its lists, or on the round buttons beside a pick - and a small window shows a few seconds of what it does on a tiny part (green: added, red: taken away). Settings > Tool animations switches them off.
+
 **Settings**: one sheet with Units & grid, Snapping, Appearance and (with a
 mouse) Mouse, each row saying how it is set now, then the two switches:
 Number pad on screen and Quick buttons.

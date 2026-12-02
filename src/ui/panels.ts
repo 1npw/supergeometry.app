@@ -261,6 +261,12 @@ export function setupRightColumn(ui: UI, view: Viewport, store: DocStore, onUnit
       const quick = toggleRow("Quick buttons", s.quickButtons, (v) => settings.set("quickButtons", v));
       quick.title = "The round buttons beside what you pick";
       host.append(toggleRow("Number pad on screen", s.numpad, (v) => settings.set("numpad", v)), quick);
+      // (With a mouse or a pen that hovers: a finger has no pointer to rest on a tool.)
+      if (matchMedia("(any-hover: hover)").matches) {
+        const demos = toggleRow("Tool animations", s.toolDemos, (v) => settings.set("toolDemos", v));
+        demos.title = "Rest the pointer on a tool to see what it does";
+        host.append(demos);
+      }
       // Last: the variables' tags on the model, on or off (More > Variables opens their list).
       if (vars) {
         const show = toggleRow("Show variables", vars.on(), vars.set);

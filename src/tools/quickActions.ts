@@ -83,7 +83,7 @@ export interface QuickPlace {
  */
 const MORE_GROUPS: string[][][] = [
   // What changes the thing picked itself: where it is, its shape, its size.
-  [["thread"], ["move", "moveVertex"], ["scaleEdge"], ["extrude"], ["moveBody"], ["fillet"], ["chamfer"], ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"], ["scale"]],
+  [["thread"], ["move", "moveVertex"], ["extrude"], ["moveBody"], ["fillet"], ["chamfer"], ["offsetFace", "offsetEdge", "offsetFromEdge", "offset"], ["scale"]],
   // What is cut from the body or built on it.
   [["split"], ["shell"], ["thick"], ["replace"]],
   // What is made from the pick: a plane first (a face picked, it is the one wanted most), a body or a surface
@@ -92,7 +92,7 @@ const MORE_GROUPS: string[][][] = [
   // A part's own features, a row of their own: second to last.
   [["hole"], ["lip"], ["boss"], ["snap"]],
   // Copies of it, and where it stands (and whatever is not named here).
-  [["pattern"], ["mirror"], ["rotate"], ["translate"]],
+  [["pattern"], ["mirror"], ["rotate"], ["translate"], ["scaleEdge"]],
 ];
 const MORE_ORDER: string[][] = MORE_GROUPS.flat();
 const MORE_PLACE = new Map(MORE_ORDER.flatMap((ids, i) => ids.map((id) => [id, i] as const)));
@@ -199,12 +199,10 @@ export class QuickActions {
     // stay the row; the rest come up under it only when asked for, so nothing is crowded.
     const usable = (it: ToolItem | undefined): it is ToolItem => !!it && !it.disabled && !!it.run;
     // An edge: Move/Rotate Edge in the row, first - then More, then Delete. (A curved edge, or several picked: it
-    // cannot be moved so, and the row is More and Delete.)
+    // cannot be moved so, and the row is More and Delete.) Scale Edge is under More, in its last row.
     if (!free && kind === "edge") {
-      for (const id of ["move", "scaleEdge"]) {
-        const it = byId.get(id);
-        if (usable(it)) picked.push(it);
-      }
+      const mv = byId.get("move");
+      if (usable(mv)) picked.push(mv);
     }
     const del = [byId.get("delete"), byId.get("deleteBody")].find(usable);
     const row = del && !picked.includes(del) ? [...picked, del] : picked;

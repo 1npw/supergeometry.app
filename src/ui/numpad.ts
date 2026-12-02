@@ -10,6 +10,7 @@
 
 import { screenClass } from "../device";
 import { settings } from "../settings";
+import { onTypedOver, typedInto } from "./valueBoxes";
 
 /** Where the numpad was dragged to, per kind of screen (it stays there). */
 const POS_KEY = "sg-numpad-pos";
@@ -59,6 +60,15 @@ class Numpad {
   /** The caret / selection inside the box, kept here (the box may not have focus). */
   private selStart = 0;
   private selEnd = 0;
+  /** When it opened on its box (see the click that follows a tap, below). */
+  private openedAt = 0;
+  /** A keyboard typed the box's number over (valueBoxes.ts): the pad's own place in the box follows. */
+  typedOver(input: HTMLInputElement): void {
+    if (input !== this.target) return;
+    this.fresh = false;
+    this.selStart = this.selEnd = input.value.length;
+    input.classList.remove("np-all");
+  }
   /** Just opened on a box: the first key typed replaces what's in it. */
   private fresh = false;
   /** The keys, to grey the ones a box can't take (no point for whole numbers, no minus where it can't go below 0). */
@@ -178,7 +188,10 @@ class Numpad {
         if (t instanceof HTMLInputElement && t.dataset.numpad === "1" && settings.value.numpad && !t.dataset.scrubbed && t !== this.target) this.open(t, !this.el.hidden);
         // A tap in the box it's open on: the caret goes where it was tapped (or
         // what's selected by hand) - keys add there instead of replacing it all.
-        else if (t instanceof HTMLInputElement && t === this.target && !t.dataset.scrubbed) requestAnimationFrame(() => this.takeCaret(t));
+        // (Not the tap that opened it: a finger's tap gives the box its focus - which opens the pad - and then its
+        // click, which was taken for a caret placed by hand: the first key added to the number instead of typing
+        // it over.)
+        else if (t instanceof HTMLInputElement && t === this.target && !t.dataset.scrubbed && performance.now() - this.openedAt > 450) requestAnimationFrame(() => this.takeCaret(t));
       },
       true,
     );
@@ -210,6 +223,7 @@ class Numpad {
     this.target = input;
     for (const [k, b] of this.keys) b.disabled = this.off(k, input);
     this.fresh = true;
+    this.openedAt = performance.now();
     this.minusFirst = false;
     // A formula in the box already: ƒx is on.
     this.setFx(/[a-z_]/i.test(input.value.replace(/(\d)\s*(mm|cm|m|in|ft)\b/gi, "$1")));
@@ -270,7 +284,10 @@ class Numpad {
     this.selStart = t.selectionStart;
     this.selEnd = t.selectionEnd;
     // A caret placed on purpose: what's there stays, the next key adds to it.
-    if (this.selStart === this.selEnd) this.fresh = false;
+    if (this.selStart === this.selEnd) {
+      this.fresh = false;
+      typedInto(t);
+    }
   }
 
   private showSelection(): void {
@@ -337,7 +354,10 @@ class Numpad {
     // still flips the sign.)
     if (this.minusFirst && (k === "." || /^\d$/.test(k))) [v, s, e] = ["-", 1, 1];
     this.minusFirst = this.fresh && k === "−" && !this.fx;
-    if (k !== "↵") this.fresh = false;
+    if (k !== "↵") {
+      this.fresh = false;
+      typedInto(t);
+    }
     const put = (text: string) => {
       v = v.slice(0, s) + text + v.slice(e);
       s = e = s + text.length;
@@ -394,6 +414,7 @@ class Numpad {
 }
 
 let pad: Numpad | null = null;
+onTypedOver((box) => pad?.typedOver(box));
 
 /**
  * Is this box being typed into - focused, or the numpad's (which works without

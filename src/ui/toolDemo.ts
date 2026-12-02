@@ -99,6 +99,8 @@ class Scene {
   hand: { at: V; ring: number; down: boolean } | null = null;
   /** The guide's words for what is happening now. */
   caption = "";
+  /** Asked only for its words (when each line of them starts): nothing drawn is kept, or worked out. */
+  dry = false;
   /** Everything put in while `fn` runs, changed point by point (moved, turned). */
   private map: ((p: V) => V) | null = null;
   moved(fn: (p: V) => V, build: () => void): void {
@@ -110,9 +112,11 @@ class Scene {
   private at = (p: V): V => (this.map ? this.map(p) : p);
 
   face(pts: V[], color: string, look: Look = {}): void {
+    if (this.dry) return;
     this.faces.push({ pts: pts.map(this.at), color, alpha: look.alpha ?? 1, edge: look.edge ?? true, flat: look.flat ?? false, layer: look.layer ?? 0, clip: look.clip?.map(this.at), thin: look.thin });
   }
   line(a: V, b: V, color = LINE, dash = false, w = 1.6, layer = 5): void {
+    if (this.dry) return;
     this.segs.push({ a: this.at(a), b: this.at(b), color, dash, w, layer });
   }
   path(pts: V[], color = LINE, dash = false, closed = false, w = 1.6, layer = 5): void {
@@ -127,11 +131,13 @@ class Scene {
     for (const s of [1, -1]) this.line(b, add(sub(b, mul(d, h)), mul(side, s * h * 0.6)), color, false, 2.2, 6);
   }
   text(at: V, text: string, color = "#fff", bg?: string): void {
+    if (this.dry) return;
     this.labels.push({ at: this.at(at), text, color, bg });
   }
 
   /** A flat outline pulled along `dir`: its two ends and its sides, each facing out. `round`: the sides are strips of one round face. */
   prism(poly: V[], dir: V, color: string, look: Look & { round?: boolean | ((i: number) => boolean) } = {}): void {
+    if (this.dry) return;
     const far = poly.map((p) => add(p, dir));
     const centre = mid([...poly, ...far]);
     const out = (pts: V[]) => (dot(normalOf(pts), sub(mid(pts), centre)) < 0 ? [...pts].reverse() : pts);
@@ -166,6 +172,7 @@ class Scene {
   }
   /** A side view turned round the upright axis from a0 to a1 degrees: [how far out, how high] along it. */
   lathe(prof: V2[], a0: number, a1: number, color = GREY, n = 26, look: Look = {}, ring?: V2): void {
+    if (this.dry) return;
     const steps = Math.max(1, Math.round((n * Math.abs(a1 - a0)) / 360));
     const at = (k: number, i: number): V => turn([prof[i][0], 0, prof[i][1]], lerp(a0, a1, k / steps));
     const zMid = prof.reduce((s, p) => s + p[1], 0) / prof.length;
@@ -517,6 +524,7 @@ const feature = (kind: "boss" | "rib" | "lip" | "snap" | "hole"): Demo => (t, s)
 };
 /** A rounded lump: a ball (e 1), a soft box (e small), a drum (flat ends) - stretched upward by `lift` over its top half. */
 const lump = (s: Scene, r: V, e1: number, e2: number, color: string, lift = 0, z0 = 0) => {
+  if (s.dry) return;
   const pw = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
   const at = (i: number, j: number, n: number, m: number): V => {
     const [u, v] = [(i / n) * 2 * Math.PI, (j / m - 0.5) * Math.PI];
@@ -2854,19 +2862,28 @@ function hide(): void {
  * waits with them. (Every scene ran in the same few seconds: a long line was gone before it was read.) Gives the
  * loop's length, and the scene's time (0 to 1) for the clock's.
  */
+const SAID = new Map<Demo, { a: number; b: number; text: string }[]>();
 function paced(demo: Demo, base: number, pages: (text: string) => number = () => 1): { total: number; at: (ms: number) => number; within: (ms: number) => number } {
-  const N = 200;
-  const parts: { a: number; b: number; ms: number; from: number }[] = [];
-  let was: string | null = null;
-  for (let i = 0; i < N; i++) {
-    const s = new Scene();
-    demo(i / N, s);
-    if (s.caption === was) continue;
-    was = s.caption;
-    if (parts.length) parts[parts.length - 1].b = i / N;
-    // (Words shown a page at a time - a phone's strip: a little more for each turn of the page.)
-    parts.push({ a: i / N, b: 1, ms: was ? 1100 + 62 * was.length + 700 * (pages(was) - 1) : 0, from: 0 });
+  // (Where each line of words starts: looked for once for a scene, and with nothing drawn - it was two hundred whole
+  // pictures built each time a tool was started, a pause on a phone.)
+  let said = SAID.get(demo);
+  if (!said) {
+    said = [];
+    const N = 200;
+    let was: string | null = null;
+    for (let i = 0; i < N; i++) {
+      const s = new Scene();
+      s.dry = true;
+      demo(i / N, s);
+      if (s.caption === was) continue;
+      was = s.caption;
+      if (said.length) said[said.length - 1].b = i / N;
+      said.push({ a: i / N, b: 1, text: was });
+    }
+    SAID.set(demo, said);
   }
+  // (Words shown a page at a time - a phone's strip: a little more for each turn of the page.)
+  const parts = said.map((x) => ({ a: x.a, b: x.b, ms: x.text ? 1100 + 62 * x.text.length + 700 * (pages(x.text) - 1) : 0, from: 0 }));
   let total = 0;
   for (const p of parts) {
     p.ms = Math.max(p.ms, (p.b - p.a) * base);
@@ -2985,8 +3002,12 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     return p;
   };
   const clock = paced(d.demo, d.ms || LOOP_MS, (text) => pagesFor(text).length);
+  let odd = false;
   const tick = () => {
     if (!alive()) return hide();
+    // (A phone: every other frame - the picture moves as well at half the rate, and the model's own drawing, behind
+    // it, has the time.)
+    if (side && (odd = !odd)) return void (frame = requestAnimationFrame(tick));
     const s = new Scene();
     const now = (performance.now() - t0) % clock.total;
     d.demo(clock.at(now), s);

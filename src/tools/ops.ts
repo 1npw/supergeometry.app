@@ -4,7 +4,7 @@
 import type { ThreadFeature } from "../doc/types";
 import { fillEdgeKey } from "../doc/types";
 import { defaultPitch, threadLabel } from "../kernel/threads";
-import type { AxisFeature, AxisKind, AxisRef, ConnectFeature, EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, FaceRef, FillFeature, FillToPlaneFeature, ImageFeature, LoftFeature, MoveFaceFeature, PathRef, PlaneDef, PlaneFeature, ReplaceFaceFeature, RevolveFeature, ScaleFaceFeature, ShellFeature, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Vec3 } from "../doc/types";
+import type { AxisFeature, AxisKind, AxisRef, ConnectFeature, EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, FaceRef, FillFeature, FillToPlaneFeature, ThickenFeature, ImageFeature, LoftFeature, MoveFaceFeature, PathRef, PlaneDef, PlaneFeature, ReplaceFaceFeature, RevolveFeature, ScaleFaceFeature, ShellFeature, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Vec3 } from "../doc/types";
 import { FRONT, GROUND, RIGHT, add, cross, dot, len, norm, niceStep, patternSpacing, roundSig, scale, startSize, sub, xDirFor } from "../geom";
 import type { PanelItem, ToolItem } from "../ui/ui";
 import { QuickActions } from "./quickActions";
@@ -3860,6 +3860,49 @@ export class FillToPlaneOp extends FeatureOp<FillToPlaneFeature> {
 
   protected items(): PanelItem[] {
     return [];
+  }
+}
+
+// ------------------------------------------------------------------ thicken
+
+/**
+ * Thicken: a surface given a thickness. An open surface (a Fill, a 3D Sketch's surface, a body with faces deleted)
+ * becomes a solid; faces of a solid get a slab that thick - added on them, or with a negative thickness cut into
+ * the body - or the slab as a body of its own.
+ */
+export class ThickenOp extends FeatureOp<ThickenFeature> {
+  readonly id = "thick";
+  /** An open surface, thickened whole (else: faces of a solid). */
+  private surface: boolean;
+
+  constructor(app: AppContext, body: string, faces: FaceRef[], existing?: ThickenFeature) {
+    const start = existing ? 1 : startSize(bodySizes(app, [body]).least, 0.05, 1);
+    super(app, { ...app.store.newIdentity("thicken"), type: "thicken", body, ...(faces.length ? { faces } : {}), thickness: start }, existing);
+    if (!existing) this.startValue = { path: "thickness", value: start, left: 6 };
+    this.surface = existing ? !existing.faces?.length : !faces.length && !!app.view.bodyList.find((b) => b.id === body)?.openEdges?.length;
+    if (!this.surface) {
+      this.slots = [facesSlot(app, "Faces", () => this.feature.faces ?? [], (f) => (this.feature.faces = f.filter((r) => r.body === this.feature.body)))];
+      this.active = 0;
+    }
+  }
+
+  protected hint(): string {
+    if (this.surface) return "Type how thick the surface becomes: a solid. A negative thickness goes the other way; Both sides, half each way.";
+    return this.feature.faces?.length ? "A slab that thick is added on the faces. A negative thickness cuts it into the body. Tap more faces to add them." : "Tap the faces to thicken.";
+  }
+
+  protected items(): PanelItem[] {
+    const f = this.feature;
+    return [
+      this.num("Thickness", "thickness", "length", { inBox: true }),
+      this.surface
+        ? { type: "toggle", label: "Both sides", value: !!f.both, onChange: (v) => ((f.both = v || undefined), this.render(), this.update()) }
+        : { type: "toggle", label: "New body", value: !!f.newBody, onChange: (v) => ((f.newBody = v || undefined), this.render(), this.update()) },
+    ];
+  }
+
+  protected ready(): boolean {
+    return Math.abs(this.feature.thickness) > 1e-6 && (this.surface || !!this.feature.faces?.length);
   }
 }
 

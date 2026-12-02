@@ -29,7 +29,7 @@ import { connectEdges } from "../doc/freeformConnect";
 import { OffsetEdgeOp } from "./offsetEdge";
 import { isLoop, loopParent } from "../sketch/loopPlanes";
 import { faceFreeformTool } from "./faceFreeform";
-import { AxisOp, bodyCenter as centerOf, ConnectOp, EdgeOp, ExtrudeOp, FillToPlaneOp, ImageOp, LoftOp, MoveFaceOp, PlaneMoveOp, PlaneOp, planeAxes, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./ops";
+import { AxisOp, bodyCenter as centerOf, ConnectOp, EdgeOp, ExtrudeOp, FillToPlaneOp, ThickenOp, ImageOp, LoftOp, MoveFaceOp, PlaneMoveOp, PlaneOp, planeAxes, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./ops";
 import { SketchTool, type SketchKind } from "./sketch";
 import { SectionTool, type SectionHost } from "./section";
 import { BooleanOp } from "./booleanOp";
@@ -938,6 +938,7 @@ export class SelectTool implements Tool {
       { id: "chamfer", label: "Chamfer", icon: "chamfer", run: () => this.edgesOfFaces("chamfer") },
       { id: "extrude", label: "Extrude", icon: "extrude", ...needFlat, run: () => src && app.setTool(new ExtrudeOp(app, src, undefined, "new")) },
       { id: "shell", label: "Shell", icon: "shell", run: () => app.setTool(new ShellOp(app, s.body, faceRefs)) },
+      { id: "thick", label: "Thicken", icon: "thicken", run: () => app.setTool(new ThickenOp(app, s.body, faceRefs.filter((r) => r.body === s.body))) },
       axis
         ? { id: "axis", label: "Axis – Cylinder", icon: "axisRound", run: () => app.setTool(new AxisOp(app, axis.origin, axis.dir, undefined, "round")) }
         : { id: "axis", label: "Axis – Perp. to Face", icon: "axisFace", run: () => info && app.setTool(new AxisOp(app, info.center, info.normal, undefined, "face")) },
@@ -1038,6 +1039,7 @@ export class SelectTool implements Tool {
     const multi = bodies.length >= 2;
     // An open surface (it has open edges: a sheet, not a solid).
     const openSurface = bodies.length === 1 && !!app.view.bodyList.find((b) => b.id === bodies[0])?.openEdges?.length;
+    const freeformSheet = openSurface && app.store.features.some((x) => x.id === bodies[0] && x.type === "freeform");
     const boolean = (op: "union" | "subtract" | "intersect") => () => {
       const f = { ...app.store.newIdentity("boolean", cap(op)), type: "boolean" as const, op, target: bodies[0], tools: bodies.slice(1) };
       // Tried first: one that can't be done (e.g. Union of bodies that don't touch) says why and isn't added.
@@ -1085,6 +1087,8 @@ export class SelectTool implements Tool {
       { id: "split", label: "Split Body", icon: "split", run: () => app.setTool(new SplitOp(app, bodies[0])) },
       // An open surface (a freeform sheet): filled down to a plane to make it a solid.
       ...(openSurface ? [{ id: "fillToPlane", label: "Fill to Plane", icon: "fill" as const, run: () => app.setTool(new FillToPlaneOp(app, bodies[0])) }] : []),
+      // ... or given a thickness. (A freeform sheet has its own, in Edit Freeform.)
+      ...(openSurface && !freeformSheet ? [{ id: "thick", label: "Thicken", icon: "thicken" as const, run: () => app.setTool(new ThickenOp(app, bodies[0], [])) }] : []),
       { id: "shell", label: "Shell", icon: "shell", run: () => app.setTool(new ShellOp(app, bodies[0], [])) },
       // A mesh put in before meshes were given faces: the same now, by asking. (What was built on its triangles
       // may have to be picked again: said.)
@@ -1677,7 +1681,7 @@ function cap(s: string): string {
 const GROUP: Record<string, string> = {
   deselect: "pick", editFreeform: "pick", connect: "pick", fillHole: "pick", thicken: "pick", wholePattern: "pick",
   move: "move", moveVertex: "move", moveBody: "move", scale: "move", translate: "move", rotate: "move", mirror: "move", patl: "move", patc: "move", copySketch: "move", align: "move",
-  sketch: "make", extrude: "make", revolve: "make", sweep: "make", loft: "make", shell: "make", split: "make", fillet: "make", chamfer: "make", thread: "make", hole: "make", lip: "make", boss: "make", snap: "make", rib: "make", meshFaces: "make", offsetFace: "make", offsetEdge: "make", offset: "make", replace: "make", fill: "make", fillToPlane: "make", text: "make", wrap: "make", proje: "make", projs: "make", total: "make",
+  sketch: "make", extrude: "make", revolve: "make", sweep: "make", loft: "make", shell: "make", split: "make", fillet: "make", chamfer: "make", thread: "make", hole: "make", lip: "make", boss: "make", snap: "make", rib: "make", meshFaces: "make", offsetFace: "make", offsetEdge: "make", offset: "make", replace: "make", fill: "make", fillToPlane: "make", thick: "make", text: "make", wrap: "make", proje: "make", projs: "make", total: "make",
   union: "combine", subtract: "combine", intersect: "combine",
   axis: "construct", plane: "construct", planePerp: "construct",
   color: "look", opacity: "look",

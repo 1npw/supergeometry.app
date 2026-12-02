@@ -15,7 +15,7 @@ import { initAssistant } from "./ui/assistant";
 import { findAction, flatten, openCommandSearch, showShortcuts } from "./ui/commands";
 import { customKeys, KeyRunner, strokeOf, type KeyCommand } from "./ui/keymap";
 import { setKeySource, showKeys } from "./ui/keysWindow";
-import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, FreeformEditFeature, FreeformFeature, ImageFeature, LoftFeature, PathRef, PinDef, PinOf, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
+import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, ThickenFeature, FreeformEditFeature, FreeformFeature, ImageFeature, LoftFeature, PathRef, PinDef, PinOf, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
 import { emptyDoc } from "./doc/types";
 import { editedStep, reopenWhyNot, retypeMove } from "./doc/freeformEdits";
 import { DragTyping } from "./tools/dragTyping";
@@ -41,7 +41,7 @@ import { OffsetEdgeOp } from "./tools/offsetEdge";
 import { faceFreeformTool } from "./tools/faceFreeform";
 import { HoleOp } from "./tools/holeOp";
 import { BossOp, LipOp, RibOp, SnapOp } from "./tools/enclosureOps";
-import { bodyCenter, AxisOp, ConnectOp, EdgeOp, ExtrudeOp, FillOp, FillToPlaneOp, ThreadOp, ImageOp, LoftOp, MidplaneOp, MoveFaceOp, PlaneOp, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./tools/ops";
+import { bodyCenter, AxisOp, ConnectOp, EdgeOp, ExtrudeOp, FillOp, FillToPlaneOp, ThickenOp, ThreadOp, ImageOp, LoftOp, MidplaneOp, MoveFaceOp, PlaneOp, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./tools/ops";
 import { add, dist, scale, xDirFor } from "./geom";
 import { entityWorldPolylines } from "./sketch/curves";
 import { FreeformTool } from "./tools/freeform";
@@ -1668,6 +1668,8 @@ export class App implements AppContext {
         return this.setTool(new SplitOp(this, f.body, f as SplitFeature));
       case "fillToPlane":
         return this.setTool(new FillToPlaneOp(this, f.body, f as FillToPlaneFeature));
+      case "thicken":
+        return this.setTool(new ThickenOp(this, f.body, f.faces ?? [], f as ThickenFeature));
       case "fill":
         return this.setTool(new FillOp(this, f.boundary, f));
       // (Its geometry is the sketch's: changed there, and the step follows.)
@@ -1804,6 +1806,12 @@ export class App implements AppContext {
             this.setTool(new ShellOp(this, bodiesOf([s])[0], faces));
           }) },
           { id: "offsetFace", label: "Offset Face", icon: "offsetFace", run: wait("Offset Face", ["face"], () => src() && this.setTool(new ExtrudeOp(this, src()!))) },
+          // A surface given a thickness: an open surface made a solid, or a slab on a solid's faces (added, cut in, or its own body).
+          { id: "thick", label: "Thicken", icon: "thicken", run: wait("Thicken (tap a face, or a surface)", ["face", "body"], () => {
+            const body = bodiesOf(this.selection)[0];
+            const faces = this.selection.flatMap((x) => (x.kind === "face" && x.body === body ? [faceRefOf(this, x)!] : []));
+            if (body) this.setTool(new ThickenOp(this, body, faces));
+          }) },
           { id: "offsetEdge", label: "Offset Edge", icon: "offsetEdge", run: () => {
             const s = this.selection.find((x) => x.kind === "edge");
             this.setTool(new OffsetEdgeOp(this, s?.kind === "edge" ? s : undefined));

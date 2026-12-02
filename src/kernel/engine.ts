@@ -63,7 +63,7 @@ import { outlineOffsetCurves, projectPolyline } from "../sketch/edit";
 import { solveFine } from "../sketch/constraints";
 import { carried } from "../sketch/follow";
 
-import { cageToShape } from "./freeform";
+import { cageToShape, thickenSheet } from "./freeform";
 import { arcSpine, carriedFrames, evenly, gentle, guideCurve, oriented, plainSpine, slideAxis, slidingSpine, smoothed } from "../freeform/connect";
 import { deepCopy, hairThin, meshVolume, openEdges, pinchedEdges, shapeValid, subShapes } from "./health";
 import { healthOf, isHealthy, repairShape } from "./repair";
@@ -2931,6 +2931,109 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
 
     case "fill": {
       bodies.set(f.id, fillNetwork(f, ctx));
+      return;
+    }
+
+    case "thicken": {
+      if (!(Math.abs(f.thickness) > 1e-6)) throw new Error("The thickness must be more or less than 0");
+      const oc = getOC();
+      const body = need(bodies, f.body);
+      const t = Math.abs(f.thickness);
+      const size = sizeOf(body);
+      // The faces as one sheet (one face alone too: the kernel thickens a shell).
+      const sheetOf = (faces: Face[]): unknown => {
+        const sew = new oc.BRepBuilderAPI_Sewing(Math.max(size * 1e-6, 1e-7), true, true, true, false);
+        const progress = new oc.Message_ProgressRange();
+        try {
+          for (const fc of faces) sew.Add(fc.wrapped);
+          sew.Perform(progress);
+          const made = sew.SewedShape();
+          if (made.ShapeType() === oc.TopAbs_ShapeEnum.TopAbs_SHELL) return made;
+          if (made.ShapeType() === oc.TopAbs_ShapeEnum.TopAbs_FACE) {
+            const builder = new oc.TopoDS_Builder();
+            const shell = new oc.TopoDS_Shell();
+            builder.MakeShell(shell);
+            builder.Add(shell, made);
+            builder.delete();
+            return shell;
+          }
+          throw new Error(WONT);
+        } finally {
+          sew.delete();
+          progress.delete();
+        }
+      };
+      const WONT = "That thickness doesn't fit this surface (it folds into itself, or bends tighter than that) - try a thinner one, or the other side";
+      const checked = (made: Shape3D): Shape3D => {
+        if (!shapeValid(made) || subShapes(made, "SOLID").length !== 1 || !(Math.abs(volumeOf(made)) > 1e-9)) throw new Error(WONT);
+        return made;
+      };
+      const thick = (faces: Face[], side: "up" | "down" | "both"): Shape3D => {
+        try {
+          return checked(thickenSheet(sheetOf(faces), { thickness: t, side }));
+        } catch (err) {
+          if (isFault(err)) throw err;
+          throw new Error(WONT);
+        }
+      };
+      // The faces thickened. Where they all run smoothly into each other (or there is one), as one sheet. Where
+      // some meet at a corner, the kernel's thickening of the sheet comes out short there (two faces of a block:
+      // a third less than the two slabs) - so each face its own slab, joined, and along each straight corner
+      // between flat faces the gap between the slabs filled to where their outsides meet.
+      const slab = (faces: Face[], side: "up" | "down" | "both"): Shape3D => {
+        const P = (v: { toTuple(): number[] }) => v.toTuple() as Vec3;
+        const shared: { e: Edge; a: Face; b: Face }[] = [];
+        for (let i = 0; i < faces.length; i++)
+          for (let k = i + 1; k < faces.length; k++) for (const e of faces[i].edges) if (faces[k].edges.some((x) => x.isSame(e))) shared.push({ e, a: faces[i], b: faces[k] });
+        const corner = ({ e, a, b }: { e: Edge; a: Face; b: Face }) => {
+          const at = e.pointAt(0.5);
+          return len(cross(norm(P(a.normalAt(at))), norm(P(b.normalAt(at))))) > 0.05;
+        };
+        if (faces.length === 1) return thick(faces, side);
+        // (As one sheet where that can be; faces that do not touch are a slab each, below.)
+        if (shared.length && !shared.some(corner))
+          try {
+            return thick(faces, side);
+          } catch (err) {
+            if (isFault(err)) throw err;
+          }
+        let out: Shape3D | null = null;
+        const join = (piece: Shape3D) => (out = out ? (out.fuse(piece) as Shape3D) : piece);
+        for (const fc of faces) join(thick([fc], side));
+        for (const c of shared) {
+          if (!corner(c) || c.e.geomType !== "LINE" || c.a.geomType !== "PLANE" || c.b.geomType !== "PLANE") continue;
+          const [p0, p1] = [P(c.e.startPoint), P(c.e.endPoint)];
+          const mid = c.e.pointAt(0.5);
+          for (const [way, d] of (side === "both" ? [[1, t / 2], [-1, t / 2]] : [[side === "up" ? 1 : -1, t]]) as [number, number][]) {
+            const [n1, n2] = [scale(norm(P(c.a.normalAt(mid))), way), scale(norm(P(c.b.normalAt(mid))), way)];
+            const k = 1 + dot(n1, n2);
+            if (k < 0.05) continue;
+            const q = (v: Vec3): Vec3 => add(p0, v);
+            try {
+              join(basicFaceExtrusion(makePolygon([p0, q(scale(n1, d)), q(scale(add(n1, n2), d / k)), q(scale(n2, d))]), new Vector(sub(p1, p0))) as Shape3D);
+            } catch (err) {
+              if (isFault(err)) throw err;
+            }
+          }
+        }
+        // (Slabs of faces apart are apart: sound, each of them.)
+        if (!out || !shapeValid(out) || !subShapes(out, "SOLID").length) throw new Error(WONT);
+        return out;
+      };
+      const side = f.both ? "both" : f.thickness > 0 ? "up" : "down";
+      if (!f.faces?.length) {
+        if (subShapes(body, "SOLID").length) throw new Error("This body is a solid already: tap the faces of it to thicken - or Offset Face, Shell");
+        bodies.set(f.body, slab(body.faces, side));
+        ctx.freeforms.delete(f.body);
+        return;
+      }
+      const faces = f.faces.map((r) => resolveFace(body, r));
+      const made = slab(faces.map((fc) => fc.clone()), f.thickness > 0 ? "up" : "down");
+      if (f.newBody || !subShapes(body, "SOLID").length) {
+        bodies.set(f.id, made);
+        return;
+      }
+      bodies.set(f.body, f.thickness > 0 ? (body.fuse(made) as Shape3D) : (body.cut(made) as Shape3D));
       return;
     }
 

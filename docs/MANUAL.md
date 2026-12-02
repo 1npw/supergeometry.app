@@ -424,6 +424,13 @@ sketch. A sketch stays in view until every region of it is used.
   M10 × 1.5); left-hand as an option; free ends get a 45° lead-in.
 - **Repair Body** - fixes an imported or broken body (gaps, bad faces,
   slivers, inside-out) without changing its shape or size.
+- **Thicken** (Modify, or a face or an open surface picked) - a surface given a
+  thickness. An open surface (a Fill, a 3D Sketch's surface) becomes a solid: one
+  way, the other way with a negative thickness, or **Both sides** (half each
+  way). On the faces of a solid, a slab that thick is added on them, its sides
+  square to the face (Offset Face moves the face and its neighbours follow); a
+  negative thickness cuts it into the body; **New body** leaves the slab a part
+  of its own - a gasket, a plate, a liner.
 - **Fill to Plane** - an open freeform surface becomes a solid by filling
   the gap down (or up, or across) to a plane.
 - **Freeform** - organic shapes: start from a box, sphere, cylinder or plane

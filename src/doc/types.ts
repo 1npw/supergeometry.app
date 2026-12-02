@@ -722,6 +722,22 @@ export interface ReplaceFaceFeature extends FeatureBase {
 }
 
 /**
+ * Thicken: a surface given a thickness. With no faces, the body is an open surface (a Fill, a 3D Sketch's
+ * Generate Geometry surface, a body with faces deleted) and becomes a solid: `thickness` along its faces' own
+ * way, negative the other way, or half each way (`both`). With faces of a solid body, a slab that thick stands on
+ * them (its sides square to them, unlike Offset Face, which carries the neighbours along): out of the body and
+ * joined to it, or - negative - into it and cut from it; or a body of its own (`newBody`, named by this step's id).
+ */
+export interface ThickenFeature extends FeatureBase {
+  type: "thicken";
+  body: string;
+  faces?: FaceRef[];
+  thickness: number;
+  both?: boolean;
+  newBody?: boolean;
+}
+
+/**
  * Fill to Plane: an open surface (a freeform sheet) becomes a solid by filling
  * the gap down to a plane - sides straight down to it (along its normal), the
  * bottom the surface's outline projected flat onto it.
@@ -984,6 +1000,7 @@ export type Feature =
   | ConnectFeature
   | FaceFreeformFeature
   | FillToPlaneFeature
+  | ThickenFeature
   | ThreadFeature
   | HoleFeature
   | BossFeature

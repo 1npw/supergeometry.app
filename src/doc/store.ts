@@ -54,6 +54,7 @@ const LABELS: Record<FeatureType, string> = {
   replaceFace: "Replace Face",
   repair: "Repair",
   fillToPlane: "Fill to Plane",
+  thicken: "Thicken",
   fill: "Fill",
   connect: "Connect",
   faceFreeform: "Freeform Face",

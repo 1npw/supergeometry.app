@@ -10,6 +10,7 @@ import { isExpression } from "../ui/ui";
 import { caretToEnd, selectAll, textField, type TextField } from "../ui/textField";
 import { nearestSnap } from "../sketch/snapPick";
 import { arrangement, closestOnEntity, type Region } from "../sketch/regions";
+import { loopParent } from "../sketch/loopPlanes";
 import { overlaps, type Overlap } from "../sketch/overlaps";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
@@ -2668,8 +2669,9 @@ export class SketchTool implements Tool {
     bd.bodies.push(spot.body);
     if (this.planeLoose) {
       // (A flat face holding both ends: of the first body, else of the second.)
-      if (bd.pts.length === 2) for (const b of new Set(bd.bodies)) if (this.planeLoose && this.planeOfPiece(bd.pts[0], bd.pts[1], b)) break;
-      else if (bd.pts.length >= 3 && this.planeThrough(bd.pts)) this.planeLoose = false;
+      if (bd.pts.length === 2) {
+        for (const b of new Set(bd.bodies)) if (this.planeOfPiece(bd.pts[0], bd.pts[1], b)) break;
+      } else if (bd.pts.length >= 3 && this.planeThrough(bd.pts)) this.planeLoose = false;
     }
     this.bdPreview = null;
     this.commitBodyLine();
@@ -2901,7 +2903,7 @@ export class SketchTool implements Tool {
     const sid = this.sketchId;
     const store = this.app.store;
     const loops = Object.keys(this.app.result?.loops ?? {}).filter((id) => sid && id.startsWith(sid + "~"));
-    if (!sid || (!arrangement(this.entities).regions.length && !loops.length)) return this.app.ui.toast("The wireframe has no closed shape yet: tap a line's first point again to close it");
+    if (!sid || (!this.app.kernel.busy && !arrangement(this.entities).regions.length && !loops.length)) return this.app.ui.toast("The wireframe has no closed shape yet: tap a line's first point again to close it");
     const had = store.doc.features.find((f) => f.type === "generate" && f.sketch === sid);
     if (had) return this.app.ui.toast(`${had.name} makes this sketch's geometry already - it follows the sketch`);
     const step = { ...store.newIdentity("generate"), type: "generate", sketch: sid } as Feature;
@@ -3940,8 +3942,9 @@ export class SketchTool implements Tool {
 
     } else if (hit.kind === "profile") {
       // Tapping an existing sketch continues it.
-      this.sketchId = hit.sketch;
-      this.plane = this.app.sketchPlane(hit.sketch) ?? null;
+      // (A shape on a 3D Sketch's loop plane: its sketch is the 3D Sketch.)
+      this.sketchId = loopParent(hit.sketch);
+      this.plane = this.app.sketchPlane(this.sketchId) ?? null;
     } else return;
     this.app.ui.showPanel(null);
     this.beginDrawing();

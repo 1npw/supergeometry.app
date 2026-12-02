@@ -373,6 +373,7 @@ export function resetKernel(): void {
   lastBodies = new Map();
   importCache.clear();
   sketchWas.clear();
+  loopsWas.clear();
 }
 
 /**
@@ -1330,7 +1331,8 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       }
       // A 3D Sketch's lines lying flat together off its plane close shapes there: each such plane a sketch of its own
       // for them (see loopPlanes), facing out of the body they are drawn on.
-      for (const k of [...ctx.sketches.keys()]) if (k.startsWith(f.id + LOOP)) ctx.sketches.delete(k);
+      // (Its own only, and not as a reading of every sketch: the step would be built again whenever any sketch changed.)
+      for (const k of [...Map.prototype.keys.call(ctx.sketches)] as string[]) if (k.startsWith(f.id + LOOP)) ctx.sketches.delete(k);
       const now = ctx.sketches.get(f.id)!;
       if (now.entities.some((e) => e.kind === "spline" && !!e.on && !onPlane(e))) {
         const drawnOn = [...new Set(now.entities.flatMap((e) => (e.kind === "spline" && e.on ? [e.on] : [])))].map((b) => bodies.get(b));
@@ -1344,10 +1346,11 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
             const [ahead, behind] = insideOf(body, [add(at, scale(pl.normal, step)), add(at, scale(pl.normal, -step))]);
             return ahead && !behind;
           });
-          loops = { key, bodies: drawnOn, planes };
+          // (Each as one state, kept: the steps made from it find it the same while nothing changed.)
+          loops = { key, bodies: drawnOn, planes: planes.map((l) => ({ ...now, id: l.id, plane: l.plane, entities: l.entities, boundary: [], attachedTo: undefined, onPlane: undefined, links: undefined, constraints: undefined, outlineOffsets: undefined, fills: undefined, repeats: undefined, refs: undefined })) };
           loopsWas.set(f.id, loops);
         }
-        for (const l of loops.planes) ctx.sketches.set(l.id, { ...now, id: l.id, plane: l.plane, entities: l.entities, boundary: [], attachedTo: undefined, onPlane: undefined, links: undefined, constraints: undefined, outlineOffsets: undefined, fills: undefined, repeats: undefined, refs: undefined });
+        for (const l of loops.planes) ctx.sketches.set(l.id, l);
       }
       return;
     }
@@ -2624,7 +2627,10 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
 
     case "generate": {
       if (!ctx.sketches.get(f.sketch)) throw noSketch(f.sketch);
-      generateGeometry(f.sketch, ctx).forEach((p, i) => bodies.set(i ? `${f.id}:${i}` : f.id, p));
+      // (The surface under a name of its own: a solid closed later, or opened, does not take its place.)
+      const made = generateGeometry(f.sketch, ctx);
+      made.solids.forEach((p, i) => bodies.set(i ? `${f.id}:${i}` : f.id, p));
+      if (made.surface) bodies.set(made.solids.length ? `${f.id}:surface` : f.id, made.surface);
       return;
     }
 
@@ -3542,7 +3548,7 @@ function fillNetwork(f: Extract<Feature, { type: "fill" }>, ctx: Ctx): Shape3D {
  * they meet - and sewn along the lines they share: what they close all round is a solid; what is left, a surface.
  * The solids, then the surface (all of it one body).
  */
-function generateGeometry(sketchId: string, ctx: Ctx): Shape3D[] {
+function generateGeometry(sketchId: string, ctx: Ctx): { solids: Shape3D[]; surface: Shape3D | null } {
   const oc = getOC();
   const faces: Face[] = [];
   for (const [id, s] of ctx.sketches) {
@@ -3558,7 +3564,9 @@ function generateGeometry(sketchId: string, ctx: Ctx): Shape3D[] {
   const gc: { delete(): void }[] = [];
   const keep = <T extends { delete(): void }>(x: T): T => (gc.push(x), x);
   try {
-    const sew = keep(new oc.BRepBuilderAPI_Sewing(Math.max(size * 1e-6, 1e-6), true, true, true, false));
+    // (As loosely as a line counts as lying on a plane - see loopPlanes: a line two planes share is laid on each, a
+    // hair apart where its points were tapped on a face's picture.)
+    const sew = keep(new oc.BRepBuilderAPI_Sewing(Math.max(size * 4e-5, 1e-5), true, true, true, false));
     for (const fc of faces) sew.Add(fc.wrapped);
     sew.Perform(keep(new oc.Message_ProgressRange()));
     const sewn = cast(sew.SewedShape()) as Shape3D;
@@ -3591,7 +3599,7 @@ function generateGeometry(sketchId: string, ctx: Ctx): Shape3D[] {
     // (Faces sewn to nothing: in no shell.)
     const shellFaces = shells.flatMap((sh) => (cast(sh) as Shape3D).faces.map((x) => x.wrapped));
     for (const fc of sewn.faces) if (!shellFaces.some((g) => g.IsSame(fc.wrapped))) open.push(fc as unknown as Shape3D);
-    return open.length ? [...solids, makeCompound(open as never) as unknown as Shape3D] : solids;
+    return { solids, surface: open.length ? (makeCompound(open as never) as unknown as Shape3D) : null };
   } finally {
     for (const x of gc.reverse()) x.delete();
   }
@@ -5675,7 +5683,7 @@ const DRAFT_SIGN = 1;
 /** Each sketch as it was last made (see the sketch step). */
 const sketchWas = new Map<string, { text: string; state: SketchState }>();
 /** A 3D Sketch's loop planes as last worked out: again only when its lines or the bodies they are on change. */
-const loopsWas = new Map<string, { key: string; bodies: (Shape3D | undefined)[]; planes: ReturnType<typeof loopPlanes> }>();
+const loopsWas = new Map<string, { key: string; bodies: (Shape3D | undefined)[]; planes: SketchState[] }>();
 
 /**
  * The sketch a shape is of, by its id - a 3D Sketch's loop plane too: one whose key changed since the step was made (one
@@ -5692,7 +5700,9 @@ function profileSketch(ctx: Ctx, id: string): SketchState | undefined {
     const has = want.filter((w) => v.entities.some((e) => e.id === w)).length;
     if (has > most) (best = v), (most = has);
   }
-  return best;
+  // (Both of them: one line alone lies on the plane next to it too - a cube's edge on two of its sides - and the
+  // step would have moved over to that side.)
+  return most === want.length ? best : undefined;
 }
 
 /** The same thing, every number within `tol` of the other's. */
@@ -5788,7 +5798,8 @@ function drawnOnOutline(entities: SketchEntity[], plane: PlaneDef, bodies: Bodie
   for (const id of ids) {
     const body = bodies.get(id);
     if (!body) continue;
-    const tol = Math.max(sizeOf(body) * 1e-7, 1e-7);
+    // (As loosely as a line counts as on a plane: the plane's own place is a point tapped on the body's picture.)
+    const tol = Math.max(sizeOf(body) * 1e-5, 1e-5);
     const seen: Edge[] = [];
     body.faces.forEach((face, k) => {
       if (face.geomType !== "PLANE") return;

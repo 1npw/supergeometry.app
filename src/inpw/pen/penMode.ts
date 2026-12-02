@@ -101,6 +101,15 @@ export function initPenMode(): void {
     menu.append(item);
   }
 
+  // Handle both native Android and browser pen events.
+  window.addEventListener("inpw-pen-wheel", () => {
+    if (!enabled) return;
+
+    if (!manual) {
+      setPenCollapsed(true);
+    }
+  });
+
   const detect = (e: PointerEvent) => {
     if (!enabled) return;
 
@@ -109,6 +118,20 @@ export function initPenMode(): void {
         manual = false;
         setPenCollapsed(false);
       }
+      return;
+    }
+
+    if (e.pointerType === "touch") {
+      const target = e.target as Element;
+
+      if (
+        e.type === "pointerdown" &&
+        target.closest("canvas")
+      ) {
+        manual = false;
+        setPenCollapsed(false);
+      }
+
       return;
     }
 

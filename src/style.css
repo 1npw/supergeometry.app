@@ -7976,6 +7976,16 @@ html[data-screen="phone"] body.sentence-ui #toast {
   border-radius: 9px;
   background: #1c1e23;
 }
+/* The guide's words for the step being shown: two lines' room, so the window does not jump as they change. */
+.tool-demo-step {
+  margin: 1px 0 0;
+  width: 208px;
+  min-height: 2.5em;
+  font: 500 11px/1.25 system-ui, sans-serif;
+  color: #b9bfca;
+  text-align: center;
+  text-wrap: balance;
+}
 
 /* Between two groups of tools under More: a grey line right across, the next group on a row of its own. */
 .quick-sep {

@@ -1363,7 +1363,7 @@ export const DEMOS: Record<string, Demo> = {
   browser: (t, s) => {
     ground(s);
     say(s, t, 0, "A web page in a window beside the model.");
-    say(s, t, 0.45, "A part's data sheet or a drawing, open while you work.");
+    say(s, t, 0.45, "A how-to video or a part's data sheet, open while you work.");
     s.box([-18, -6, 0], [-6, 6, 9], GREY);
     const k = span(t, 0.1, 0.4);
     if (k > 0) {
@@ -1371,8 +1371,13 @@ export const DEMOS: Record<string, Demo> = {
       const q = (x: number, y: number): V => add(o, add(mul(RIGHT, x), mul(UP, y)));
       s.face([q(0, 0), q(20 * k, 0), q(20 * k, 15 * k), q(0, 15 * k)], "#f4f6fa", { flat: true, layer: 7 });
       if (k > 0.9) {
+        // The window's bar, and in the page a video player: a dark screen, a play mark, the line of how far it has
+        // played. (A plain player - no site's own mark.)
         s.face([q(0, 12.4), q(20, 12.4), q(20, 15), q(0, 15)], "#c9d0dc", { flat: true, layer: 8 });
-        for (const y of [9.5, 7, 4.5]) s.line(q(2, y), q(2 + 14 * span(t, 0.45, 0.75), y), "#6b7280", false, 1.6, 9);
+        s.face([q(2, 3), q(18, 3), q(18, 11.4), q(2, 11.4)], "#22252b", { flat: true, layer: 8 });
+        s.face([q(8.4, 5.2), q(12.4, 7.2), q(8.4, 9.2)], "#ffffff", { flat: true, layer: 9, edge: false });
+        s.line(q(2, 1.6), q(18, 1.6), "#9aa3b2", false, 1.6, 9);
+        s.line(q(2, 1.6), q(2 + 16 * span(t, 0.45, 0.95), 1.6), "#2f7bff", false, 2.4, 9.5);
       }
     }
   },

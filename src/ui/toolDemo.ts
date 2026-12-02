@@ -355,16 +355,27 @@ const corner = (w: number, h: number, r: number, round: boolean): V2[] => {
 const blend = (round: boolean): Demo => (t, s) => {
   ground(s);
   const h = new Hand(s, t);
+  // The dot on the edge: dragged out of the body it rounds the edge, into the body it bevels it - and dragged
+  // across the edge from the one side to the other, the round becomes a bevel (or the bevel a round).
+  const edge: V = [15, 0, 16];
+  const [out, into]: V[] = [[19.5, 0, 20.5], [9.5, 0, 11.5]];
+  const [mine, other] = round ? [out, into] : [into, out];
   say(s, t, 0, "Tap an edge.");
-  const picked = h.tap(0.06, 0.26, [15, 0, 16]);
-  say(s, t, 0.32, round ? "Drag the dot or type a radius to round the edge." : "Drag the dot or type a size to bevel the edge.");
-  const k = h.drag(0.42, 0.8, [15, 0, 16], [9.5, 0, 12]);
-  h.away();
-  const r = 9 * k;
-  const prof = corner(30, 16, r, round);
+  const picked = h.tap(0.05, 0.2, edge);
+  say(s, t, 0.26, round ? "Drag the dot or type a radius to round the edge." : "Drag the dot or type a size to bevel the edge.");
+  const k1 = h.drag(0.34, 0.54, edge, mine);
+  say(s, t, 0.6, round ? "Drag it across the edge, the other way: it becomes a chamfer." : "Drag it across the edge, the other way: it becomes a fillet.");
+  const k2 = t > 0.56 ? h.drag(0.66, 0.88, mine, other) : 0;
+  h.away(0.92);
+  // (Its size with its side: + as it began, - once it is across.)
+  const v = 9 * (k2 > 0 ? 1 - 2 * k2 : k1);
+  const isRound = v >= 0 === round;
+  const r = Math.abs(v);
+  const prof = corner(30, 16, r, isRound);
   // (The arc's own strips are one round face: no lines across it. Points 2 to 10 of the outline are the arc.)
-  s.prism(prof.map(([x, z]) => [x - 15, -14, z] as V), [0, 28, 0], GREY, { round: (i) => round && r > 0.05 && i >= 2 && i <= 9 });
+  s.prism(prof.map(([x, z]) => [x - 15, -14, z] as V), [0, 28, 0], GREY, { round: (i) => isRound && r > 0.05 && i >= 2 && i <= 9 });
   if (picked && r < 0.3) s.line([15, -14, 16], [15, 14, 16], PICK, false, 3);
+  if (picked && r > 0.3) s.text([15, -14, 22], isRound ? "fillet" : "chamfer");
 };
 const copies = (ring: boolean): Demo => (t, s) => {
   ground(s);
@@ -1523,7 +1534,7 @@ const SAME: Record<string, string> = {
   fillHole: "ff-plane",
 };
 /** How long a scene's loop is where it is not the usual (ms): a scene with little to say is over sooner. */
-const LOOP_OF: Record<string, number> = { loft: 3800, color: 3600, opacity: 3600, delete: 3600, isolate: 3600, file: 4200 };
+const LOOP_OF: Record<string, number> = { fillet: 6400, chamfer: 6400, loft: 3800, color: 3600, opacity: 3600, delete: 3600, isolate: 3600, file: 4200 };
 
 /**
  * The picture for a tool's button: by its id - what its key ends with ("v-modify-fillet": fillet; "v-freeform-ff-plane":

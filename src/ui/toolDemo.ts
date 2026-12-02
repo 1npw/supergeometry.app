@@ -1481,19 +1481,28 @@ export const DEMOS: Record<string, Demo> = {
   },
   printShare: (t, s) => {
     ground(s);
-    say(s, t, 0, "Send the model on: a file for the printer's slicer...");
-    say(s, t, 0.5, "...or a link, a picture, a turntable video to share.");
-    s.box([-8, -6, 0], [8, 6, 9], GREY);
-    s.cyl([0, 0], 3.5, 9, 14, GREY);
-    // The part, a copy of it going off to the right: first as layers (a print), then as a card (a link).
+    say(s, t, 0, "Checks the model is fit to print, and saves it for the slicer...");
+    say(s, t, 0.5, "...or to share: a file for other CAD programs, a picture.");
+    s.box([-18, -6, 0], [-4, 6, 9], GREY);
+    s.cyl([-11, 0], 3.5, 9, 14, GREY);
+    // The part going off to the right: first as layers (a print), then the share mark - three dots joined by two
+    // lines - on a card.
     const k = span(t, 0.1, 0.45);
-    if (t < 0.5) for (let i = 0; i < Math.round(6 * k); i++) s.box([16, -5, i * 1.6], [28, 5, i * 1.6 + 1.2], ADD);
+    if (t < 0.5) for (let i = 0; i < Math.round(6 * k); i++) s.box([8, -5, i * 1.6], [20, 5, i * 1.6 + 1.2], ADD);
     else {
-      const o = add(mul(RIGHT, 12), mul(UP, 4));
+      const o = add(mul(RIGHT, 6), mul(UP, 1));
       const q = (x: number, y: number): V => add(o, add(mul(RIGHT, x), mul(UP, y)));
-      const g = span(t, 0.5, 0.7);
-      s.face([q(0, 0), q(14 * g, 0), q(14 * g, 10 * g), q(0, 10 * g)], "#f4f6fa", { flat: true, layer: 7 });
-      if (g > 0.9) s.text(q(7, 5), "link", "#93c5fd");
+      const g = span(t, 0.5, 0.68);
+      s.face([q(0, 0), q(17 * g, 0), q(17 * g, 17 * g), q(0, 17 * g)], "#f4f6fa", { flat: true, layer: 7 });
+      if (g > 0.9) {
+        const dots: V2[] = [[4.5, 8.5], [12.5, 13], [12.5, 4]];
+        const on = span(t, 0.68, 0.82);
+        if (on > 0.3) s.line(q(...dots[0]), q(...dots[1]), "#2f7bff", false, 2.2, 8);
+        if (on > 0.6) s.line(q(...dots[0]), q(...dots[2]), "#2f7bff", false, 2.2, 8);
+        dots.forEach(([x, y], i) => {
+          if (i === 0 || on > 0.3 * i) s.face(circle([0, 0], 2.1, 0, 16).map((c) => q(x + c[0], y + c[1])), "#2f7bff", { flat: true, layer: 9, edge: false });
+        });
+      }
     }
   },
 };

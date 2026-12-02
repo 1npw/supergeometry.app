@@ -72,3 +72,14 @@ html[data-inpw-layout="pro"] body #viewcube-host {
   margin: 8px 0 16px;
 }
 
+
+/* Inpw Pro: upper-right navigation cube */
+
+html[data-inpw-layout="pro"] body #viewcube-host {
+  position: fixed !important;
+  top: calc(8px + var(--safe-t, 0px)) !important;
+  right: calc(8px + var(--safe-r, 0px)) !important;
+  left: auto !important;
+  bottom: auto !important;
+}
+

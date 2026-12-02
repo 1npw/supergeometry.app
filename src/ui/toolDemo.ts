@@ -2816,8 +2816,8 @@ export function drawDemo(id: string, t: number, canvas: HTMLCanvasElement, zoom 
 const W = 208;
 const H = 150;
 const LOOP_MS = 5200;
-// (Two seconds of resting on a button: sooner, it came up over every button the pointer passed on its way.)
-const WAIT_MS = 2000;
+// (A second of resting on a button: sooner, it came up over every button the pointer passed on its way.)
+const WAIT_MS = 1000;
 
 let box: HTMLDivElement | null = null;
 let canvas: HTMLCanvasElement | null = null;

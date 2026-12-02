@@ -1106,12 +1106,23 @@ export const DEMOS: Record<string, Demo> = {
   section: (t, s) => {
     ground(s);
     const h = new Hand(s, t);
-    say(s, t, 0, "Drag the plane through the model to look inside.");
-    const x = lerp(15, -4, h.drag(0.2, 0.8, [15, -12, 16], [-4, -12, 16]));
-    h.away();
+    // A hollow block: its end face tapped - the cut starts there - then the arrow dragged in, and the inside shows.
+    say(s, t, 0, "Tap a plane or a flat face to cut the view there, so you can see inside.");
+    const on = h.tap(0.06, 0.26, [14, 0, 7]);
+    say(s, t, 0.34, "Drag the arrow to move the cut through the model.");
+    const k = on ? h.drag(0.46, 0.82, [20, 0, 7], [4, 0, 7]) : 0;
+    h.away(0.88);
+    const x = lerp(14, -2, k);
     s.box([-14, -10, 0], [x, 10, 14], GREY);
-    s.face([[x, -10, 0], [x, 10, 0], [x, 10, 14], [x, -10, 14]], "#bd8496", { flat: true, layer: 1 });
-    sheet(s, [[x, -15, -2], [x, 15, -2], [x, 15, 20], [x, -15, 20]], false, 0.3);
+    if (!on) return;
+    if (k < 0.03) lit(s, [[14.03, -10, 0], [14.03, 10, 0], [14.03, 10, 14], [14.03, -10, 14]]);
+    else {
+      // (The cut face: the wall's thickness all round, and the hollow inside it.)
+      s.face([[x, -10, 0], [x, 10, 0], [x, 10, 14], [x, -10, 14]], "#bd8496", { flat: true, layer: 1 });
+      s.face([[x, -7, 3], [x, 7, 3], [x, 7, 11], [x, -7, 11]], "#3d4048", { flat: true, layer: 1.2 });
+    }
+    sheet(s, [[x, -15, -2], [x, 15, -2], [x, 15, 20], [x, -15, 20]], false, 0.25);
+    if (k < 1) s.arrow([x, 0, 7], [x + 7, 0, 7]);
   },
   measure: (t, s) => {
     ground(s);
@@ -1133,13 +1144,16 @@ export const DEMOS: Record<string, Demo> = {
   isolate: (t, s) => {
     ground(s);
     const h = new Hand(s, t);
-    say(s, t, 0, "Tap a body, then Isolate: the others step out of the way.");
+    say(s, t, 0, "Tap a body, then Isolate: it is shown alone, the others hidden.");
     const on = h.tap(0.08, 0.32, [0, 0, 14]);
-    const k = on ? span(t, 0.4, 0.74) : 0;
+    const k = on ? span(t, 0.4, 0.66) : 0;
     h.away(0.5);
-    s.box([-20, -6, 0], [-9, 6, 9], GREY, { alpha: 1 - 0.88 * k });
-    s.cyl([15, 0], 6, 0, 12, GREY, { alpha: 1 - 0.88 * k });
-    s.box([-6, -7, 0], [6, 7, 14], on ? PICK : GREY);
+    // (The others: gone altogether, not faded.)
+    if (k < 0.97) {
+      s.box([-20, -6, 0], [-9, 6, 9], GREY, { alpha: 1 - k });
+      s.cyl([15, 0], 6, 0, 12, GREY, { alpha: 1 - k });
+    }
+    s.box([-6, -7, 0], [6, 7, 14], on && k < 0.97 ? PICK : GREY);
   },
   delete: (t, s) => {
     ground(s);
@@ -2612,19 +2626,29 @@ Object.assign(DEMOS, {
     s.text([0, 0, 26], ["Shaded", "Wireframe", "X-Ray"][mode]);
   },
   "ui-settings": (t: number, s: Scene) => {
-    // A card of switches facing us, flipped one after another.
+    // A card of switches facing us - each a rounded track with a round knob - flipped one after another.
     say(s, t, 0, "Settings: switches for the quick buttons, the number pad on screen and the variables.");
     const at = (x: number, y: number): V => add([0, 0, 8], add(mul(RIGHT, x), mul(UP, y)));
-    const box = (x0: number, y0: number, x1: number, y1: number): V[] => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
-    s.face(box(-22, -12, 22, 13), "#2b2e35", { flat: true, layer: -1 });
+    /** A box with its corners rounded by r (r half its height: a pill). */
+    const soft = (x0: number, y0: number, x1: number, y1: number, r: number): V[] => {
+      const out: V[] = [];
+      for (const [cx, cy, a0] of [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]])
+        for (let i = 0; i <= 6; i++) out.push(at(cx + r * Math.cos(((a0 + i * 15) * Math.PI) / 180), cy + r * Math.sin(((a0 + i * 15) * Math.PI) / 180)));
+      return out;
+    };
+    s.face(soft(-23, -13, 23, 14, 3), "#2b2e35", { flat: true, layer: -1 });
     const h = new Hand(s, t);
-    const rows = [7, 0, -7];
-    const on = [h.tap(0.1, 0.26, at(14, 7)), !h.tap(0.36, 0.52, at(14, 0)), h.tap(0.62, 0.78, at(14, -7))];
-    h.away(0.86);
+    const rows = [7.5, 0.5, -6.5];
+    // (Each knob slides across as its switch is tapped: the second goes off, the others on.)
+    const k = [span(t, 0.24, 0.34), 1 - span(t, 0.5, 0.6), span(t, 0.76, 0.86)];
+    h.tap(0.1, 0.24, at(13.5, rows[0]));
+    h.tap(0.36, 0.5, at(13.5, rows[1]));
+    h.tap(0.62, 0.76, at(13.5, rows[2]));
+    h.away(0.88);
     rows.forEach((y, i) => {
-      s.face(box(-18, y - 1, -18 + [20, 24, 16][i], y + 1), "#8b93a1", { flat: true, layer: 1, edge: false });
-      s.face(box(10, y - 2.2, 18, y + 2.2), on[i] ? ADD : "#565b65", { flat: true, layer: 1 });
-      s.face(circle([0, 0], 1.7, 0, 14).map((q) => at((on[i] ? 16 : 12) + q[0], y + q[1])), "#ffffff", { flat: true, layer: 2 });
+      s.face(soft(-18, y - 1.1, -18 + [19, 23, 15][i], y + 1.1, 1.1), "#9aa2b0", { flat: true, layer: 1, edge: false });
+      s.face(soft(8.5, y - 2.6, 18.5, y + 2.6, 2.6), k[i] > 0.5 ? ADD : "#5a606b", { flat: true, layer: 1 });
+      s.face(circle([0, 0], 1.9, 0, 18).map((q) => at(lerp(11.1, 15.9, k[i]) + q[0], y + q[1])), "#ffffff", { flat: true, layer: 2 });
     });
   },
   "fe-up": thickSide(1, 0),

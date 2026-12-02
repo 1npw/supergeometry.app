@@ -2820,35 +2820,25 @@ const where = (sel: string): DOMRect | null => {
   return r && r.width > 0 && r.height > 0 ? r : null;
 };
 /**
- * A phone's guide, put in its place: to the right of Undo and Redo, its foot level with theirs - above the line at
- * the bottom, and above a list opened from it, since those two buttons step up over the list. As wide as there is
- * room for before the buttons at the right edge; where that is little, the words go under the picture.
+ * A phone's guide, put in its place: at the top, under the top bar, from the left edge to the view cube and the
+ * small buttons round it - and it stays there, whatever opens at the bottom. Where that is little room, the words go
+ * under the picture.
  */
-let placed = "";
 function placeSide(): void {
   if (!box) return;
-  const dock = where("#undo-dock");
-  const line = where(".sn-line");
-  const x0 = Math.round(dock ? dock.right + 6 : 8);
-  let foot = Math.round(dock ? dock.bottom : line ? line.top - 8 : window.innerHeight - 80);
-  // (The tag over the line - what is picked, the tool in use - stands at the right, where this goes: over it, then.)
-  const tag = where(".sn-tag");
-  if (tag && tag.right > x0 && tag.top < foot) foot = Math.round(tag.top - 6);
+  const bar = where("#topbar");
+  const top = Math.round(bar ? bar.bottom + 6 : 50);
   let x1 = window.innerWidth - 8;
-  const h = box.offsetHeight;
-  for (const sel of ["#right-col", "#left-col"]) {
-    const r = where(sel);
-    if (r && r.left > x0 && r.top < foot && r.bottom > foot - h) x1 = Math.min(x1, r.left - 6);
+  for (const e of Array.from(document.querySelectorAll<HTMLElement>("#viewcube, #viewcube-host .vc-roll, #viewcube-host button"))) {
+    const r = e.getBoundingClientRect();
+    if (r.width > 0 && r.left > 60 && r.top < top + 130) x1 = Math.min(x1, r.left - 8);
   }
-  const w = Math.round(Math.max(150, Math.min(250, x1 - x0)));
-  const sig = `${x0}|${foot}|${w}`;
-  if (sig === placed) return;
-  placed = sig;
+  const w = Math.round(Math.max(150, Math.min(250, x1 - 8)));
   box.classList.toggle("tight", w < 215);
   box.style.width = `${w}px`;
-  box.style.left = `${x0}px`;
-  box.style.top = "auto";
-  box.style.bottom = `${window.innerHeight - foot}px`;
+  box.style.left = "8px";
+  box.style.bottom = "auto";
+  box.style.top = `${top}px`;
 }
 
 function hide(): void {
@@ -2927,7 +2917,6 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
   const step = box.children[2] as HTMLElement;
   step.textContent = "";
   box.hidden = false;
-  placed = "";
   if (side) placeSide();
   else {
     box.classList.remove("tight");
@@ -2937,7 +2926,9 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     box.style.left = `${Math.round(x)}px`;
     box.style.top = `${Math.round(y)}px`;
   }
-  let looked = performance.now();
+  box.style.visibility = "";
+  let away = false;
+  let looked = 0;
   const g = canvas!.getContext("2d")!;
   const t0 = performance.now();
   const clock = paced(d.demo, d.ms || LOOP_MS);
@@ -2948,10 +2939,12 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     draw(g, s, cw, ch, (2.75 * cw) / W);
     if (step.textContent !== s.caption) step.textContent = s.caption;
-    // (A phone: the buttons it stands beside move when a list opens. Looked at a few times a second, not each frame.)
-    if (side && performance.now() - looked > 250) {
+    // A phone: File, Items, History or More opened come down over where the guide is - it steps aside while one is
+    // open, and is back when none is. (Looked at a few times a second, not each frame.)
+    if (side && performance.now() - looked > 200) {
       looked = performance.now();
-      placeSide();
+      const covered = !!document.querySelector("#file-menu:not([hidden]), #more-menu:not([hidden]), #items.open, #history.open");
+      if (covered !== away) box!.style.visibility = (away = covered) ? "hidden" : "";
     }
     frame = requestAnimationFrame(tick);
   };

@@ -2740,7 +2740,9 @@ export class App implements AppContext {
     // The first minute makes something: a new project opens in a sketch on the floor with Line on, as every new
     // sketch does - tap, tap, back to the start: a shape; Exit pulses, the shape is pulled up.
     if (!this.store.features.length && this.tool === this.selectTool) this.setTool(new SketchTool(this, { plane: { origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, 0, 1] }, kind: "line" }));
-    if (await this.updates.check()) await this.updates.reset();
+    // A newer version out: marked on More > Update, as at any other time. (It was taken at once here - the page
+    // reloaded a moment into the new project, under whoever had begun to draw.)
+    void this.updates.check();
   }
 
   // ------------------------------------------------------------ library

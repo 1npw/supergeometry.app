@@ -174,7 +174,7 @@ the faces needing support red) and
 mouse) Mouse, each row saying how it is set now, then the two switches:
 Number pad on screen and Quick buttons.
 
-**Bottom left** - Undo / Redo.
+**Bottom left** - Undo / Redo (the last few steps back are put on screen at once, not built again).
 
 **A tool's settings** - the values for whatever you're doing (sizes, counts,
 options) are the words on the line while the tool is open, with Cancel and
@@ -616,6 +616,8 @@ records, the guide text says what the buttons do.
 
 - Your project **saves itself** in this browser as you work, and every project
   you've worked on is **kept on this device**.
+- A project you open again **shows at once**, as it was last built on this device, while it is built
+  again behind (that is needed to edit it). The first time after an update of the app it is built as usual.
 - **File → Open** shows them as a gallery of pictures, newest first (it also
   greets you each time the app opens): tap one to carry on with it, start a
   **New project**, or **Open file…** for any `.super` file (it joins the
@@ -725,7 +727,7 @@ records, the guide text says what the buttons do.
   back in **History**, to build again when you remove the breakpoint.
 - **A change you expected isn't there yet**: when a newer version is out,
   **More** pulses and its **Update** item says NEW. **More → Update** loads the newest
-  version right away (your project is kept).
+  version right away (your project is kept). The app never updates by itself.
 
 ---
 

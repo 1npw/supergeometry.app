@@ -17,17 +17,25 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
-    date: "2026-12-01",
+    date: "2026-12-02",
     added: [
       "Sketch, where to draw: the pointer over XY, XZ, YZ, Plane or 3D Sketch on the bottom line lights it in the view (the plane, your planes, the bodies). A plane the pointer is over, there or in the view, shows in its own colour with a yellow frame round it.",
-      "Offset from Edge (a face picked) and Offset Edge have Single and Chain. Single: tap one edge or several, a line beside each, all at the distance. Chain: no edge to tap - the face's whole outline is brought in (out with a negative distance), and follows the face when it changes.",
       "3D Sketch (when a sketch starts, beside XY, XZ, YZ - or under Draw): straight lines between points on bodies, like a wireframe, from one body to another too, snapping to corners. Closed flat shapes extrude like any sketch's; Generate Geometry, beside Draw, turns them into faces - and a solid where they close all round.",
-      "More > Feedback posts a bug report on GitHub's issues (a suggestion or a discussion still goes to Reddit). Attach this project downloads it as a zip to drag into your post, so the problem can be seen and fixed on your own model. Like the post, the file is public: it says so.",
     ],
     fixed: [
+      "A new project no longer updates the app by itself when a newer version is out (the page reloaded a moment into the project): More > Update is marked NEW, as at any other time.",
       "A project opens at once, as it was last built on this device - to look at, turn and pick from - while it is built again behind (needed to edit it). A phone took as long to show a part it had shown before as to build it the first time.",
       "Undo and Redo put back the model as it was built a moment ago, at once - not built again from the step the change was on (an early step's change undone rebuilt everything after it).",
       "The bottom line shows the BETA tag on tools still being tried out - Freeform Face, Connect, Wrap & Emboss, Project as Edge, More > BIM > Assemblies - as their menus and History already did.",
+    ],
+  },
+  {
+    date: "2026-12-01",
+    added: [
+      "Offset from Edge (a face picked) and Offset Edge have Single and Chain. Single: tap one edge or several, a line beside each, all at the distance. Chain: no edge to tap - the face's whole outline is brought in (out with a negative distance), and follows the face when it changes.",
+      "More > Feedback posts a bug report on GitHub's issues (a suggestion or a discussion still goes to Reddit). Attach this project downloads it as a zip to drag into your post, so the problem can be seen and fixed on your own model. Like the post, the file is public: it says so.",
+    ],
+    fixed: [
       "A flat face picked: its thickness box shows at once, with the quick buttons, instead of a moment later - and they no longer jump aside when it comes. A double-click for the whole body still reaches the body.",
       "Quick buttons: under More, Extrude comes second, right after Move (a flat face picked).",
       "Quick buttons: an edge's Move/Rotate button is called Edge (the line at the bottom keeps the whole name).",

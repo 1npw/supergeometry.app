@@ -359,3 +359,45 @@ html[data-inpw-layout="pro"]
   opacity: 0.45;
 }
 
+
+
+/* Inpw: final ribbon consistency */
+
+html[data-inpw-layout="pro"] #sentence .sn-row {
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+html[data-inpw-layout="pro"] #sentence .sn-row::after {
+  display: none;
+  content: none;
+}
+
+html[data-inpw-layout="pro"] #sentence .sn-word.on:not(.sn-subject):not(.sn-slot),
+html[data-inpw-layout="pro"] #sentence .sn-word.opened {
+  color: var(--accent-text, var(--accent));
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+html[data-inpw-layout="pro"] #sentence .sn-line .sn-more {
+  font-size: 14px;
+  opacity: 0.85;
+  bottom: 2px;
+}
+
+html[data-inpw-layout="pro"] .inpw-viewport-button {
+  background: var(--surface, var(--chrome-solid));
+  border-color: var(--line);
+  color: var(--text);
+}
+
+html[data-inpw-layout="pro"] .inpw-viewport-button:hover {
+  background: var(--hover, var(--accent-soft));
+}
+
+html[data-inpw-layout="pro"] .inpw-viewport-button[aria-expanded="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text, var(--accent));
+}

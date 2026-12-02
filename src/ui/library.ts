@@ -15,6 +15,8 @@ export interface LibraryActions {
   tutorial?(): void;
   newProject(): void;
   openFile(): void;
+  importModel?(): void;
+  insertKept?(id: string): void;
   download(id: string): void;
   /** Resolves with the new name (null: kept as it was). */
   rename(id: string, name: string): Promise<string | null>;
@@ -156,7 +158,20 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
     if (!entries.length) newBtn.className = "text-btn";
     head.append(tutBtn);
   }
-  head.append(newBtn, fileBtn, closeBtn);
+  head.append(newBtn, fileBtn);
+
+  if (manager && act.importModel) {
+    const importBtn = el("button", "text-btn", "Import model");
+    importBtn.type = "button";
+    importBtn.title = "Import a model into the current project";
+    importBtn.addEventListener("click", () => {
+      close();
+      act.importModel!();
+    });
+    head.append(importBtn);
+  }
+
+  head.append(closeBtn);
   box.append(head);
   if (opts.welcome) {
     box.append(
@@ -301,8 +316,52 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
     } else pic.innerHTML = icons.body;
     if (isOpen) pic.append(el("span", "library-badge", "Open now"));
     pic.addEventListener("click", () => {
-      close();
-      if (!isOpen) act.open(e.id);
+      if (!manager || isOpen || !act.insertKept) {
+        close();
+        if (!isOpen) act.open(e.id);
+        return;
+      }
+
+      const overlay = el("div", "dialog-back inpw-project-action-back");
+      const dialog = el("div", "dialog inpw-project-action");
+
+      const dismiss = () => overlay.remove();
+
+      dialog.append(
+        el("div", "panel-title", e.name),
+        el("div", "inpw-project-action-description",
+          "What would you like to do with this project?")
+      );
+
+      const resume = el("button", "text-btn primary",
+        "Continue project");
+
+      const insert = el("button", "text-btn",
+        "Insert into current project");
+
+      const cancel = el("button", "text-btn", "Cancel");
+
+      resume.addEventListener("click", () => {
+        dismiss();
+        close();
+        act.open(e.id);
+      });
+
+      insert.addEventListener("click", () => {
+        dismiss();
+        close();
+        act.insertKept!(e.id);
+      });
+
+      cancel.addEventListener("click", dismiss);
+
+      overlay.addEventListener("click", (event) => {
+        if (event.target === overlay) dismiss();
+      });
+
+      dialog.append(resume, insert, cancel);
+      overlay.append(dialog);
+      document.body.append(overlay);
     });
     const info = el("div", "library-info");
     const text = el("div", "library-text");

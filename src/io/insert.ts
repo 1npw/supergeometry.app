@@ -103,8 +103,8 @@ export function sayRounds(app: AppContext, id: string, name: string, before = -1
   setTimeout(look, 400);
 }
 
-export async function insertFile(app: AppContext): Promise<void> {
-  const file = await pickFile(".step,.stp,.stl,.obj,.3mf,.glb,.gltf,.brep,.brp,.fcstd,.ifc,.dxf,.svg,.dwg,.super,.tessel");
+export async function insertFile(app: AppContext, selectedFile?: File): Promise<void> {
+  const file = selectedFile ?? await pickFile(".step,.stp,.stl,.obj,.3mf,.glb,.gltf,.brep,.brp,.fcstd,.ifc,.dxf,.svg,.dwg,.super,.tessel");
   if (!file) return;
   const ext = file.name.split(".").pop()!.toLowerCase();
   try {

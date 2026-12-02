@@ -151,3 +151,36 @@
   }
 }
 
+
+/* Inpw project selection actions */
+
+.inpw-project-action-back {
+  z-index: 10000;
+}
+
+.inpw-project-action {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(380px, calc(100vw - 40px));
+  padding: 20px;
+  box-sizing: border-box;
+  background: var(--chrome-solid);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.inpw-project-action-description {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.inpw-project-action > button {
+  min-height: 48px;
+  width: 100%;
+  border-radius: 8px;
+  white-space: normal;
+}
+

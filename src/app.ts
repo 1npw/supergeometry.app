@@ -2787,6 +2787,8 @@ export class App implements AppContext {
       ...(someoneNew ? { tutorial: () => (this.tutorialAsked(), this.startTutorial()) } : {}),
       newProject: () => void this.newProject(),
       openFile: () => this.open(),
+      importModel: () => void insertFile(this),
+      insertKept: (id) => void this.insertKeptProject(id),
       download: (id) => void this.downloadKept(id),
       remove: (id) => forgetProject(id),
       rename: async (id, current) => {
@@ -2846,6 +2848,35 @@ export class App implements AppContext {
       back.append(box);
       document.body.append(back);
     }, 350);
+  }
+
+  private async insertKeptProject(id: string): Promise<void> {
+    if (id === this.projectId) {
+      this.ui.toast("Cannot insert a project into itself", "error");
+      return;
+    }
+
+    try {
+      const text = await projectText(id);
+      if (!text) {
+        this.ui.toast("That project couldn't be read", "error");
+        return;
+      }
+
+      const doc = parseProject(text);
+      const file = new File(
+        [text],
+        `${doc.name}.super`,
+        { type: "application/json" }
+      );
+
+      await insertFile(this, file);
+    } catch (err) {
+      this.ui.toast(
+        `Could not insert: ${(err as Error).message}`,
+        "error"
+      );
+    }
   }
 
   private async openKept(id: string): Promise<void> {

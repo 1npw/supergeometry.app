@@ -968,6 +968,13 @@ export class Sentence {
 
   /** Is there more of the line out of sight, either way? Its end buttons show only then. */
   private edges(): void {
+    if (document.documentElement.dataset.inpwLayout === "pro") {
+      this.line.classList.remove("sn-compact", "sn-roomy", "sn-more");
+      this.back.classList.remove("show");
+      this.fore.classList.remove("show");
+      this.closedAt = "";
+      return;
+    }
     const r = this.row;
     // Groups that do not all fit close up (a small picture over a small name each, sharing the line evenly) - and open
     // out again once there is room for them as they were.

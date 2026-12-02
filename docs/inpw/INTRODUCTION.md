@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/1npw/supergeometry.app/inpw-pro/public/inpw/startup.webp" width="280" alt="SuperGeometry - Inpw Edition">
+</p>
+
 # SuperGeometry – Inpw Edition
 
 ### Your creativity. Your tools. Your freedom.

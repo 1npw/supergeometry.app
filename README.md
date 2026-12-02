@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/1npw/supergeometry.app/inpw-pro/public/inpw/startup.webp" width="280" alt="SuperGeometry - Inpw Edition">
+</p>
+
 # SuperGeometry – Inpw Edition
 
 ### Your creativity. Your tools. Your freedom.
@@ -232,3 +236,28 @@ AGPL-3.0-or-later: anyone can use, study, change and host it, but modified
 versions offered to the public must stay open source. OpenCascade (via
 `replicad-opencascadejs`) is LGPL-2.1; replicad and three.js are MIT; web-ifc
 (the IFC reader) is MPL-2.0.
+
+
+## SuperGeometry for Android
+
+### Portrait workspace
+
+| Super Splash | Precision sketching | S Pen radial menu |
+|:---:|:---:|:---:|
+| ![](docs/inpw/screenshots/super-splash.png) | ![](docs/inpw/screenshots/precision-sketching.png) | ![](docs/inpw/screenshots/s-pen-radial-menu.png) |
+
+| Advanced sketching | Freeform modeling | Customizable appearance |
+|:---:|:---:|:---:|
+| ![](docs/inpw/screenshots/advanced-sketching.png) | ![](docs/inpw/screenshots/freeform-modeling.png) | ![](docs/inpw/screenshots/warm-studio-customization.png) |
+
+*Actual Android application screenshots captured on a Samsung Galaxy Tab S11.*
+
+
+
+## Make it yours
+
+Choose from nine built-in themes or customize
+individual workspace colors.
+
+[Explore all nine themes](docs/inpw/THEMES.md)
+

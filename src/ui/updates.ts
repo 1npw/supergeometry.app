@@ -31,6 +31,9 @@ export const UPDATES: Update[] = [
       "Freeform: Shell on an open shape that has a Thickness shells the thick body (it shelled the bare sheet). A mirrored shape with a Thickness keeps its wall on the right side when it is stretched afterwards, and the wall keeps its thickness.",
       "Edit Freeform: Thickness or Symmetry turned off in an edit stays off after the project is saved and opened again. Fill Hole keeps the sharp edges. Deleting a face is a step Undo takes back.",
       "Freeform: two faces touching only at a corner are no longer extruded together, and the last edge loop of a ring two faces wide is no longer removed (both left a broken shape without saying so).",
+      "Fillet and Chamfer work in many more places on parts past a plain block. An edge that ends where a round face starts and ends (a boss standing half over a plate's side, a shaft's flat) could not be rounded or bevelled at any size: it now can.",
+      "Fillet and Chamfer: a face's whole outline with inside and outside corners in it (a boss's foot with the plate's own edges) is done, the inside ones and the outside ones one after the other. Edges of the outline that are smooth already (they run into a round made before) are left as they are, and the rest done - it was all refused as too big.",
+      "Fillet and Chamfer: a size exactly a wall's thickness on its rim is made (two sides of a tray were refused, and the other two stopped the geometry engine). A bevel on an edge that ends at a round made before is made. An outline the engine can do edge by edge but not at once is done edge after edge.",
     ],
   },
   {

@@ -2080,7 +2080,9 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       // A freeform: drop the picked cage faces and thicken the rest inward -
       // exact, where shelling its smooth surfaces is unreliable.
       const ff = ctx.freeforms.get(f.body);
-      if (ff && faces.length) {
+      // (Not an open one given a Thickness: its body is the thickened sheet - shelled as any body is. It was
+      // taken for its bare sheet, and a thin sheet with a patch missing came out beside it.)
+      if (ff && faces.length && !ff.feature.thickness) {
         bodies.set(f.body, shellFreeform(ff, faces, Math.abs(f.thickness)));
         ctx.freeforms.delete(f.body);
         return;
@@ -3031,8 +3033,18 @@ function opAffine(op: Extract<Feature, { type: "transform" }>["op"]): Affine | n
 }
 
 /** Shell a freeform: remove the cage quads under the picked faces, thicken the sheet inward. */
+/**
+ * A freeform's cage placed by m. A mirror turns every face over (its points go round the other way): wound back, so
+ * the faces still face out of the shape - a mirrored one's Thickness and Shell went the wrong side.
+ */
+function placedCage<C extends Extract<Feature, { type: "freeform" }>["cage"]>(cage: C, m: Affine): C {
+  const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+  const verts = cage.verts.map((v) => applyAffine(m, v));
+  return det < 0 ? { ...cage, verts, faces: cage.faces.map((f) => [f[0], f[3], f[2], f[1]] as typeof f) } : { ...cage, verts };
+}
+
 function shellFreeform(ff: { feature: Extract<Feature, { type: "freeform" }>; m: Affine }, faces: Face[], t: number): Shape3D {
-  const cage = { ...ff.feature.cage, verts: ff.feature.cage.verts.map((v) => applyAffine(ff.m, v)) };
+  const cage = placedCage(ff.feature.cage, ff.m);
   // Each body face is one cage quad's patch: match by the patch's middle point.
   const sub3 = subdivide(cage, 3);
   const mid = sub3.n / 2;
@@ -3054,9 +3066,28 @@ function shellFreeform(ff: { feature: Extract<Feature, { type: "freeform" }>; m:
 
 /** A freeform's shape with its cage mapped by m (thickness grows with the overall scale). */
 function freeformShape(f: Extract<Feature, { type: "freeform" }>, m: Affine): Shape3D {
-  const cage = { ...f.cage, verts: f.cage.verts.map((v) => applyAffine(m, v)) };
+  const cage = placedCage(f.cage, m);
   const det = Math.abs(m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]));
-  const thicken = f.thickness ? { thickness: f.thickness * Math.cbrt(det || 1), side: f.thickSide ?? "up", round: !!f.thickRound } : undefined;
+  // The wall grows with the scale across it: a sheet that faces mostly one way (a flat one, a shallow dish) by how
+  // far that way is stretched - made longer only, its wall is as thick as it was (it grew with the cube root of the
+  // whole, a quarter thicker for twice as long); one that faces every way, with the overall scale.
+  let grow = Math.cbrt(det || 1);
+  if (f.thickness) {
+    let sum: Vec3 = [0, 0, 0];
+    let all = 0;
+    for (const q of f.cage.faces) {
+      const [p0, p1, p2, p3] = q.map((i) => f.cage.verts[i]);
+      const n = cross(sub(p2, p0), sub(p3, p1));
+      sum = add(sum, n);
+      all += len(n);
+    }
+    if (all > 0 && len(sum) > 0.8 * all) {
+      const n = norm(sum);
+      const across = len([m[0] * n[0] + m[1] * n[1] + m[2] * n[2], m[4] * n[0] + m[5] * n[1] + m[6] * n[2], m[8] * n[0] + m[9] * n[1] + m[10] * n[2]]);
+      if (across > 0) grow = across;
+    }
+  }
+  const thicken = f.thickness ? { thickness: f.thickness * grow, side: f.thickSide ?? "up", round: !!f.thickRound } : undefined;
   return checkedFreeform(cage, thicken);
 }
 

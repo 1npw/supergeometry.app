@@ -50,12 +50,15 @@ export function applyFreeformEdits<T extends Feature>(features: readonly T[]): T
       exprs = {};
       for (const [k, v] of Object.entries(e.exprs ?? {})) if (k.startsWith("patch.follow.")) exprs[k.slice("patch.".length)] = v;
     }
-    patch.set(e.target, { p: { ...(was?.p ?? {}), ...e.patch }, exprs });
+    const p: Record<string, unknown> = { ...(was?.p ?? {}), ...e.patch };
+    // (What it turned off: gone, not what an edit before it had.)
+    for (const k of e.patch.unset ?? []) if ((e.patch as Record<string, unknown>)[k] === undefined) p[k] = undefined;
+    patch.set(e.target, { p: p as FreeformEditFeature["patch"], exprs });
   }
   return features.map((f) => {
     if (f.type !== "freeform" && f.type !== "faceFreeform") return f;
     const m = patch.get(f.id);
-    let out = m ? ({ ...f, ...m.p } as T) : f;
+    let out = m ? ({ ...f, ...m.p, unset: undefined } as T) : f;
     if (m?.p.follow) out = { ...out, exprs: { ...withoutFollow(f.exprs), ...m.exprs } };
     return withFollows(out);
   });
@@ -99,7 +102,7 @@ export function editSummary(features: readonly Feature[], id: string): FreeformL
   }
   if (e.patch.symmetry && !before.symmetry) one("Symmetry");
   if ((e.patch.symmetryMore?.length ?? 0) > (before.symmetryMore?.length ?? 0)) one("Add mirror");
-  if ("thickness" in e.patch && (e.patch.thickness ?? 0) !== (before.thickness ?? 0)) one("Thickness");
+  if (("thickness" in e.patch || e.patch.unset?.includes("thickness")) && (e.patch.thickness ?? 0) !== (before.thickness ?? 0)) one("Thickness");
   return out;
 }
 

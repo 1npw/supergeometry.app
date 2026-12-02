@@ -689,7 +689,13 @@ export interface FreeformEditFeature extends FeatureBase {
   type: "freeformEdit";
   /** The freeform / Freeform Face step it edits. */
   target: string;
-  patch: Partial<Pick<FreeformFeature, "cage" | "surface" | "thickness" | "thickSide" | "thickRound" | "symmetry" | "symmetryMore" | "follow">> & { grid?: number; more?: FaceRef[] };
+  patch: Partial<Pick<FreeformFeature, "cage" | "surface" | "thickness" | "thickSide" | "thickRound" | "symmetry" | "symmetryMore" | "follow">> & {
+    grid?: number;
+    more?: FaceRef[];
+    /** What this edit turned off (Thickness back to none, Symmetry off): named, since a value left out is not saved
+     * at all - and the one from before came back when the project was opened again. */
+    unset?: string[];
+  };
   /** What this edit did (Move face, Turn 2 faces, Add detail…): shown under it in History. */
   log?: FreeformLog;
 }

@@ -956,13 +956,14 @@ export function holeLoops(cage: Cage, chosen: Set<string>): number[][] {
 /** Fill a hole: 4 edges → one quad; an even number above 4 → quads around a new centre point. */
 export function fillLoop(cage: Cage, loop: number[]): Cage | null {
   const n = loop.length;
-  if (n === 4) return { verts: cage.verts, faces: [...cage.faces, [loop[0], loop[1], loop[2], loop[3]]] };
+  const kept = cage.creases?.length ? { creases: cage.creases } : {};
+  if (n === 4) return { verts: cage.verts, faces: [...cage.faces, [loop[0], loop[1], loop[2], loop[3]]], ...kept };
   if (n < 4 || n % 2) return null;
   const c = loop.reduce((s, v) => [s[0] + cage.verts[v][0] / n, s[1] + cage.verts[v][1] / n, s[2] + cage.verts[v][2] / n] as Vec3, [0, 0, 0] as Vec3);
   const ci = cage.verts.length;
   const faces = [...cage.faces];
   for (let k = 0; k < n; k += 2) faces.push([ci, loop[k], loop[(k + 1) % n], loop[(k + 2) % n]]);
-  return { verts: [...cage.verts, c], faces };
+  return { verts: [...cage.verts, c], faces, ...kept };
 }
 
 /**
@@ -1511,6 +1512,9 @@ export function removeEdgeLoop(cage: Cage, a: number, b: number): Cage | null {
   }
   for (const ends of cutAt.values()) if (ends.length === 2) creases.push([ends[0], ends[1]]);
   const out = compact({ verts: cage.verts, faces: [...cage.faces.filter((_, i) => !gone.has(i)), ...made], creases });
+  // (A ring two faces wide: its faces would land on each other, each there twice - not a shape.)
+  const seen = new Set(out.faces.map((f) => [...f].sort((x, y) => x - y).join()));
+  if (seen.size !== out.faces.length) return null;
   return out.faces.length ? out : null;
 }
 
@@ -1652,6 +1656,11 @@ export function extrudeFaces(cage: Cage, faces: number[], dist: number): { cage:
       if (count.get(ekey(a, b)) === 1) walls.push([a, b, copy.get(b)!, copy.get(a)!]);
     }
   }
+  // (Two picked faces touching only at a corner: both their walls would stand on the edge from that corner to its
+  // copy - four faces on one edge, and a solid silently made an open surface. Not done: one at a time does it.)
+  const wallAt = new Map<number, number>();
+  for (const [a2, b2] of walls) for (const v of [a2, b2]) wallAt.set(v, (wallAt.get(v) ?? 0) + 1);
+  for (const n of wallAt.values()) if (n > 2) return null;
   const moved = cage.faces.map((f, i) => (sel.has(i) ? (f.map((v) => copy.get(v)!) as Quad) : f));
   // A border of an open sheet inside the patch: its old points are left with nothing - drop them.
   const out = compact({ verts, faces: [...moved, ...walls] });

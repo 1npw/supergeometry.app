@@ -3038,10 +3038,19 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
  */
 /** A tool is in use (its guide stays until the workspace is pressed; a tapped button's picture, as long). */
 let toolOn = false;
+/**
+ * What the app is worked with now: a finger - or a mouse, or a pen that hovers. By the last press; before any, by
+ * whether the device has a pointer that can rest on things at all.
+ */
+let lastPointer = "";
+const byFinger = (): boolean => (lastPointer ? lastPointer === "touch" : typeof matchMedia === "function" && matchMedia("(hover: none)").matches);
 export function showGuide(key: string | null, name = ""): void {
   toolOn = !!key;
   if (typeof document === "undefined") return;
   hide();
+  // (Only where the app is worked by finger: a mouse, or a pen that hovers, has the picture on the tool's button -
+  // there the guide came up as the tool started and went at the next press: a glimpse of it, no more.)
+  if (!byFinger()) return;
   if (!key || !settings.value.showHints) return;
   const d = demoFor(key, name);
   if (!d) return;
@@ -3070,6 +3079,7 @@ if (typeof document !== "undefined") {
   document.addEventListener(
     "pointerdown",
     (e) => {
+      lastPointer = e.pointerType;
       const el = e.pointerType === "touch" && settings.value.showHints ? buttonAt(e.target) : null;
       tapped = el ? pictureOf(el) : null;
     },

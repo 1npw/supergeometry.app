@@ -3151,31 +3151,43 @@ if (typeof document !== "undefined") {
   // tool just started shows its own - and it stays until the workspace is pressed. (Worked out at the press: the
   // button may be gone by the time the tap has done its work. Shown after it: a tool the tap starts has shown its
   // own guide by then, or put the last one away.)
-  let tapped: { d: { demo: Demo; ms: number }; name: string } | null = null;
+  // (Shown when the finger lifts, not at the click that follows: many buttons do their work as it lifts and are
+  // drawn again - the line at the bottom, a list's tools - and the browser sends no click to a button that is no
+  // longer there. Those buttons showed no picture on a phone.)
+  let tapped: { d: { demo: Demo; ms: number }; name: string; id: number; x: number; y: number; at: number } | null = null;
   document.addEventListener(
     "pointerdown",
     (e) => {
       lastPointer = e.pointerType;
       const el = e.pointerType === "touch" && settings.value.showHints ? buttonAt(e.target) : null;
-      tapped = el ? pictureOf(el) : null;
+      const pic = el ? pictureOf(el) : null;
+      tapped = pic ? { ...pic, id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now() } : null;
     },
     true,
   );
   document.addEventListener(
-    "click",
-    () => {
+    "pointerup",
+    (e) => {
       const t = tapped;
+      if (!t || e.pointerId !== t.id) return;
       tapped = null;
-      if (!t) return;
+      // (A tap: lifted where it was pressed, and soon. A press held, or slid along a list, is not one.)
+      if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 14 || performance.now() - t.at > 700) return;
       window.setTimeout(() => {
         if (!settings.value.showHints) return;
-        hide();
-        guide = true;
-        show(t.d, t.name, (w) => [Math.max(8, (window.innerWidth - w) / 2), 58], () => guide, true);
-      }, 40);
+        try {
+          hide();
+          guide = true;
+          show(t.d, t.name, (w) => [Math.max(8, (window.innerWidth - w) / 2), 58], () => guide, true);
+        } catch (err) {
+          console.warn("video guide", err);
+          hide();
+        }
+      }, 70);
     },
     true,
   );
+  document.addEventListener("pointercancel", () => (tapped = null), true);
   document.addEventListener(
     "pointerover",
     (e) => {

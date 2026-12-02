@@ -3881,12 +3881,121 @@ export class ThickenOp extends FeatureOp<ThickenFeature> {
     if (!existing) this.startValue = { path: "thickness", value: start, left: 6 };
     this.surface = existing ? !existing.faces?.length : !faces.length && !!app.view.bodyList.find((b) => b.id === body)?.openEdges?.length;
     if (!this.surface) {
-      this.slots = [facesSlot(app, "Faces", () => this.feature.faces ?? [], (f) => (this.feature.faces = f.filter((r) => r.body === this.feature.body)))];
+      this.slots = [
+        facesSlot(app, "Faces", () => this.feature.faces ?? [], (f) => {
+          this.feature.faces = f.filter((r) => r.body === this.feature.body);
+          for (const r of this.feature.faces) this.keep(r);
+        }),
+      ];
       this.active = 0;
+    }
+    // (A step made before, opened again: the body shown has the slab on it already - its faces as they were are
+    // not there to keep, and the outline is of what the step made instead.)
+    if (!existing) {
+      if (this.surface) (app.view.body(body)?.faces ?? []).forEach((_, i) => this.keepFace(`all:${i}`, body, i));
+      else for (const r of faces) this.keep(r);
     }
   }
 
+  /** The picked faces as they were before the step, by where they are: each one's outline, and the way out of the face at each of its points. */
+  private kept = new Map<string, { pts: number[]; nrm: number[] }>();
+  private keyOf = (r: FaceRef) => `${r.center.map((v) => v.toFixed(3))}|${r.normal.map((v) => v.toFixed(3))}`;
+
+  private keep(r: FaceRef): void {
+    const key = this.keyOf(r);
+    if (this.kept.has(key)) return;
+    const i = faceIndexOf(this.app, r);
+    if (i !== null) this.keepFace(key, r.body, i);
+  }
+
+  private keepFace(key: string, body: string, face: number): void {
+    const m = this.app.view.body(body);
+    const info = m?.faces[face];
+    const g = m?.faceGroups.find((x) => x.face === face);
+    if (!m || !info || !g) return;
+    const pts = faceOutline(this.app, body, face);
+    if (!pts.length || pts.length > 60000) return;
+    const nrm: number[] = [];
+    if (info.type === "PLANE") for (let k = 0; k < pts.length; k += 3) nrm.push(...info.normal);
+    else {
+      // A curved face: the way out at each point of its outline is the face's own there - that of the nearest
+      // corner of its triangles (the outline runs along them).
+      const vs = [...new Set(Array.from({ length: g.count }, (_, k) => m.indices[g.start + k]))];
+      for (let k = 0; k < pts.length; k += 3) {
+        let best = -1;
+        let bd = Infinity;
+        for (const v of vs) {
+          const d = (m.positions[3 * v] - pts[k]) ** 2 + (m.positions[3 * v + 1] - pts[k + 1]) ** 2 + (m.positions[3 * v + 2] - pts[k + 2]) ** 2;
+          if (d < bd) [bd, best] = [d, v];
+        }
+        nrm.push(m.normals[3 * best], m.normals[3 * best + 1], m.normals[3 * best + 2]);
+      }
+    }
+    this.kept.set(key, { pts, nrm });
+  }
+
+  /** What this step makes, outlined in dashed yellow while the tool is open: the slab added (or the pocket cut), so it is told from the body it stands on. */
+  private outline: Ghost | null = null;
+  private outlined = "";
+
+  /**
+   * Drawn again when what it shows is another thing (asked each time the guide text is set: after every preview,
+   * and every change of the window). The picked faces' outlines where they were, the same outlines the thickness
+   * away, and lines between the two at their corners: the slab, whether or not its sides run on flush from the
+   * body's (joined to a block's top, nothing of the result says where the block ended).
+   */
+  private showOutline(): void {
+    const view = this.app.view;
+    const f = this.feature;
+    const id = f.newBody && !this.surface ? f.id : f.body;
+    const m = view.body(id);
+    const mine = this.surface ? [...this.kept.values()] : (f.faces ?? []).map((r) => this.kept.get(this.keyOf(r))).filter((x): x is { pts: number[]; nrm: number[] } => !!x);
+    const key = this.error ? "" : mine.length ? `faces:${mine.length}:${f.thickness}:${!!f.both}` : m ? `made:${id}:${m.key}` : "";
+    if (key === this.outlined) return;
+    this.outlined = key;
+    this.outline?.dispose();
+    this.outline = null;
+    if (!key) return;
+    const segs: number[] = [];
+    if (mine.length) {
+      const t = f.thickness;
+      for (const { pts, nrm } of mine) {
+        // (Both sides: half each way, and no line where the surface is.)
+        const ways = this.surface && f.both ? [t / 2, -t / 2] : [t];
+        if (ways.length === 1) segs.push(...pts);
+        const at = (k: number, d: number): Vec3 => [pts[k] + nrm[k] * d, pts[k + 1] + nrm[k + 1] * d, pts[k + 2] + nrm[k + 2] * d];
+        for (const d of ways) for (let k = 0; k < pts.length; k += 3) segs.push(...at(k, d));
+        // Between the two, at the outline's corners (a round one: every so often).
+        const [from, to] = ways.length === 2 ? [ways[1], ways[0]] : [0, t];
+        const n = pts.length / 6;
+        for (let e = 0; e < n; e++) {
+          const k = e * 6;
+          const before = e > 0 ? [pts[k] - pts[k - 6], pts[k + 1] - pts[k - 5], pts[k + 2] - pts[k - 4]] : null;
+          const now = [pts[k + 3] - pts[k], pts[k + 4] - pts[k + 1], pts[k + 5] - pts[k + 2]];
+          const turn = before ? (before[0] * now[0] + before[1] * now[1] + before[2] * now[2]) / (Math.hypot(...before) * Math.hypot(...now) || 1) : -1;
+          if (turn < 0.9 || e % 12 === 0) segs.push(...at(k, from), ...at(k, to));
+        }
+      }
+    } else if (m) {
+      // The faces this step made (all of them, where the body is its own: a surface made solid, a slab apart).
+      const whole = this.surface || !!f.newBody;
+      const edges = new Set<number>();
+      m.faces.forEach((face, i) => {
+        if (whole || face.step === f.id) for (const e of edgesOfFace(this.app, id, i)) edges.add(e);
+      });
+      for (const g of m.edgeGroups) if (edges.has(g.edge)) for (let k = g.start * 3; k < (g.start + g.count) * 3; k++) segs.push(m.edgePositions[k]);
+    }
+    if (segs.length) this.outline = new Ghost(view, segs);
+  }
+
+  exit(): void {
+    this.outline?.dispose();
+    this.outline = null;
+    super.exit();
+  }
+
   protected hint(): string {
+    this.showOutline();
     if (this.surface) return "Type how thick the surface becomes: a solid. A negative thickness goes the other way; Both sides, half each way.";
     return this.feature.faces?.length ? "A slab that thick is added on the faces. A negative thickness cuts it into the body. Tap more faces to add them." : "Tap the faces to thicken.";
   }

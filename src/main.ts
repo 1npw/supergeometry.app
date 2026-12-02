@@ -55,3 +55,6 @@ initTimeline();
 
 import { initPenDebug } from "./inpw/penDebug";
 initPenDebug();
+
+import { initPenMode } from "./inpw/pen/penMode";
+initPenMode();

@@ -1,3 +1,13 @@
+
+import {
+  openRadial,
+  type RadialItem
+} from "../inpw/pen/radial";
+
+import {
+  setPenCollapsed
+} from "../inpw/pen/penMode";
+
 // The sentence bar: the app worked by finishing a sentence.
 //
 // One line at the bottom of the screen always says where things stand, and it
@@ -224,6 +234,17 @@ const SK_GROUPS: { id: string; label: string; icon: IconName; tools: string[] }[
 
 export class Sentence {
   private readonly root = el("div", "");
+
+  private readonly penWheelListener = (() => {
+    window.addEventListener("inpw-pen-wheel", event => {
+      const { x, y } = (event as CustomEvent).detail;
+      this.openPenWheel(x, y);
+    });
+
+    return true;
+  })();
+
+
   private readonly sheet = el("div", "sn-sheet");
   /** What the sentence is about (the pick, the tool at work): a tag over the line's start, so the line itself keeps all its room for what is offered. */
   private readonly tag = el("div", "sn-tag");
@@ -1091,6 +1112,79 @@ export class Sentence {
   }
 
   /** A word tapped: it opens what it holds, takes a number, or does what it says. */
+
+  private openPenWheel(x: number, y: number): void {
+    const b = this.built;
+    if (!b) return;
+
+    const convert = (w: Word): RadialItem => {
+      const item: RadialItem = {
+        label: w.label,
+        icon: w.icon ? icons[w.icon] : undefined,
+        disabled: !!w.soon || !!w.off
+      };
+
+      const children = [
+        ...(w.kids ?? []),
+        ...(w.rest ?? [])
+      ];
+
+      if (children.length) {
+        item.children = children.map(convert);
+      } else {
+        item.action = () => {
+          if (w.value) {
+            setPenCollapsed(false);
+          }
+
+          const button = this.wordEl(w);
+          this.tap(w, button);
+        };
+      }
+
+      return item;
+    };
+
+    const items = b.words
+      .filter(w => !w.quiet)
+      .map(convert);
+
+    const extra = this.beyond(b);
+
+    if (extra.length) {
+      items.push({
+        label: "More",
+        icon: icons.grid,
+        children: extra.flatMap(g =>
+          g.words.map(convert)
+        )
+      });
+    }
+
+    if (b.done) {
+      items.push({
+        label: b.done.label,
+        action: () => this.finish(b.done!.run)
+      });
+    }
+
+    if (b.cancel) {
+      items.push({
+        label: b.cancel.label,
+        action: () => this.finish(b.cancel!.run)
+      });
+    }
+
+    if (b.exit) {
+      items.push({
+        label: b.exit.label,
+        action: () => this.finish(b.exit!.run)
+      });
+    }
+
+    openRadial(x, y, items);
+  }
+
   private tap(w: Word, d: HTMLElement): void {
     if (w.soon) return;
     if (w.off) return void (buzz(), this.host.ui.toast(w.off));

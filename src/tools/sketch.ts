@@ -7723,10 +7723,29 @@ export class SketchTool implements Tool {
     } else at = [(l1.a[0] + l1.b[0] + l2.a[0] + l2.b[0]) / 4, (l1.a[1] + l1.b[1] + l2.a[1] + l2.b[1]) / 4];
     const deg = this.angleBetween(l1.id, l2.id);
     const w = sketchToWorld(this.plane, at, 0.02).toArray() as Vec3;
+    // Where the lines meet is a point of its own - the two ends joined there, to pick and to drag: the box stands
+    // off it, on the outside of the corner (away from the two lines: between them is where the arrows that move
+    // them stand), not on top of it.
+    let away: Vec3 | undefined;
+    if (Math.abs(cr) > 1e-9 * L1 * L2) {
+      const far = (l: typeof l1): Vec2 => (Math.hypot(l.a[0] - at[0], l.a[1] - at[1]) > Math.hypot(l.b[0] - at[0], l.b[1] - at[1]) ? l.a : l.b);
+      const to = (q: Vec2): Vec2 => {
+        const d = Math.hypot(q[0] - at[0], q[1] - at[1]) || 1;
+        return [(q[0] - at[0]) / d, (q[1] - at[1]) / d];
+      };
+      const [u1, u2] = [to(far(l1)), to(far(l2))];
+      let b: Vec2 = [u1[0] + u2[0], u1[1] + u2[1]];
+      // (One line straight on from the other: to one side of them.)
+      if (Math.hypot(...b) < 1e-6) b = [-u1[1], u1[0]];
+      const n = Math.hypot(...b);
+      const tip = sketchToWorld(this.plane, [at[0] - b[0] / n, at[1] - b[1] / n], 0.02).toArray() as Vec3;
+      away = [tip[0] - w[0], tip[1] - w[1], tip[2] - w[2]];
+    }
     this.angleDim = new DimWidget(this.app.view, {
       value: deg,
       angle: true,
       noLine: true,
+      ...(away ? { boxAt: "beyond" as const, dir: away, boxGap: 16 } : {}),
       // A variable or a sum typed ("tilt", "90-a") stays: the angle follows it.
       onInput: (v, text) => this.setLinesAngle(l1.id, l2.id, v, text && isExpression(text) ? text : undefined),
       // Enter on the angle as it stands keeps it too: the box tapped and Enter pressed with nothing typed over it

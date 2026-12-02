@@ -33,6 +33,7 @@ export const UPDATES: Update[] = [
     fixed: [
       "Video guide on a phone: a small strip at the top, to the left of the view cube (it stood over the cube and its buttons). Any button tapped that has a picture shows it there; words too long for the strip are shown a page at a time; it steps aside while File, Items, History or More is open. The X in its corner switches the video guide off; More > Video guide brings it back.",
       "Sketch: a regular line picked is yellow and whole; only a construction line picked is dashed (both were dashed, and could not be told apart when picked together).",
+      "Sketch: two lines picked that meet - the angle box stands just outside the corner, not on the point where they join (it covered the point, which could not be picked or dragged).",
       "A tap with a pen or a finger that slips a little while pressing still picks what is under it (it turned the view instead, and nothing was picked).",
       "Freeform: a new shape put in place with its arrows keeps them when you let go, to move it again (they went after the first move). Tap the shape to go on to its points, edges and faces.",
       "A new project no longer updates the app by itself when a newer version is out (the page reloaded a moment into the project): More > Update is marked NEW, as at any other time.",

@@ -219,7 +219,9 @@ export class QuickActions {
     // The two patterns are one button, Pattern: its two kinds open in the card (one place in the list, not two).
     const pats = rest.filter((r) => r.id === "patl" || r.id === "patc");
     if (pats.length === 2) {
-      rest.splice(rest.indexOf(pats[0]), 1, { id: "pattern", label: "Pattern", icon: pats[0].icon, children: pats });
+      // (Its two kinds by their own names - both were "Pattern" once the button's name was shortened.)
+      const named = pats.map((p) => ({ ...p, label: p.id === "patl" ? "Linear" : "Circular" }));
+      rest.splice(rest.indexOf(pats[0]), 1, { id: "pattern", label: "Pattern", icon: pats[0].icon, children: named });
       rest.splice(rest.indexOf(pats[1]), 1);
     }
     // Each in its place (a sort that keeps the order of those it has no place for).
@@ -295,7 +297,8 @@ export class QuickActions {
     let chosen: string | null = null;
     const close = () => {
       chosen = null;
-      if (rest.length) grid.replaceChildren(...rest.map(restButton));
+      // (Back from a tool's kinds: the tools again as More shows them - in their groups.)
+      if (rest.length) grid.replaceChildren(...grouped());
       else grid.hidden = true;
       fitNames(grid);
       this.layout();

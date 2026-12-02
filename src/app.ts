@@ -65,7 +65,7 @@ import { Timelapse } from "./ui/timelapse";
 import { fileFreshBodies } from "./doc/insertProject";
 import { Sentence } from "./ui/sentence";
 import { Ghost } from "./tools/ghost";
-import "./ui/toolDemo";
+import { showGuide } from "./ui/toolDemo";
 import { ADDED, REMOVED } from "./tools/changeOutline";
 import { arrangement, drawnRegions, materialRegions } from "./sketch/regions";
 import { evaluate, setUnits, setVariables, fmtLen, toDisplay, trim } from "./units";
@@ -545,6 +545,12 @@ export class App implements AppContext {
       if (document.getElementById("items")?.classList.contains("open")) this.items.toggle(false);
     }
     next.enter?.();
+    // The video guide: the tool just started, acted out at the top of the screen (More > Video guide), until the
+    // workspace is pressed. None for the tool that only picks.
+    {
+      const key = next === this.selectTool ? null : guideKeyOf(next);
+      showGuide(key, key ? ((next as { feature?: { name?: string } }).feature?.name ?? "").replace(/\s*\d+$/, "") : "");
+    }
     this.updateUndo();
     // Leaving an operation drops its preview.
     if (leavingOp && next === this.selectTool) void this.regenerate();
@@ -3277,4 +3283,43 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 /** A made file to the device: see io/save.ts (Android's "Save to" window where the browser has it, else a download). */
 function download(blob: Blob, name: string): void {
   saveFile(blob, name);
+}
+
+/**
+ * Which tool a tool in use is, as its button names it (the video guide's pictures go by those names): a step's
+ * tool by the step it makes - the kind of boolean, of move, of plane - and any other by its own id.
+ */
+function guideKeyOf(tool: Tool): string | null {
+  const f = (tool as { feature?: Record<string, unknown> }).feature;
+  const id = (tool as { id?: string }).id ?? "";
+  if (!f) return id === "freeform" ? "editFreeform" : id || null;
+  const op = f.op as { kind?: string } | string | undefined;
+  switch (f.type) {
+    case "boolean":
+      return typeof op === "string" ? op : "union";
+    case "transform": {
+      const kind = typeof op === "object" ? (op.kind ?? "move") : "move";
+      return f.copy && kind === "move" ? "copy" : kind === "scaleXYZ" ? "scale" : kind;
+    }
+    case "plane":
+      return typeof f.kind === "string" ? f.kind : "offset";
+    case "axis":
+      return typeof f.kind === "string" ? ({ face: "axisFace", edge: "axisEdge", round: "axisRound", points: "axis2pt", planes: "axisPlanes" }[f.kind] ?? "axis2pt") : "axis2pt";
+    case "fill":
+      return "fillNetwork";
+    case "replaceFace":
+      return "replace";
+    case "imprint":
+      return "proje";
+    case "scaleFace":
+      return "scale";
+    case "thicken":
+      return "thick";
+    case "moveFace":
+      return f.vertex ? "moveVertex" : f.edge ? "moveEdge" : "moveFace";
+    case "extrude":
+      return (f.source as { kind?: string } | undefined)?.kind === "face" && f.mode !== "new" ? "offsetFace" : "extrude";
+    default:
+      return typeof f.type === "string" ? f.type : id || null;
+  }
 }

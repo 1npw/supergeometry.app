@@ -53,8 +53,6 @@ export interface Settings {
    * Add and Cut). Off: none are shown, and the line at the bottom is where the tools are.
    */
   quickButtons: boolean;
-  /** Tool animations: the pointer resting on a tool brings up a small window showing what it does (ui/toolDemo.ts). */
-  toolDemos: boolean;
   /** The guide text (what to tap next) - switched in More. */
   showHints: boolean;
   /** Offline mode: the app's files are kept on this device (More → Offline mode). */
@@ -211,7 +209,6 @@ const DEFAULTS: Settings = {
   // On by default, on a computer too (its keyboard types into the box as ever, the pad open beside it).
   numpad: true,
   quickButtons: true,
-  toolDemos: true,
   showHints: true,
   offline: false,
   sentence: true,

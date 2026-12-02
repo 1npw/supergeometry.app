@@ -170,7 +170,7 @@ line at the bottom alone: every one of those tools is on it too.
 **Right edge** - **Fit**, **Display** (shaded, wireframe, X-ray; zebra
 stripes, a curvature map and, for printing, an **Overhang check** that turns
 the faces needing support red) and
-**Tool animations**: rest the pointer on a tool - on the line at the bottom, in its lists, or on the round buttons beside a pick - and a small window shows a few seconds of what it does on a tiny part (green: added, red: taken away). Settings > Tool animations switches them off.
+**Video guide**: rest the pointer on a tool - on the line at the bottom, in its lists, or on the round buttons beside a pick - and a small window acts out what it does on a tiny part: a pointer taps and drags what you would, the steps in words under it (green: added, red: taken away, yellow: picked). A tool just started shows the same at the top of the screen until you press the workspace; on a phone or tablet that is where it shows. It takes the place of the guide text; More > Video guide switches it off.
 
 **Settings**: one sheet with Units & grid, Snapping, Appearance and (with a
 mouse) Mouse, each row saying how it is set now, then the two switches:

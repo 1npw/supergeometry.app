@@ -198,6 +198,12 @@ export class QuickActions {
     // On the model: Delete beside them, and a last button that opens every other tool the pick has. The few most likely
     // stay the row; the rest come up under it only when asked for, so nothing is crowded.
     const usable = (it: ToolItem | undefined): it is ToolItem => !!it && !it.disabled && !!it.run;
+    // An edge: Move/Rotate Edge in the row, first - then More, then Delete. (A curved edge, or several picked: it
+    // cannot be moved so, and the row is More and Delete.)
+    if (!free && kind === "edge") {
+      const mv = byId.get("move");
+      if (usable(mv)) picked.push(mv);
+    }
     const del = [byId.get("delete"), byId.get("deleteBody")].find(usable);
     const row = del && !picked.includes(del) ? [...picked, del] : picked;
     const rest: ToolItem[] = [];

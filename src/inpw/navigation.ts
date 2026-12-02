@@ -63,7 +63,7 @@ export function initNavigation(): void {
   function syncLayout(): void {
     const pro = root.dataset.inpwLayout === "pro";
 
-    brand.hidden = pro;
+    if (brand) brand.hidden = pro;
     logo.hidden = !pro;
 
     if (pro) {

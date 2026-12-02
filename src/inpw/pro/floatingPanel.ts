@@ -2,8 +2,9 @@ import { getLayout } from "./layout";
 import "./floatingPanel.css";
 
 export function initFloatingPanel(): void {
-  const panel = document.getElementById("items");
-  if (!panel || document.getElementById("inpw-items-handle")) return;
+  const element = document.getElementById("items");
+  if (!element || document.getElementById("inpw-items-handle")) return;
+  const panel: HTMLElement = element;
 
   const header = document.createElement("div");
   header.id = "inpw-items-handle";

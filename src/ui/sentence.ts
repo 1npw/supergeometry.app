@@ -238,24 +238,6 @@ const SK_GROUPS: { id: string; label: string; icon: IconName; tools: string[] }[
 export class Sentence {
   private readonly root = el("div", "");
 
-  private readonly viewportMenuListener = (() => {
-    window.addEventListener(
-      "inpw-close-sentence-menu",
-      () => this.close()
-    );
-    return true;
-  })();
-
-  private readonly penWheelListener = (() => {
-    window.addEventListener("inpw-pen-wheel", event => {
-      const { x, y } = (event as CustomEvent).detail;
-      this.openPenWheel(x, y);
-    });
-
-    return true;
-  })();
-
-
   private readonly sheet = el("div", "sn-sheet");
   /** What the sentence is about (the pick, the tool at work): a tag over the line's start, so the line itself keeps all its room for what is offered. */
   private readonly tag = el("div", "sn-tag");
@@ -283,6 +265,17 @@ export class Sentence {
   private lastPick = "";
 
   constructor(private readonly host: SentenceHost) {
+
+    window.addEventListener(
+      "inpw-close-sentence-menu",
+      () => this.close()
+    );
+
+    window.addEventListener("inpw-pen-wheel", event => {
+      const { x, y } = (event as CustomEvent).detail;
+      this.openPenWheel(x, y);
+    });
+
     this.root.id = "sentence";
     this.root.hidden = true;
     this.back.innerHTML = this.fore.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';

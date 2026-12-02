@@ -2,10 +2,12 @@ import { getLayout } from "./layout";
 import "./viewportMenus.css";
 
 export function initViewportMenus(): void {
-  const inspect = document.getElementById("left-col");
-  const view = document.getElementById("right-col");
+  const inspectElement = document.getElementById("left-col");
+  const viewElement = document.getElementById("right-col");
 
-  if (!inspect || !view) return;
+  if (!inspectElement || !viewElement) return;
+  const inspect: HTMLElement = inspectElement;
+  const view: HTMLElement = viewElement;
   if (document.getElementById("inpw-viewport-menus")) return;
 
   const host = document.createElement("div");

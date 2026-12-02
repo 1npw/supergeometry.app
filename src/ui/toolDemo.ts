@@ -2571,6 +2571,62 @@ Object.assign(DEMOS, {
       pts.forEach((q) => spot(s, q));
     }
   },
+  // ---------------------------------------------------------------- the buttons at the sides of the screen
+  "ui-fit": (t: number, s: Scene) => {
+    // The model small and off to one side; Fit, and it is in the middle, as big as the window lets it be.
+    say(s, t, 0, "Fit: the view moves and zooms until the whole model fills the screen.");
+    const k = span(t, 0.3, 0.7);
+    const f = lerp(0.32, 1, k);
+    s.moved(
+      (q) => add(mul(q, f), add(mul(RIGHT, -17 * (1 - k)), mul(UP, 11 * (1 - k)))),
+      () => {
+        ground(s, 22);
+        s.box([-13, -9, 0], [13, 9, 9], GREY);
+        s.cyl([0, 0], 5, 9, 17, GREY);
+      },
+    );
+  },
+  "ui-display": (t: number, s: Scene) => {
+    ground(s);
+    // One part, shown the three ways in turn.
+    const mode = t < 0.34 ? 0 : t < 0.67 ? 1 : 2;
+    say(s, t, 0, "Shaded: solid faces, as the part is.");
+    say(s, t, 0.34, "Wireframe: the edges only.");
+    say(s, t, 0.67, "X-Ray: see-through, with what is behind showing.");
+    const look = mode === 0 ? {} : { alpha: mode === 1 ? 0 : 0.3, edge: false };
+    if (mode !== 1) {
+      s.box([-12, -8, 0], [12, 8, 10], GREY, look);
+      s.cyl([0, 0], 5, 10, 18, GREY, look);
+    }
+    if (mode) {
+      const c = "#dfe4ec";
+      const [lo, hi] = [rect(-12, -8, 12, 8, 0), rect(-12, -8, 12, 8, 10)];
+      s.path(lo, c, false, true, 1.5, 6);
+      s.path(hi, c, false, true, 1.5, 6);
+      for (let i = 0; i < 4; i++) s.line(lo[i], hi[i], c, false, 1.5, 6);
+      s.path(circle([0, 0], 5, 10, 28), c, false, true, 1.5, 6);
+      s.path(circle([0, 0], 5, 18, 28), c, false, true, 1.5, 6);
+      const side = mul(unit(cross(EYE, [0, 0, 1])), 5);
+      for (const k of [1, -1]) s.line([side[0] * k, side[1] * k, 10], [side[0] * k, side[1] * k, 18], c, false, 1.5, 6);
+    }
+    s.text([0, 0, 26], ["Shaded", "Wireframe", "X-Ray"][mode]);
+  },
+  "ui-settings": (t: number, s: Scene) => {
+    // A card of switches facing us, flipped one after another.
+    say(s, t, 0, "Settings: switches for the quick buttons, the number pad on screen and the variables.");
+    const at = (x: number, y: number): V => add([0, 0, 8], add(mul(RIGHT, x), mul(UP, y)));
+    const box = (x0: number, y0: number, x1: number, y1: number): V[] => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+    s.face(box(-22, -12, 22, 13), "#2b2e35", { flat: true, layer: -1 });
+    const h = new Hand(s, t);
+    const rows = [7, 0, -7];
+    const on = [h.tap(0.1, 0.26, at(14, 7)), !h.tap(0.36, 0.52, at(14, 0)), h.tap(0.62, 0.78, at(14, -7))];
+    h.away(0.86);
+    rows.forEach((y, i) => {
+      s.face(box(-18, y - 1, -18 + [20, 24, 16][i], y + 1), "#8b93a1", { flat: true, layer: 1, edge: false });
+      s.face(box(10, y - 2.2, 18, y + 2.2), on[i] ? ADD : "#565b65", { flat: true, layer: 1 });
+      s.face(circle([0, 0], 1.7, 0, 14).map((q) => at((on[i] ? 16 : 12) + q[0], y + q[1])), "#ffffff", { flat: true, layer: 2 });
+    });
+  },
   "fe-up": thickSide(1, 0),
   "fe-down": thickSide(0, 1),
   "fe-both": thickSide(1, 1),
@@ -2598,6 +2654,10 @@ const SAME: Record<string, string> = {
   "fe-sharp2": "fe-sharp",
   "fe-rmloop2": "fe-rmloop",
   "sk-pattern": "sk-patternLinear",
+  "ui-isolate": "isolate",
+  "ui-section": "section",
+  "ui-measure": "measure",
+  "ui-gear": "ui-settings",
   "sk-constraints": "sk-c-horizontal",
   "fe-u": "fe-scale",
 };
@@ -2802,12 +2862,14 @@ if (typeof document !== "undefined") {
     "pointerover",
     (e) => {
       if (e.pointerType === "touch" || !settings.value.showHints) return;
-      const el = (e.target as Element | null)?.closest?.<HTMLElement>(".sn-word[data-key], .quick-action[data-tool], [data-demo]") ?? null;
+      const el = (e.target as Element | null)?.closest?.<HTMLElement>(".sn-word[data-key], .quick-action[data-tool], [data-demo], #left-col [data-left], #right-col [data-right]") ?? null;
       if (el === over) return;
       // (Off a button: its picture goes; the guide of a tool in use stays until the workspace is pressed.)
       if (!el) return void (over && hide());
-      const name = el.getAttribute("aria-label") ?? (el as HTMLElement & { word?: { label?: string } }).word?.label ?? "";
-      const d = demoFor(el.dataset.tool ?? el.dataset.demo ?? el.dataset.key ?? "", name);
+      const name = el.getAttribute("aria-label") ?? (el as HTMLElement & { word?: { label?: string } }).word?.label ?? ((el.dataset.left ?? el.dataset.right) ? el.title.replace(/ ?[(:].*$/, "") : "");
+      // (A button at the side of the screen - Isolate, Fit, Display - by its own id, whatever tool is in use.)
+      const side = el.dataset.left ?? el.dataset.right;
+      const d = side ? (DEMOS[SAME[`ui-${side}`] ?? `ui-${side}`] ? { demo: DEMOS[SAME[`ui-${side}`] ?? `ui-${side}`], ms: 0 } : null) : demoFor(el.dataset.tool ?? el.dataset.demo ?? el.dataset.key ?? "", name);
       if (!d) return void (over && hide());
       hide();
       over = el;

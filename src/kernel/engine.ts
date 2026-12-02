@@ -74,9 +74,11 @@ import { useReleases } from "./release";
 import { areaProperties, measureArea as trueArea, measureVolume, normalOnEdge, quickVolume, roughVolume, surfaceAt, volumeProperties } from "./ocFree";
 import { binarySTL, faceTriangles, meshEdgeLines, meshFaces, meshOff, type FaceMesh } from "./meshing";
 import { loftInLine } from "./loftAlign";
+import { edgesAlong, seamsAway } from "./seam";
 import { railLoft } from "./loftRails";
 import { edgeOrigins, edgeSteps, faceAliases, faceOrigins, faceSteps, inheritTags, movedTags, oldEdgeSteps, sameSteps, seamEdges, setOrigins, tagBody, type OriginOf } from "./provenance";
-import { closestOnEntity } from "../sketch/regions";
+import { arrangement, closestOnEntity, onPlane, regionRef } from "../sketch/regions";
+import { isLoop, LOOP, loopKeyLines, loopParent, loopPlanes } from "../sketch/loopPlanes";
 
 import { coneOf, cylinderOf, deleteFace,
  deleteFaces as deleteBodyFaces, editNotes, freeformFace, sameSizesAgain, sheetFace, sheetFaces, hasBlends, inFlatFace, looseBox, offsetFace, onFace as pointOnFace, planeOf, replaceFacePlane, SIDES_MEET, sizeOf, unify } from "./faceEdit";
@@ -260,6 +262,13 @@ let drawingCache: CacheEntry[] = [];
 let alsoCache: CacheEntry[] = [];
 /** A rebuild ended by Stop part way: the steps it had built, kept for when it is asked again. */
 let partCache: CacheEntry[] = [];
+/**
+ * The project's last few versions as built (before `cache`'s): Undo and Redo go back to one of them, and its steps
+ * are found here as they were - not built again from the step that was changed on (an early step's change undone
+ * rebuilt every step after it). A few only: each holds the bodies its steps made.
+ */
+let pastCaches: CacheEntry[][] = [];
+const PAST_VERSIONS = 4;
 
 /**
  * Stop asked for (the page's Stop), for the rebuild with this id: it ends before its next step, keeping what it
@@ -331,6 +340,14 @@ const crashed = new Map<string, string>();
  */
 let refusedIds = new Set<string>();
 /**
+ * Of those, the ones refused for never coming back: a round or a bevel the kernel went on working at for a minute
+ * with no end (a shelled freeform's thin rim rounded 1: fifteen minutes and no answer; nothing can stop the kernel
+ * inside a step, so the page puts a new engine in its place - see client.ts). Said as that.
+ */
+let stuckIds = new Set<string>();
+const STUCK_TEXT = "This step did not finish: the geometry engine kept working on it with no end. Try another size, or fewer edges at once - or delete it";
+const isRefusal = (text: string | undefined): boolean => text === FAULT_TEXT || text === STUCK_TEXT;
+/**
  * Steps the engine broke down on once. The first time may be the engine's
  * memory having filled up over a long session (it never gives any back), so
  * the step gets a second go on the fresh engine; only if that breaks too is it the step.
@@ -349,7 +366,7 @@ export function isFault(err: unknown): boolean {
   // (A step refused for breaking the engine down before: its words say "out of memory", and were taken for the engine
   // breaking down again - the refusal itself blamed, the engine loaded afresh and the rebuild run again, till it gave
   // up and every body was gone from the screen.)
-  if (err instanceof Error && err.message === FAULT_TEXT) return false;
+  if (err instanceof Error && isRefusal(err.message)) return false;
   if (typeof WebAssembly !== "undefined" && err instanceof WebAssembly.RuntimeError) return true;
   const text = err instanceof Error ? `${err.name} ${err.message}` : typeof err === "string" ? err : "";
   return /memory access out of bounds|out of memory|unreachable|table index is out of bounds|null function or function signature mismatch|Aborted\(|Maximum call stack|Expected null or instance of|Cannot pass deleted object|BindingError/i.test(text);
@@ -359,11 +376,13 @@ export function isFault(err: unknown): boolean {
 export function resetKernel(): void {
   cache = [];
   savedCache = [];
+  pastCaches = [];
   drawingCache = [];
   partCache = [];
   lastBodies = new Map();
   importCache.clear();
   sketchWas.clear();
+  loopsWas.clear();
 }
 
 /**
@@ -994,9 +1013,10 @@ const PRINT_ANGLE = 0.05;
 /** The most triangles a body's print mesh has, where a coarser one will do (what the app takes back in: 250 000). */
 const PRINT_MOST = 240000;
 
-export async function regenerate(features: Feature[], saved = false, refuse: string[] = []): Promise<RegenResult> {
+export async function regenerate(features: Feature[], saved = false, refuse: string[] = [], stuck: string[] = []): Promise<RegenResult> {
   const t0 = performance.now();
   refusedIds = new Set(refuse);
+  stuckIds = new Set(stuck);
   const { ctx, errors, numbers, notes, whole } = await run(features, saved);
   const names = bodyNames(features, [...ctx.bodies.keys()], numbers);
   const meshes: BodyMesh[] = [];
@@ -1019,13 +1039,15 @@ export async function regenerate(features: Feature[], saved = false, refuse: str
   // Sketches that follow a body: their curves where the engine put them (the page takes them as the sketch's own).
   let sketchEntities: Record<string, SketchEntity[]> | undefined;
   const asGiven = new Map(features.map((f) => [f.id, f]));
+  let loops: Record<string, SketchEntity[]> | undefined;
   for (const [id, s] of ctx.sketches) {
     sketchPlanes[id] = s.plane;
     if (s.boundary.length) sketchBoundaries[id] = s.boundary;
+    if (isLoop(id)) (loops ??= {})[id] = s.entities;
     const f = asGiven.get(id);
     if (f?.type === "sketch" && f.links?.length && s.entities !== f.entities && JSON.stringify(s.entities) !== JSON.stringify(f.entities)) (sketchEntities ??= {})[id] = s.entities;
   }
-  return { bodies: meshes, errors, notes, sketchPlanes, sketchBoundaries, ...(sketchEntities ? { sketchEntities } : {}), ...(whole ? { whole } : {}), planes: [...ctx.planes.values()], axes: [...ctx.axes.values()], ms: performance.now() - t0, ...(features.length && !rebuildStats.kept && !rebuildStats.reused ? { fromNothing: true } : {}) };
+  return { bodies: meshes, errors, notes, sketchPlanes, sketchBoundaries, ...(sketchEntities ? { sketchEntities } : {}), ...(loops ? { loops } : {}), ...(whole ? { whole } : {}), planes: [...ctx.planes.values()], axes: [...ctx.axes.values()], ms: performance.now() - t0, ...(features.length && !rebuildStats.kept && !rebuildStats.reused ? { fromNothing: true } : {}) };
 }
 
 /**
@@ -1077,16 +1099,16 @@ async function run(features: Feature[], saved = false) {
     const text = JSON.stringify((f.type === "boolean" || f.type === "delete") && f.whole ? { ...f, whole: undefined } : f, shortBig);
     const json = `${hash53(text, 3)}.${text.length}`;
     key = chainKey(key, text);
-    let cached: CacheEntry | undefined = !hit || refusedIds.has(f.id) ? undefined : cache[i]?.key === key ? cache[i] : savedCache[i]?.key === key ? savedCache[i] : alsoCache[i]?.key === key ? alsoCache[i] : partCache[i]?.key === key ? partCache[i] : undefined;
+    let cached: CacheEntry | undefined = !hit || refusedIds.has(f.id) ? undefined : cache[i]?.key === key ? cache[i] : savedCache[i]?.key === key ? savedCache[i] : alsoCache[i]?.key === key ? alsoCache[i] : partCache[i]?.key === key ? partCache[i] : pastCaches.find((p) => p[i]?.key === key)?.[i];
     // (Refused before, by the page's word, and not now: built, not its refusal kept.)
-    if (cached?.error === FAULT_TEXT && !crashed.has(key)) cached = undefined;
+    if (isRefusal(cached?.error) && !crashed.has(key)) cached = undefined;
     hit = !!cached;
     let entry: CacheEntry;
     const was = before.get(f.id);
     if (cached) {
       entry = cached;
       rebuildStats.kept++;
-    } else if (was && !f.suppressed && !crashed.has(key) && !refusedIds.has(f.id) && was.error !== FAULT_TEXT && unchangedFor(was, json, ctx, off)) {
+    } else if (was && !f.suppressed && !crashed.has(key) && !refusedIds.has(f.id) && !isRefusal(was.error) && unchangedFor(was, json, ctx, off)) {
       // Something before it changed, but nothing it read: its result as it was, on the model as it is now.
       const out = fork(ctx);
       for (const [kind, k, v, there] of was.delta!) {
@@ -1124,7 +1146,7 @@ async function run(features: Feature[], saved = false) {
           editNotes.length = 0;
           sameSizesAgain();
           if (crashed.has(key)) throw new Error(crashed.get(key));
-          if (refusedIds.has(f.id)) throw new Error(FAULT_TEXT);
+          if (refusedIds.has(f.id)) throw new Error(stuckIds.has(f.id) ? STUCK_TEXT : FAULT_TEXT);
           if (damaged(f)) throw new Error(DAMAGED_TEXT);
           reading = reads;
           const touched = touchedBodies(f, ctx);
@@ -1266,6 +1288,14 @@ async function run(features: Feature[], saved = false) {
     ctx = entry.ctx;
     next.push(entry);
   }
+  // (The project's own versions only - not a tool's previews; another project's let go, their bodies with them.)
+  // (And not the same version again - asked for twice at the start, after Play: it would take another's place.)
+  if (saved && savedCache.length && savedCache !== next && !(savedCache.length === next.length && savedCache[savedCache.length - 1].key === next[next.length - 1]?.key)) {
+    const same = savedCache.some((e) => !!e.id && stepsNow.has(e.id));
+    // (Fewer when the engine's memory is already high - a phone's, on a big project: one version back still undone at once.)
+    const mb = (((getOC() as unknown as { wasmMemory?: { buffer: ArrayBuffer } }).wasmMemory?.buffer.byteLength ?? 0) / 2 ** 20);
+    pastCaches = same ? [savedCache, ...pastCaches.filter((p) => p !== savedCache)].slice(0, mb > 900 ? 1 : PAST_VERSIONS) : [];
+  }
   cache = next;
   if (saved) savedCache = next;
   partCache = [];
@@ -1291,8 +1321,10 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
   switch (f.type) {
     case "sketch": {
       const plane = f.attachedTo ? followFace(f, bodies) : f.onPlane ? followPlane(f, ctx) : f.plane;
-      // On a face, the face outline takes part in regions: a line across the face splits it.
-      const outline = f.attachedTo ? faceBoundary(f.attachedTo, plane, bodies) : [];
+      // On a face, the face outline takes part in regions: a line across the face splits it. (A 3D Sketch sketch: the
+      // outline of the body's flat faces its lines lie on - a line from one of a face's corners to another makes,
+      // with the face's edges, shapes of it to extrude.)
+      const outline = f.attachedTo ? faceBoundary(f.attachedTo, plane, bodies) : drawnOnOutline(f.entities, plane, bodies);
       // Offsets of the outline, made from it as it is now (they follow the face).
       const boundary = [...outline, ...outlineOffsetCurves(outline, f.outlineOffsets)];
       // Curves that follow a body's edge go where it is now, the rest by its dimensions to them.
@@ -1307,6 +1339,29 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       else {
         sketchWas.set(f.id, { text, state });
         ctx.sketches.set(f.id, state);
+      }
+      // A 3D Sketch's lines lying flat together off its plane close shapes there: each such plane a sketch of its own
+      // for them (see loopPlanes), facing out of the body they are drawn on.
+      // (Its own only, and not as a reading of every sketch: the step would be built again whenever any sketch changed.)
+      for (const k of [...Map.prototype.keys.call(ctx.sketches)] as string[]) if (k.startsWith(f.id + LOOP)) ctx.sketches.delete(k);
+      const now = ctx.sketches.get(f.id)!;
+      if (now.entities.some((e) => e.kind === "spline" && !!e.on && !onPlane(e))) {
+        const drawnOn = [...new Set(now.entities.flatMap((e) => (e.kind === "spline" && e.on ? [e.on] : [])))].map((b) => bodies.get(b));
+        const key = text;
+        let loops = loopsWas.get(f.id);
+        if (!loops || loops.key !== key || loops.bodies.length !== drawnOn.length || loops.bodies.some((b, i) => b !== drawnOn[i])) {
+          const planes = loopPlanes(f.id, plane, now.entities, (pl, at, id) => {
+            const body = bodies.get(id);
+            if (!body) return false;
+            const step = Math.max(sizeOf(body) * 1e-4, 1e-4);
+            const [ahead, behind] = insideOf(body, [add(at, scale(pl.normal, step)), add(at, scale(pl.normal, -step))]);
+            return ahead && !behind;
+          });
+          // (Each as one state, kept: the steps made from it find it the same while nothing changed.)
+          loops = { key, bodies: drawnOn, planes: planes.map((l) => ({ ...now, id: l.id, plane: l.plane, entities: l.entities, boundary: [], attachedTo: undefined, onPlane: undefined, links: undefined, constraints: undefined, outlineOffsets: undefined, fills: undefined, repeats: undefined, refs: undefined })) };
+          loopsWas.set(f.id, loops);
+        }
+        for (const l of loops.planes) ctx.sketches.set(l.id, l);
       }
       return;
     }
@@ -1514,7 +1569,19 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         }
         if (hit.length && !f.target) return;
       }
-      combine(f.id, f.mode, f.target, solid, distance < 0, ctx, apartFrom());
+      // A 3D Sketch sketch's shape (a triangle in a face's plane above a step, between its edges and a line drawn from
+      // one corner to another): going in, Auto cuts only where there is something to cut - all of it in the open, it is
+      // added. (It cut nothing and said so: the triangle was there to fill the step.)
+      let inward = distance < 0;
+      if (inward && f.mode === "auto" && f.target && f.source.kind === "profile") {
+        const sk = profileSketch(ctx, f.source.sketch);
+        const body = ctx.bodies.get(f.target);
+        if (body && sk?.entities.some((e) => e.kind === "spline" && !!e.on)) {
+          const spots = startFaces().flatMap(({ face, normal }) => spotsOn(body, face, 5).map(({ p }) => add(p, scale(normal, distance / 2))));
+          if (spots.length && !insideOf(body, spots).some(Boolean)) inward = false;
+        }
+      }
+      combine(f.id, f.mode, f.target, solid, inward, ctx, apartFrom());
       return;
     }
 
@@ -1772,9 +1839,23 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
             }
           }
         }
-        const edges = found.filter((e): e is Edge => !!e);
+        let edges = found.filter((e): e is Edge => !!e);
         if (!edges.length) throw new Error(EDGE_GONE);
-        if (edges.length < found.length) editNotes.push(`${found.length - edges.length} tiny piece${found.length - edges.length > 1 ? "s" : ""} of the edges it was built on ${found.length - edges.length > 1 ? "are" : "is"} gone - the rest are ${f.type === "fillet" ? "rounded" : "chamfered"}.`);
+        // Edges with no corner along them, picked with others that have one (a face's whole outline, one side of
+        // it running smoothly into a round made before): left as they are, the rest rounded. The kernel, given one
+        // such edge among the others, refuses them all - and "too big" was all that was said.
+        if (edges.length > 1) {
+          const sharp = edges.filter((e) => !smoothEdge(body, e));
+          if (sharp.length && sharp.length < edges.length) {
+            const n = edges.length - sharp.length;
+            editNotes.push(`${n} of the edges ${n > 1 ? "are" : "is"} smooth already (no corner to ${f.type === "fillet" ? "round" : "cut"}) and ${n > 1 ? "were" : "was"} left as ${n > 1 ? "they are" : "it is"}.`);
+            edges = sharp;
+          }
+        }
+        // (Plain rounds and bevels only: the others are built on whole edges, each in its own way.)
+        const plainAsked = (f.type === "fillet" && !f.g2 && !f.chord && !(f.radius2 !== undefined && f.radius2 > 0 && Math.abs(f.radius2 - f.radius) > 1e-9)) || (f.type === "chamfer" && !(f.distance2 !== undefined && f.distance2 > 0));
+        // The round (or bevel) of these edges on this body, by every way there is - or the reason it can't be.
+        const attempt = (body: Shape3D, edges: Edge[]): Shape3D => {
         let result: Shape3D | null = null;
         // Two-Distance chamfer: each edge's first distance runs along one of
         // its two faces (Flip: the other one), the second along the other.
@@ -1825,7 +1906,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         // before the next edge is worked on it.)
         const one = (b: Shape3D, list: Edge[]): Shape3D => {
           let last: unknown = null;
-          for (const k of [1, 1 - 1e-6, 1 - 1e-5, 1 - 1e-4, 1 - 1e-3]) {
+          for (const k of [...(plainKind && takesWholeFace(b, list, f.radius, f.type === "chamfer") ? [] : [1]), 1 - 1e-6, 1 - 1e-5, 1 - 1e-4, 1 - 1e-3]) {
             try {
               const r = f.radius * k;
               const got = flatSplinesPlain((f.type === "fillet" ? b.fillet(r, (finder) => finder.inList(list)) : b.chamfer(r, (finder) => finder.inList(list))) as Shape3D);
@@ -1847,6 +1928,14 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           }
           throw last;
         };
+        /** What a bevel of these edges takes, about: a wedge along each, half the distance squared by the sine of its corner. */
+        const wedgeTaken = () =>
+          edges.reduce((sum, e) => {
+            const two = body.faces.filter((fc) => fc.edges.some((x) => x.isSame(e)));
+            if (two.length !== 2) return sum;
+            const [n1, n2] = two.map((fc) => norm(fc.normalAt(e.pointAt(0.5)).toTuple() as Vec3));
+            return sum + 0.5 * f.radius * f.radius * len(cross(n1, n2)) * e.length;
+          }, 0);
         let wrong = false;
         let asGiven: Shape3D | null = null;
         // (Two rounds side by side on a face too narrow for both: refused before the kernel is asked - it went
@@ -1859,6 +1948,8 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           // Edges that run on from each other along one line but lie between different walls: one after another
           // (see edgesApart). Else all at once.
           const plain = plainKind;
+          // (Exactly a face's whole width: not asked of the kernel - see takesWholeFace. A hair less, below.)
+          if (plain && takesWholeFace(body, edges, f.radius, f.type === "chamfer")) throw new Error("kernel: the whole width of a face");
           const runs = plain ? edgesApart(body, edges) : null;
           result = (runs && oneAfterAnother(body, runs, (b, list) => (f.type === "fillet" ? b.fillet(f.radius, (finder) => finder.inList(list)) : b.chamfer(f.radius, (finder) => finder.inList(list))) as Shape3D)) ?? edge(f.radius);
         } catch (err) {
@@ -1932,7 +2023,12 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
               try {
                 const exact = flatSplinesPlain(planeChamfer(body, edges, f.radius, past));
                 const [v0, v1, v2] = [volumeOf(body), volumeOf(result), volumeOf(exact)].map(Math.abs);
-                if (shapeValid(exact) && subShapes(exact, "SOLID").length === 1 && looseness(exact) < tight(looseness(result)) && Math.abs(v2 - v1) <= 0.03 * Math.max(v0 - v1, 1e-9)) {
+                // (Or, where the kernel's own is too broken to measure by, what such a bevel takes: a wedge along
+                // each edge, half the distance squared by the sine of the corner - give or take its ends.)
+                const wedge = wedgeTaken();
+                const asKernel = Math.abs(v2 - v1) <= 0.03 * Math.max(v0 - v1, 1e-9);
+                const asWedge = wedge > 0 && v0 - v2 > 0.6 * wedge && v0 - v2 < 1.5 * wedge;
+                if (shapeValid(exact) && subShapes(exact, "SOLID").length === 1 && looseness(exact) < tight(looseness(result)) && (asKernel || asWedge)) {
                   result = exact;
                   editNotes.push("The bevel was cut exactly by the app: the kernel's own came out with gaps here.");
                   break;
@@ -1973,6 +2069,24 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
               if (isFault(err)) throw err;
               broken = false;
             }
+          // A bevel the kernel would not make at all, on straight edges between flat faces: the plain wedge cut
+          // off (see above), where it is sound and takes what such a bevel takes. (An edge ending at a round
+          // made before: refused at any distance on one side of a part, made with a gap on the other.)
+          if (!result && f.type === "chamfer" && !wrong)
+            for (const past of [1, 0]) {
+              try {
+                const exact = flatSplinesPlain(planeChamfer(body, edges, f.radius, past));
+                const [v0, v2] = [volumeOf(body), volumeOf(exact)].map(Math.abs);
+                const wedge = wedgeTaken();
+                if (sane(exact) && looseness(exact) <= Math.max(sizeOf(body) * 5e-4, looseness(body) * 1.05) && wedge > 0 && v0 - v2 > 0.6 * wedge && v0 - v2 < 1.5 * wedge) {
+                  result = exact;
+                  editNotes.push("The bevel was cut exactly by the app: the kernel could not make it here.");
+                  break;
+                }
+              } catch (err) {
+                if (isFault(err)) throw err;
+              }
+            }
           if (!result && broken && (edges.length > 1 || f.type === "chamfer"))
             try {
               const each = oneAfterAnother(body, edges.map((e) => [e]), one);
@@ -1983,6 +2097,67 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
             } catch (err) {
               if (isFault(err)) throw err;
             }
+        }
+        // Inside corners and outside ones picked together (a face's whole outline, a boss's foot on it with its
+        // outer edges): where they meet, the kernel builds no corner for a bevel, and for a round only sometimes.
+        // The inside ones, then the outside ones - each found again on the body the first left, shortened where
+        // the first ran into them (or the other way round, where that is what comes out sound).
+        // (Both only between plain faces - flat, round, cone, ball: on a loft's free-form sides, a second bevel
+        // on the body the first left brought the kernel down.)
+        const plainFaces = () => {
+          const PLAIN = new Set(["PLANE", "CYLINDRE", "CONE", "SPHERE", "TORUS"]);
+          return body.faces.every((fc) => PLAIN.has(fc.geomType) || !fc.edges.some((x) => edges.some((e) => e.isSame(x))));
+        };
+        if (!result && plainKind && turns.includes(1) && turns.includes(-1) && plainFaces()) {
+          const groups = [edges.filter((_, i) => turns[i] === -1), edges.filter((_, i) => turns[i] !== -1)];
+          const tolAlong = sizeOf(body) * 1e-5;
+          for (const order of [groups, [groups[1], groups[0]]]) {
+            try {
+              const first = one(body, order[0]);
+              if (!sane(first)) continue;
+              const rest = edgesAlong(first, order[1], tolAlong);
+              if (!rest.length) continue;
+              const both = one(first, rest);
+              // (Each took from its own side: the whole is held to being sound and in one piece.)
+              if (shapeValid(both) && subShapes(both, "SOLID").length === lumps) {
+                result = both;
+                editNotes.push(`The inside corners and the outside ones were ${f.type === "fillet" ? "rounded" : "bevelled"} one after the other: together, the kernel builds no corner where they meet.`);
+                break;
+              }
+            } catch (err) {
+              if (isFault(err)) throw err;
+            }
+          }
+        }
+        // Still nothing, and several edges: each in its turn on the body the one before left - found again there
+        // by where it ran, whole or what is left of it (straight or curved). The kernel builds many an outline edge
+        // by edge that it will not build at once: a face's outline where one corner was bevelled before, smaller
+        // than the round now asked for - every edge of it took the round alone, and all of them together "did not
+        // fit". Held to what any result is: sound, in one piece, material taken from the right side.
+        if (!result && plainKind && edges.length > 1 && edges.length <= 40 && plainFaces()) {
+          const tolAlong = sizeOf(body) * 1e-5;
+          for (const order of [edges, [...edges].reverse()]) {
+            try {
+              let now = body;
+              let did = 0;
+              for (const e of order) {
+                const list = now === body ? [e] : edgesAlong(now, [e], tolAlong);
+                // (Nothing left of it: a round before it took its place.)
+                if (!list.length) continue;
+                const next = one(now, list);
+                if (!shapeValid(next) || subShapes(next, "SOLID").length !== lumps) throw new Error("not sound");
+                now = next;
+                did++;
+              }
+              if (did > 1 && sane(now)) {
+                result = now;
+                editNotes.push(`The edges were ${f.type === "fillet" ? "rounded" : "bevelled"} one after another: all at once, the kernel could not build where they meet.`);
+                break;
+              }
+            } catch (err) {
+              if (isFault(err)) throw err;
+            }
+          }
         }
         // (No other way made it either: the kernel's own, where it at least took material from the right side - a
         // helical wheel's 180 tooth edges bevelled come out "not valid" to the kernel's own check, and sound. The
@@ -1996,7 +2171,47 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
           if (edges.every((e) => smoothEdge(body, e))) throw new Error(`${edges.length > 1 ? "Those edges are" : "That edge is"} smooth already: the faces either side run into each other with no corner to ${f.type === "fillet" ? "round" : "cut"}. Pick an edge with a corner.`);
           throw new Error(`That ${f.type} doesn't fit here - the ${what} is too big for the faces around ${edges.length > 1 ? "those edges" : "that edge"}. Try a smaller ${what}.`);
         }
-        bodies.set(bodyId, flatSplinesPlain(result));
+        return result;
+        };
+        // A round face's seam at an end of one of the edges (see seam.ts): the kernel rounds and bevels next to
+        // nothing that ends on one - it throws, or hands back a body with a gap or half of it gone, and what the
+        // other ways then make of it is a poorer shape. So where there is such a seam, and the kernel's own is not
+        // clean as the body is, the body with the seam taken out of the way is worked on first; the face is made
+        // whole again after. (Where the kernel's own is clean, the body is left as it is: a ball with a boss on it
+        // took its rounds either way, and with the seam moved a later cut left it in two.)
+        const kernelClean = (): boolean => {
+          try {
+            const r = (f.type === "fillet" ? body.fillet(f.radius, (finder) => finder.inList(edges)) : body.chamfer(f.radius, (finder) => finder.inList(edges))) as Shape3D;
+            return isHealthy(healthOf(r)) && subShapes(r, "SOLID").length === subShapes(body, "SOLID").length && looseness(r) <= Math.max(sizeOf(body) * 1e-4, looseness(body) * 1.05);
+          } catch (err) {
+            if (isFault(err)) throw err;
+            return false;
+          }
+        };
+        let result: Shape3D | null = null;
+        let seamless = false;
+        const away = plainAsked ? seamsAway(body, edges) : null;
+        if (away && !kernelClean())
+          try {
+            const made = attempt(away.body, away.edges);
+            const [was, now] = [healthOf(body), healthOf(made)];
+            if (isHealthy(now) && now.shells === was.shells) {
+              result = made;
+              seamless = true;
+            }
+          } catch (err) {
+            if (isFault(err)) throw err;
+          }
+        if (!result) result = attempt(body, edges);
+        let made = flatSplinesPlain(result);
+        if (seamless)
+          try {
+            const one = unify(made);
+            if (one.faces.length < made.faces.length && shapeValid(one) && openEdges(one).length === 0 && Math.abs(volumeOf(one) - volumeOf(made)) <= 1e-7 * Math.abs(volumeOf(made))) made = one;
+          } catch (err) {
+            if (isFault(err)) throw err;
+          }
+        bodies.set(bodyId, made);
       }
       return;
     }
@@ -2014,7 +2229,9 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       // A freeform: drop the picked cage faces and thicken the rest inward -
       // exact, where shelling its smooth surfaces is unreliable.
       const ff = ctx.freeforms.get(f.body);
-      if (ff && faces.length) {
+      // (Not an open one given a Thickness: its body is the thickened sheet - shelled as any body is. It was
+      // taken for its bare sheet, and a thin sheet with a patch missing came out beside it.)
+      if (ff && faces.length && !ff.feature.thickness) {
         bodies.set(f.body, shellFreeform(ff, faces, Math.abs(f.thickness)));
         ctx.freeforms.delete(f.body);
         return;
@@ -2259,7 +2476,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         if (body) {
           const face = resolveFace(body, f.face);
           by.push(face);
-          const info = faceInfo(face);
+          const info = faceInfoKept(face);
           if (info.plane) plane = { ...info.plane, xDir: dot(info.plane.normal, f.plane.normal) > 0.999 ? f.plane.xDir : info.plane.xDir };
         }
       }
@@ -2566,6 +2783,15 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
         return;
       }
       bodies.set(f.face.body, threadFace(body, face, f.pitch, !!f.left, undefined, undefined, threadStarts(f.starts)));
+      return;
+    }
+
+    case "generate": {
+      if (!ctx.sketches.get(f.sketch)) throw noSketch(f.sketch);
+      // (The surface under a name of its own: a solid closed later, or opened, does not take its place.)
+      const made = generateGeometry(f.sketch, ctx);
+      made.solids.forEach((p, i) => bodies.set(i ? `${f.id}:${i}` : f.id, p));
+      if (made.surface) bodies.set(made.solids.length ? `${f.id}:surface` : f.id, made.surface);
       return;
     }
 
@@ -2956,8 +3182,18 @@ function opAffine(op: Extract<Feature, { type: "transform" }>["op"]): Affine | n
 }
 
 /** Shell a freeform: remove the cage quads under the picked faces, thicken the sheet inward. */
+/**
+ * A freeform's cage placed by m. A mirror turns every face over (its points go round the other way): wound back, so
+ * the faces still face out of the shape - a mirrored one's Thickness and Shell went the wrong side.
+ */
+function placedCage<C extends Extract<Feature, { type: "freeform" }>["cage"]>(cage: C, m: Affine): C {
+  const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+  const verts = cage.verts.map((v) => applyAffine(m, v));
+  return det < 0 ? { ...cage, verts, faces: cage.faces.map((f) => [f[0], f[3], f[2], f[1]] as typeof f) } : { ...cage, verts };
+}
+
 function shellFreeform(ff: { feature: Extract<Feature, { type: "freeform" }>; m: Affine }, faces: Face[], t: number): Shape3D {
-  const cage = { ...ff.feature.cage, verts: ff.feature.cage.verts.map((v) => applyAffine(ff.m, v)) };
+  const cage = placedCage(ff.feature.cage, ff.m);
   // Each body face is one cage quad's patch: match by the patch's middle point.
   const sub3 = subdivide(cage, 3);
   const mid = sub3.n / 2;
@@ -2979,9 +3215,28 @@ function shellFreeform(ff: { feature: Extract<Feature, { type: "freeform" }>; m:
 
 /** A freeform's shape with its cage mapped by m (thickness grows with the overall scale). */
 function freeformShape(f: Extract<Feature, { type: "freeform" }>, m: Affine): Shape3D {
-  const cage = { ...f.cage, verts: f.cage.verts.map((v) => applyAffine(m, v)) };
+  const cage = placedCage(f.cage, m);
   const det = Math.abs(m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]));
-  const thicken = f.thickness ? { thickness: f.thickness * Math.cbrt(det || 1), side: f.thickSide ?? "up", round: !!f.thickRound } : undefined;
+  // The wall grows with the scale across it: a sheet that faces mostly one way (a flat one, a shallow dish) by how
+  // far that way is stretched - made longer only, its wall is as thick as it was (it grew with the cube root of the
+  // whole, a quarter thicker for twice as long); one that faces every way, with the overall scale.
+  let grow = Math.cbrt(det || 1);
+  if (f.thickness) {
+    let sum: Vec3 = [0, 0, 0];
+    let all = 0;
+    for (const q of f.cage.faces) {
+      const [p0, p1, p2, p3] = q.map((i) => f.cage.verts[i]);
+      const n = cross(sub(p2, p0), sub(p3, p1));
+      sum = add(sum, n);
+      all += len(n);
+    }
+    if (all > 0 && len(sum) > 0.8 * all) {
+      const n = norm(sum);
+      const across = len([m[0] * n[0] + m[1] * n[1] + m[2] * n[2], m[4] * n[0] + m[5] * n[1] + m[6] * n[2], m[8] * n[0] + m[9] * n[1] + m[10] * n[2]]);
+      if (across > 0) grow = across;
+    }
+  }
+  const thicken = f.thickness ? { thickness: f.thickness * grow, side: f.thickSide ?? "up", round: !!f.thickRound } : undefined;
   return checkedFreeform(cage, thicken);
 }
 
@@ -3477,6 +3732,69 @@ function fillNetwork(f: Extract<Feature, { type: "fill" }>, ctx: Ctx): Shape3D {
   }
 }
 
+/**
+ * Generate Geometry: a 3D Sketch's closed shapes made faces - on its own plane (of what is drawn there: not the outline
+ * of a face its lines lie on) and on each of its loop planes (see sketch/loopPlanes), each plane's shapes one face where
+ * they meet - and sewn along the lines they share: what they close all round is a solid; what is left, a surface.
+ * The solids, then the surface (all of it one body).
+ */
+function generateGeometry(sketchId: string, ctx: Ctx): { solids: Shape3D[]; surface: Shape3D | null } {
+  const oc = getOC();
+  const faces: Face[] = [];
+  for (const [id, s] of ctx.sketches) {
+    if (id !== sketchId && !id.startsWith(sketchId + LOOP)) continue;
+    const shapes = arrangement(s.entities).regions;
+    if (shapes.length) faces.push(...regionFaces(s.entities, s.plane, shapes.map(regionRef)));
+  }
+  if (!faces.length) throw new Error("The wireframe has no closed shape to make geometry of - close one (tap a line's first point again)");
+  const size = Math.max(...faces.map((f) => {
+    const [a, b] = f.boundingBox.bounds;
+    return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  }));
+  const gc: { delete(): void }[] = [];
+  const keep = <T extends { delete(): void }>(x: T): T => (gc.push(x), x);
+  try {
+    // (As loosely as a line counts as lying on a plane - see loopPlanes: a line two planes share is laid on each, a
+    // hair apart where its points were tapped on a face's picture.)
+    const sew = keep(new oc.BRepBuilderAPI_Sewing(Math.max(size * 4e-5, 1e-5), true, true, true, false));
+    for (const fc of faces) sew.Add(fc.wrapped);
+    sew.Perform(keep(new oc.Message_ProgressRange()));
+    const sewn = cast(sew.SewedShape()) as Shape3D;
+    const solids: Shape3D[] = [];
+    const open: Shape3D[] = [];
+    const shells = subShapes(sewn, "SHELL");
+    for (const sh of shells) {
+      const shell = oc.TopoDS.Shell(sh);
+      // Closed all round: what it holds, a solid (its faces turned to face out).
+      if (oc.BRep_Tool.IsClosed(shell)) {
+        try {
+          const ms = keep(new oc.BRepBuilderAPI_MakeSolid());
+          ms.Add(shell);
+          const solid = ms.Solid();
+          oc.BRepLib.OrientClosedSolid(solid);
+          const fix = keep(new oc.ShapeFix_Solid());
+          fix.Init(solid);
+          fix.Perform(keep(new oc.Message_ProgressRange()));
+          const out = cast(fix.Solid()) as Shape3D;
+          if (shapeValid(out) && Math.abs(measureVolume(out)) > size ** 3 * 1e-12) {
+            solids.push(out);
+            continue;
+          }
+        } catch (err) {
+          if (isFault(err)) throw err;
+        }
+      }
+      open.push(cast(sh) as Shape3D);
+    }
+    // (Faces sewn to nothing: in no shell.)
+    const shellFaces = shells.flatMap((sh) => (cast(sh) as Shape3D).faces.map((x) => x.wrapped));
+    for (const fc of sewn.faces) if (!shellFaces.some((g) => g.IsSame(fc.wrapped))) open.push(fc as unknown as Shape3D);
+    return { solids, surface: open.length ? (makeCompound(open as never) as unknown as Shape3D) : null };
+  } finally {
+    for (const x of gc.reverse()) x.delete();
+  }
+}
+
 /** Sweep a profile along a path without turning it (Orientation: Parallel to profile). */
 function fixedSweep(wire: Wire, spine: Wire, corner: "round" | "right", law: ReturnType<typeof scaleLaw> | null): Shape3D {
   const oc = getOC();
@@ -3655,7 +3973,7 @@ export function threadFace(body: Shape3D, face: Face, pitch: number, left = fals
       at.push(add(add(cy.c, scale(a, t + way * 0.3 * pitch)), add(scale(side, rr * Math.cos(th)), scale(side2, rr * Math.sin(th)))));
     }
     try {
-      return !insideOf(body, at).some(Boolean);
+      return !insideOf(body, at, true).some(Boolean);
     } catch {
       return false;
     }
@@ -4019,9 +4337,11 @@ function placedAt(body: Shape3D, face: Face, out: Vec3, f: { at: Vec3; around?: 
 /**
  * Which of the points are inside the solid (or any of its solids). (The
  * kernel's distance measure says when a point is inside a solid; its classifier
- * isn't in this build.)
+ * isn't in this build.) `any`: only whether one of them is - the rest are left
+ * unasked (false) once one is found. (Each point asked measures its way to the
+ * faces near it: a valve's six threads asked six points at each end, 1.4 s.)
  */
-function insideOf(s: Shape3D, at: Vec3[]): boolean[] {
+function insideOf(s: Shape3D, at: Vec3[], any = false): boolean[] {
   const oc = getOC();
   const out = at.map(() => false);
   const solids = subShapes(s, "SOLID");
@@ -4029,13 +4349,14 @@ function insideOf(s: Shape3D, at: Vec3[]): boolean[] {
     const d = new oc.BRepExtrema_DistShapeShape();
     try {
       d.LoadS1(solid);
-      at.forEach((q, k) => {
-        if (out[k]) return;
+      for (const [k, q] of at.entries()) {
+        if (out[k]) continue;
         const point = makeVertex(q);
         d.LoadS2(point.wrapped);
         d.Perform();
         if (d.IsDone() && d.InnerSolution()) out[k] = true;
-      });
+        if (any && out[k]) return out;
+      }
     } finally {
       d.delete();
     }
@@ -4432,7 +4753,7 @@ const noSketch = (id: string) => new Error(switchedOff.has(id) ? "Its sketch is 
 /** Faces (with their outward normal) for a profile or a body face. */
 function sourceFaces(src: ExtrudeSource, ctx: Ctx): { face: Face; normal: Vec3 }[] {
   if (src.kind === "profile") {
-    const sketch = ctx.sketches.get(src.sketch);
+    const sketch = profileSketch(ctx, src.sketch);
     if (!sketch) throw noSketch(src.sketch);
     return regionFaces(allCurves(sketch), sketch.plane, src.regions).map((face) => ({ face, normal: sketch.plane.normal }));
   }
@@ -4444,7 +4765,7 @@ function sourceFaces(src: ExtrudeSource, ctx: Ctx): { face: Face; normal: Vec3 }
 /** Plane of a loft section. */
 function sectionFrame(src: ExtrudeSource, ctx: Ctx): { origin: Vec3; normal: Vec3 } {
   if (src.kind === "profile") {
-    const sketch = ctx.sketches.get(src.sketch);
+    const sketch = profileSketch(ctx, src.sketch);
     if (!sketch) throw noSketch(src.sketch);
     return { origin: sketch.plane.origin, normal: norm(sketch.plane.normal) };
   }
@@ -4454,7 +4775,7 @@ function sectionFrame(src: ExtrudeSource, ctx: Ctx): { origin: Vec3; normal: Vec
 
 function sourceWires(src: ExtrudeSource, ctx: Ctx): Wire[] {
   if (src.kind === "profile") {
-    const sketch = ctx.sketches.get(src.sketch);
+    const sketch = profileSketch(ctx, src.sketch);
     if (!sketch) throw noSketch(src.sketch);
     return src.regions.map((r) => regionWire(allCurves(sketch), sketch.plane, r));
   }
@@ -4470,7 +4791,7 @@ function withHoles(src: ExtrudeSource, ctx: Ctx, make: (w: Wire, outer: Wire) =>
   const outers = sourceWires(src, ctx);
   let holes: Wire[][];
   if (src.kind === "profile") {
-    const sketch = ctx.sketches.get(src.sketch)!;
+    const sketch = profileSketch(ctx, src.sketch)!;
     holes = src.regions.map((r) => regionHoleWires(allCurves(sketch), sketch.plane, r));
   } else holes = [resolveFace(need(ctx.bodies, src.face.body), src.face).innerWires()];
   return outers.map((w, i) => {
@@ -5551,6 +5872,28 @@ const DRAFT_SIGN = 1;
 
 /** Each sketch as it was last made (see the sketch step). */
 const sketchWas = new Map<string, { text: string; state: SketchState }>();
+/** A 3D Sketch's loop planes as last worked out: again only when its lines or the bodies they are on change. */
+const loopsWas = new Map<string, { key: string; bodies: (Shape3D | undefined)[]; planes: SketchState[] }>();
+
+/**
+ * The sketch a shape is of, by its id - a 3D Sketch's loop plane too: one whose key changed since the step was made (one
+ * of the lines naming it taken away) is the one now holding those lines.
+ */
+function profileSketch(ctx: Ctx, id: string): SketchState | undefined {
+  const s = ctx.sketches.get(id);
+  if (s || !isLoop(id)) return s;
+  const want = loopKeyLines(id);
+  let best: SketchState | undefined;
+  let most = 0;
+  for (const [k, v] of ctx.sketches) {
+    if (!k.startsWith(loopParent(id) + LOOP)) continue;
+    const has = want.filter((w) => v.entities.some((e) => e.id === w)).length;
+    if (has > most) (best = v), (most = has);
+  }
+  // (Both of them: one line alone lies on the plane next to it too - a cube's edge on two of its sides - and the
+  // step would have moved over to that side.)
+  return most === want.length ? best : undefined;
+}
 
 /** The same thing, every number within `tol` of the other's. */
 function sameNumbers(a: unknown, b: unknown, tol: number): boolean {
@@ -5631,6 +5974,40 @@ function faceBoundary(ref: FaceRef, plane: PlaneDef, bodies: Bodies): SketchEnti
     return [];
   }
   if (face.geomType !== "PLANE") return [];
+  return outlineCurves(face, ref.body, body, plane, "bnd-");
+}
+
+/**
+ * A 3D Sketch sketch's lines lying on its plane (a flat face of a body): the outline of that body's faces on the plane,
+ * as sketch curves (ids "bnd-…") - so a line from one corner of a face to another makes shapes of it with its edges.
+ */
+function drawnOnOutline(entities: SketchEntity[], plane: PlaneDef, bodies: Bodies): SketchEntity[] {
+  const ids = [...new Set(entities.flatMap((e) => (e.kind === "spline" && e.on && onPlane(e) ? [e.on] : [])))];
+  const n = norm(plane.normal);
+  const out: SketchEntity[] = [];
+  for (const id of ids) {
+    const body = bodies.get(id);
+    if (!body) continue;
+    // (As loosely as a line counts as on a plane: the plane's own place is a point tapped on the body's picture.)
+    const tol = Math.max(sizeOf(body) * 1e-5, 1e-5);
+    const seen: Edge[] = [];
+    body.faces.forEach((face, k) => {
+      if (face.geomType !== "PLANE") return;
+      const fn = norm(face.normalAt().toTuple() as Vec3);
+      if (Math.abs(dot(fn, n)) < 1 - 1e-9) return;
+      const c = face.center.toTuple() as Vec3;
+      if (Math.abs(dot(sub(c, plane.origin), n)) > tol) return;
+      out.push(...outlineCurves(face, id, body, plane, `bnd-${id}-${k}-`, seen));
+    });
+  }
+  return out;
+}
+
+/**
+ * A flat face's edges as sketch curves on the plane, each id the prefix and its place; an edge in `seen` (a face beside
+ * it on the plane has it too) left out, and the rest put in it.
+ */
+function outlineCurves(face: Face, bodyId: string, body: Shape3D, plane: PlaneDef, prefix: string, seen?: Edge[]): SketchEntity[] {
   // A straight edge carries its reference: a shape of the sketch held from it follows it (see SketchTool.moveToGap).
   let table: ReturnType<typeof edgeTable> | null = null;
   const refOf = (e: Edge): EdgeRef | undefined => {
@@ -5646,18 +6023,22 @@ function faceBoundary(ref: FaceRef, plane: PlaneDef, bodies: Bodies): SketchEnti
       if (k < 0) return undefined;
       const steps = edgeSteps(body)?.[k];
       const curves = edgeOrigins(body)?.[k];
-      return { body: ref.body, mid: info.mid, dir: info.dir, length: info.length, ...(steps ? { steps } : {}), ...(curves ? { curves } : {}) };
+      return { body: bodyId, mid: info.mid, dir: info.dir, length: info.length, ...(steps ? { steps } : {}), ...(curves ? { curves } : {}) };
     } catch {
       return undefined;
     }
   };
   return face.edges.flatMap((e, i) => {
+    if (seen) {
+      if (seen.some((x) => x.wrapped.IsSame(e.wrapped))) return [];
+      seen.push(e);
+    }
     const pts = Array.from({ length: 25 }, (_, k) => e.pointAt(k / 24).toTuple() as Vec3);
     // (A face's own outline: as it always was - shapes are made of it.)
     const ent = projectPolyline(pts, plane, e.geomType, false, false);
     if (!ent) return [];
     const edge = ent.kind === "line" && e.geomType === "LINE" ? refOf(e) : undefined;
-    return [{ ...ent, id: `bnd-${i}`, ...(edge ? { edge } : {}) } as SketchEntity];
+    return [{ ...ent, id: `${prefix}${i}`, ...(edge ? { edge } : {}) } as SketchEntity];
   });
 }
 
@@ -6056,7 +6437,9 @@ function faceInfo(face: Face): FaceInfo {
 /**
  * A face's facts, kept from the last time it was shown: a step changes a few of a body's faces and leaves the rest
  * the very same faces, and each one's exact area was measured again for the whole body all the same (a freeform
- * shoe with a hole cut in it: 1.7 s of measuring faces that hadn't changed).
+ * shoe with a hole cut in it: 1.7 s of measuring faces that hadn't changed). Also for the faces looked through to
+ * find the one a step was built on: measured afresh there, each step that looked measured a body's curved faces
+ * again (1.3 s of the 62 s seven test projects took to build).
  */
 let infosNow = new Map<number, { face: { IsEqual(o: unknown): boolean; IsNull(): boolean }; info: FaceInfo }[]>();
 let infosWas = new Map<number, { face: { IsEqual(o: unknown): boolean; IsNull(): boolean }; info: FaceInfo }[]>();
@@ -6116,7 +6499,7 @@ function edgeInfo(edge: Edge): EdgeInfo {
 function originsOf(f: Feature, ctx: Ctx): OriginOf | undefined {
   if ((f.type !== "extrude" && f.type !== "revolve") || f.source.kind !== "profile") return undefined;
   if (f.type === "extrude" && f.taper !== undefined && Math.abs(f.taper - 1) > 1e-9) return undefined;
-  const s = ctx.sketches.get(f.source.sketch);
+  const s = profileSketch(ctx, f.source.sketch);
   if (!s) return undefined;
   // The curves round the shapes it was made from (all of the sketch's, when not known).
   const ids = new Set(f.source.regions.flatMap((r) => r.k ?? []));
@@ -6187,7 +6570,7 @@ function resolveFace(body: Shape3D, ref: FaceRef, only?: (f: Face) => boolean): 
     let near: { face: Face; score: number } | null = null;
     for (const face of faces) {
       if (only && !only(face)) continue;
-      const fi = faceInfo(face);
+      const fi = faceInfoKept(face);
       const align = dot(fi.normal, ref.normal);
       const off = dist(fi.center, ref.center) / size;
       const grew = Math.abs(Math.log((fi.area + 1e-9) / (ref.area + 1e-9)));
@@ -6214,7 +6597,7 @@ function resolveFace(body: Shape3D, ref: FaceRef, only?: (f: Face) => boolean): 
     if (steps && steps![i] !== ref.step) continue;
     if (same.length && origins![i] !== curve) continue;
     if (only && !only(face)) continue;
-    const fi = faceInfo(face);
+    const fi = faceInfoKept(face);
     const align = dot(fi.normal, ref.normal);
     if (align < 0.5 && !same.length) continue;
     const score = dist(fi.center, ref.center) / size + (1 - align) * 4 + Math.abs(Math.log((fi.area + 1e-9) / (ref.area + 1e-9)));
@@ -6234,7 +6617,7 @@ function pushedTwin(faces: Face[], ref: FaceRef, size: number, only?: (f: Face) 
   let near: { face: Face; score: number } | null = null;
   for (const face of faces) {
     if (only && !only(face)) continue;
-    const fi = faceInfo(face);
+    const fi = faceInfoKept(face);
     if (dot(fi.normal, ref.normal) < 0.999) continue;
     const v = sub(fi.center, ref.center);
     const along = dot(v, ref.normal);
@@ -6653,7 +7036,9 @@ function planeChamfer(body: Shape3D, edges: Edge[], d: number, past = 1): Shape3
       const u = norm(cross(norm(P(fc.normalAt())), t));
       return dot(sub(P(fc.center), mid), u) < 0 ? scale(u, -1) : u;
     });
-    const eps = Math.max(1e-4, d * 1e-3);
+    // (A twentieth of the bevel in from the edge: a thousandth was within what a body rounded before allows its
+    // faces to be off by - neither side was told to be inside, and the bevel was not cut.)
+    const eps = Math.max(1e-4, d * 0.05);
     const inward = norm(add(u1, u2));
     const [inn, outer] = insideOf(body, [add(mid, scale(inward, eps)), sub(mid, scale(inward, eps))]);
     if (!inn || outer) throw new Error("a hollow corner");
@@ -8165,6 +8550,51 @@ function roundsCollide(body: Shape3D, edges: Edge[], r: number, bevel: boolean):
           for (let k = 0; k < N; k++) if (pointToEdge(P(a.pointAt((k + 0.5) / N)), b) < need * (1 - 1e-4)) close++;
           if (close > N / 2) return true;
         }
+    }
+  } catch (err) {
+    if (isFault(err)) throw err;
+  }
+  return false;
+}
+
+/**
+ * A round (or bevel) that takes a flat face beside its edge exactly to that face's far edge - or two that between
+ * them take exactly all of it: 2 on the rim of a wall 2 thick, 4 on both edges of a block 8 wide. The kernel, asked
+ * for exactly that, at best refuses and at worst breaks down altogether (a tray's rim rounded its wall's thickness:
+ * two of its four sides were refused, the other two brought the engine down). A hair less is the same shape to a
+ * millionth of a millimetre, and is what is asked for instead.
+ */
+function takesWholeFace(body: Shape3D, edges: Edge[], r: number, bevel: boolean): boolean {
+  if (edges.length > 64) return false;
+  try {
+    const P = (v: { toTuple(): number[] }) => v.toTuple() as Vec3;
+    const takes = (e: Edge): number => {
+      const two = body.faces.filter((fc) => fc.edges.some((x) => x.isSame(e)));
+      if (two.length !== 2) return 0;
+      if (bevel) return r;
+      const at = P(e.pointAt(0.5));
+      const [n1, n2] = two.map((fc) => norm(P(fc.normalAt(at))));
+      const turn = Math.acos(Math.max(-1, Math.min(1, dot(n1, n2))));
+      return r * Math.tan(Math.min(turn, Math.PI * 0.9) / 2);
+    };
+    const ends = (e: Edge) => [P(e.startPoint), P(e.endPoint)];
+    const meet = (a: Edge, b: Edge) => ends(a).some((p) => ends(b).some((q) => dist(p, q) < 1e-6 * Math.max(1, a.length)));
+    for (const fc of body.faces) {
+      if (fc.geomType !== "PLANE") continue;
+      const all = fc.edges;
+      for (const a of edges) {
+        if (!all.some((x) => x.isSame(a))) continue;
+        const mine = takes(a);
+        if (!(mine > 0)) continue;
+        for (const b of all) {
+          if (b.isSame(a) || meet(a, b)) continue;
+          const need = mine + (edges.some((x) => x.isSame(b)) ? takes(b) : 0);
+          let exact = 0;
+          const N = 5;
+          for (let k = 0; k < N; k++) if (Math.abs(pointToEdge(P(a.pointAt((k + 0.5) / N)), b) - need) < 1e-5 * Math.max(1, need)) exact++;
+          if (exact > N / 2) return true;
+        }
+      }
     }
   } catch (err) {
     if (isFault(err)) throw err;

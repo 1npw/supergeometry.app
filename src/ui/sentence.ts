@@ -41,7 +41,7 @@ import type { Viewport } from "../view/viewport";
 import { iconNameFor, icons, type IconName } from "./icons";
 import { numpadInput, openNumpad } from "./numpad";
 import { selectAll } from "./textField";
-import { el, isExpression, usable, type ToolItem, type UI } from "./ui";
+import { betaTag, el, isExpression, usable, type ToolItem, type UI } from "./ui";
 import { ALIAS, GROUP_OF, RANK } from "./toolGroups";
 
 export interface SentenceHost {
@@ -76,6 +76,8 @@ interface Word {
   key: string;
   /** What it would do to the pick, as dashed lines on the model, shown while the pointer is over it. */
   peek?: () => number[];
+  /** Still being tried out: the BETA tag after its name. */
+  beta?: boolean;
   /** The pointer over it and off it (the tool's own `hover`). */
   hover?: (on: boolean) => void;
   /** A group with something picked: its other tools - not for this pick as it is, each asks for its own as it starts - under the pick's own in its list. */
@@ -220,14 +222,15 @@ function spreadOut(its: ToolItem[]): ToolItem[] {
 }
 
 /** The sketch tools that draw a shape: while one is on, the line is that shape's alone. */
-const SK_SHAPES = new Set(["line", "rect", "circle", "arc", "spline", "polygon", "ellipse"]);
+const SK_SHAPES = new Set(["line", "rect", "circle", "arc", "spline", "bodyDraw", "polygon", "ellipse"]);
 /** The room one way of a sketch tool takes on the line at its narrowest (CSS px), and what Sketch view and the tick at the line's end take. */
 const WAY_MIN = 56;
 const WAY_END = 130;
 
 const SK_GROUPS: { id: string; label: string; icon: IconName; tools: string[] }[] = [
-  // (Construction last: the switch for the lines drawn next - under More it was not found.)
-  { id: "draw", label: "Draw", icon: "line", tools: ["line", "rect", "circle", "arc", "spline", "polygon", "ellipse", "text", "project", "fill", "construction"] },
+  // (Construction near the end: the switch for the lines drawn next - under More it was not found. 3D Sketch last: a way
+  // of drawing of its own, not on the sketch's plane.)
+  { id: "draw", label: "Draw", icon: "line", tools: ["line", "rect", "circle", "arc", "spline", "polygon", "ellipse", "text", "project", "fill", "construction", "bodyDraw"] },
   { id: "modify", label: "Modify", icon: "trim", tools: ["trim", "fillet", "offset", "extend", "split", "align"] },
   { id: "transform", label: "Transform", icon: "transform", tools: ["move", "mirror", "rotate", "pattern", "scale"] },
 ];
@@ -495,6 +498,7 @@ export class Sentence {
       soon: it.soon,
       peek: it.peek,
       hover: it.hover,
+      beta: it.beta,
       first: !!it.variantsWhenActive && !!it.run,
       value: v ? { now: Number(v.now) || 0, text: v.now, kind: v.int ? "int" : "number", put: (n) => v.put(n), min: v.min, max: v.max } : undefined,
     };
@@ -598,6 +602,18 @@ export class Sentence {
     const picked = this.host.sketchPicked();
     const items = usable(column).filter(notSep);
     const exit = items.find((it) => it.id === "exit");
+    // Its plane still to be chosen: where to draw, each a word (XY, XZ, YZ, the project's planes, 3D Sketch).
+    const where = items.filter((it) => it.id.startsWith("where-"));
+    if (where.length)
+      return {
+        subject: { key: "s-sketch", kind: "subject", label: "Sketch", icon: "sketch", quiet: true },
+        words: where.map((it) => this.verb(it)),
+        groups: [],
+        exit: exit?.run ? { label: "Exit Sketch", run: () => exit.run!(), pulse: exit.pulse } : undefined,
+        title: { key: "t-title", kind: "subject", label: "Where to draw", quiet: true, on: true },
+        grouped: false,
+        about: "sketch:where",
+      };
     const select = items.find((it) => it.id === "select");
     const tools = items.filter((it) => it !== exit && it !== select);
     const drawing = tools.some((it) => it.active);
@@ -666,6 +682,9 @@ export class Sentence {
       for (const g of SK_GROUPS) {
         const its = g.tools.map((id) => tools.find((it) => it.id === id) ?? below.find((it) => it.id === id)).filter((it): it is ToolItem => !!it && offered(it));
         for (const it of its) placed.add(it);
+        // (A 3D Sketch's Generate Geometry goes beside Draw.)
+        const gen = g.id === "draw" ? tools.find((it) => it.id === "generate" && offered(it)) : undefined;
+        if (gen) placed.add(gen);
         const w = its.map(retapped);
         const word = this.group(g.id, g.label, g.icon, w, "Pick a line or a shape of the sketch first.");
         // Draw opened with no tool on: Line is on, its list open as ever - a tap on the grid draws at once, a tap
@@ -677,6 +696,7 @@ export class Sentence {
         // (A tool that is on: none of them - but a shape being drawn keeps Draw, another shape a tap away.)
         if (drawing && !(shaping && g.id === "draw")) continue;
         words.push(word);
+        if (gen) words.push(this.verb(gen));
         if (w.length) groups.push({ cap: g.label, words: w });
       }
       // (Delete: a tap - the curves picked, else the tool that deletes what is tapped; unless their window has it already.)
@@ -696,7 +716,7 @@ export class Sentence {
       cancel: panel?.cancel ? { label: "Cancel", run: panel.cancel } : undefined,
       exit: !drawing && exit?.run ? { label: "Exit Sketch", run: () => exit.run!(), pulse: exit.pulse } : undefined,
       // (What of the sketch is being worked on: the curves picked, else the tool that is on - "Sketch > Line".)
-      title: panel && mine.length ? { key: "t-title", kind: "subject", label: panel.title, quiet: true, on: true } : at ? { key: "t-title", kind: "subject", label: at.label, quiet: true, on: true } : undefined,
+      title: panel && mine.length ? { key: "t-title", kind: "subject", label: panel.title, quiet: true, on: true, beta: panel.beta } : at ? { key: "t-title", kind: "subject", label: at.label, quiet: true, on: true, beta: at.beta } : undefined,
       grouped: !mine.length,
       about: `sketch:${picked > 0 ? "picked" : drawing ? "draw" : "idle"}`,
     };
@@ -726,7 +746,7 @@ export class Sentence {
     const cancel = panel?.cancel ?? (out?.run ? () => out.run!() : undefined);
     const name = panel?.cancel ? "Cancel" : (out?.label ?? "Cancel");
     return {
-      subject: { key: "s-tool", kind: "subject", label: title, on: true, quiet: true },
+      subject: { key: "s-tool", kind: "subject", label: title, on: true, quiet: true, beta: panel?.beta },
       // (Its own name is said once.)
       words: words.filter((w) => !(w.label === title && w.on && !w.kids)),
       groups: [],
@@ -1023,7 +1043,7 @@ export class Sentence {
     let at: Element | null = box.firstElementChild;
     for (const w of words) {
       let d = fresh ? undefined : old.get(w.key);
-      const sig = `${w.kind}|${w.label}|${w.cap ?? ""}|${w.on ? 1 : 0}|${w.blank ? 1 : 0}|${w.pulse ? 1 : 0}|${w.kids?.length ?? 0}|${w.swatch ?? ""}|${w.off ? 1 : 0}|${w.soon ? 1 : 0}`;
+      const sig = `${w.kind}|${w.label}|${w.cap ?? ""}|${w.on ? 1 : 0}|${w.blank ? 1 : 0}|${w.pulse ? 1 : 0}|${w.kids?.length ?? 0}|${w.swatch ?? ""}|${w.off ? 1 : 0}|${w.soon ? 1 : 0}|${w.beta ? 1 : 0}`;
       if (!d) {
         d = this.wordEl(w);
         if (!calm()) {
@@ -1158,6 +1178,7 @@ export class Sentence {
       body.append(ic);
     }
     body.append(el("span", "sn-text", w.label));
+    if (w.beta) body.append(betaTag());
     if (w.kids?.length && !w.first) body.append(el("span", "sn-more", "▾"));
     if (w.lets) body.append(el("span", "sn-x", "×"));
     if (w.soon) body.append(el("span", "sn-kbd sn-soon", "soon"));

@@ -17,9 +17,28 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-02",
+    added: [
+      "Sketch, where to draw: the pointer over XY, XZ, YZ, Plane or 3D Sketch on the bottom line lights it in the view (the plane, your planes, the bodies). A plane the pointer is over, there or in the view, shows in its own colour with a yellow frame round it.",
+      "3D Sketch (when a sketch starts, beside XY, XZ, YZ - or under Draw): straight lines between points on bodies, like a wireframe, from one body to another too, snapping to corners. Closed flat shapes extrude like any sketch's; Generate Geometry, beside Draw, turns them into faces - and a solid where they close all round.",
+    ],
+    fixed: [
+      "A new project no longer updates the app by itself when a newer version is out (the page reloaded a moment into the project): More > Update is marked NEW, as at any other time.",
+      "A project opens at once, as it was last built on this device - to look at, turn and pick from - while it is built again behind (needed to edit it). A phone took as long to show a part it had shown before as to build it the first time.",
+      "Undo and Redo put back the model as it was built a moment ago, at once - not built again from the step the change was on (an early step's change undone rebuilt everything after it).",
+      "The bottom line shows the BETA tag on tools still being tried out - Freeform Face, Connect, Wrap & Emboss, Project as Edge, More > BIM > Assemblies - as their menus and History already did.",
+      "A Fillet or Chamfer the geometry engine never finishes (a thin curved rim rounded almost its whole width could go on for many minutes, the project never opening) is given up on after a minute: the rest of the model is built and the step says so, to change or delete.",
+      "Freeform: Shell on an open shape that has a Thickness shells the thick body (it shelled the bare sheet). A mirrored shape with a Thickness keeps its wall on the right side when it is stretched afterwards, and the wall keeps its thickness.",
+      "Edit Freeform: Thickness or Symmetry turned off in an edit stays off after the project is saved and opened again. Fill Hole keeps the sharp edges. Deleting a face is a step Undo takes back.",
+      "Freeform: two faces touching only at a corner are no longer extruded together, and the last edge loop of a ring two faces wide is no longer removed (both left a broken shape without saying so).",
+      "Fillet and Chamfer work in many more places on parts past a plain block. An edge that ends where a round face starts and ends (a boss standing half over a plate's side, a shaft's flat) could not be rounded or bevelled at any size: it now can.",
+      "Fillet and Chamfer: a face's whole outline with inside and outside corners in it (a boss's foot with the plate's own edges) is done, the inside ones and the outside ones one after the other. Edges of the outline that are smooth already (they run into a round made before) are left as they are, and the rest done - it was all refused as too big.",
+      "Fillet and Chamfer: a size exactly a wall's thickness on its rim is made (two sides of a tray were refused, and the other two stopped the geometry engine). A bevel on an edge that ends at a round made before is made. An outline the engine can do edge by edge but not at once is done edge after edge.",
+    ],
+  },
+  {
     date: "2026-12-01",
     added: [
-      "Sketch on: the pointer over XY, XZ, YZ or one of your planes lights that plane in the view. A plane the pointer is over, there or in the view, shows in its own colour with a yellow frame round it.",
       "Offset from Edge (a face picked) and Offset Edge have Single and Chain. Single: tap one edge or several, a line beside each, all at the distance. Chain: no edge to tap - the face's whole outline is brought in (out with a negative distance), and follows the face when it changes.",
       "More > Feedback posts a bug report on GitHub's issues (a suggestion or a discussion still goes to Reddit). Attach this project downloads it as a zip to drag into your post, so the problem can be seen and fixed on your own model. Like the post, the file is public: it says so.",
     ],

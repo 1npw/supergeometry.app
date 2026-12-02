@@ -13,7 +13,7 @@ import type { ToolPointer } from "../view/input";
 import { FeatureOp, type Slot } from "./featureOp";
 import { axisDrag, Handle } from "./handles";
 import { axisSlot, chainThrough, curvesSlot, directionSlot, faceOfName, facesSlot, pathSlot, planeSlot, pointSlot, sectionsSlot } from "./slots";
-import { edgeRefOf, edgesOfFace, faceIndexOf, faceRefOf, goneRefs, oppositeFace, sourceFrame, targetOf, type AppContext, type Sel } from "./tool";
+import { drawnOnBody, edgeRefOf, edgesOfFace, faceIndexOf, faceRefOf, goneRefs, oppositeFace, sourceFrame, targetOf, type AppContext, type Sel } from "./tool";
 import { SketchTool } from "./sketch";
 import { screenClass } from "../device";
 import { faceBeforeShell } from "./shellFace";
@@ -99,6 +99,9 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
     // (Started with no Operation asked for, on a sketch one was chosen for by hand: that one.)
     const kept = lastExtrude.chosen;
     if (!existing && mode === "auto" && source.kind === "profile" && kept && kept.sketch === source.sketch && kept.mode !== "auto") this.feature.mode = kept.mode;
+    // A shape of a 3D Sketch sketch (its lines with a face's edges, or a triangle across the open between corners): a
+    // body of its own to start with - New - unless an Operation was chosen for that sketch by hand before.
+    else if (!existing && mode === "auto" && source.kind === "profile" && drawnOnBody(app, source.sketch)) this.feature.mode = "new";
     this.frame = sourceFrame(app, this.feature.source);
     this.handle = new Handle(app.view, "arrow");
     if (this.feature.extent === "to") this.slots = [this.upToSlot()];
@@ -389,7 +392,7 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
     if (mode === "cut") return true;
     if (mode !== "auto") return false;
     const src = this.feature.source;
-    const sk = src.kind === "profile" ? this.app.store.find<SketchFeature>(src.sketch) : undefined;
+    const sk = src.kind === "profile" ? this.app.sketchFeature(src.sketch) : undefined;
     return !!sk?.attachedTo && dot(sk.attachedTo.normal, sk.plane.normal) > 0.5;
   }
 
@@ -456,7 +459,7 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
     const src = this.feature.source;
     if (src.kind !== "profile") return;
     // What was drawn (not the outline of the face the sketch is on).
-    const drawn = this.app.store.find<SketchFeature>(src.sketch)?.entities ?? [];
+    const drawn = this.app.sketchFeature(src.sketch)?.entities ?? [];
     const regs = drawnRegions(arrangement(this.app.sketchCurves(src.sketch)), arrangement(drawn));
     if (!regs.length) return;
     this.feature.source = { ...src, regions: regs.map(regionRef) };

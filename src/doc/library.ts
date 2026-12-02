@@ -4,6 +4,7 @@
 // them alone; clearing the site's data in the browser's settings removes them.
 
 import { idbDel, idbGet, idbSet } from "./store";
+import { forgetBuilt } from "./built";
 
 export interface LibraryEntry {
   id: string;
@@ -86,6 +87,7 @@ export async function renameProject(id: string, name: string): Promise<void> {
 export async function forgetProject(id: string): Promise<void> {
   await editIndex((list) => list.filter((e) => e.id !== id));
   await idbDel(docKey(id));
+  await forgetBuilt(id);
 }
 
 /**

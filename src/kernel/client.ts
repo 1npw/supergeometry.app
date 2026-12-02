@@ -58,6 +58,17 @@ export class KernelClient {
   private freshMB = 0;
   /** The step the rebuild is at (the engine says as each begins). */
   private atStep: string | null = null;
+  /** When the engine began the step it is at. */
+  private atStepSince = 0;
+  /**
+   * A round or a bevel the engine has been at this long has no end to come to: the kernel's own rounding can go on
+   * for ever on a thin curved rim, and nothing can stop it inside a step. The engine is put aside for a new one,
+   * that step refused (in words, till it is changed) and the rest built - what Stop would do by hand, without the
+   * wait. (Every such step that ever came back did so in seconds.)
+   */
+  static BLEND_LIMIT_MS = 60_000;
+  /** Steps refused for that, as they were then (see refused). */
+  private stuck = new Set<string>();
   /**
    * Stops waiting for the engine: each is told the step it stopped before and whether the engine is a fresh one
    * (null: no answer in time). Each its own - a second Stop took the first one's place, and the first then threw
@@ -90,7 +101,11 @@ export class KernelClient {
   }
 
   private handler = (e: MessageEvent<Envelope<Response>>) => {
-    if (e.data.msg.type === "step") return void (this.atStep = e.data.msg.featureId);
+    if (e.data.msg.type === "step") {
+      this.atStep = e.data.msg.featureId;
+      this.atStepSince = Date.now();
+      return;
+    }
     const cb = this.pending.get(e.data.id);
     this.pending.delete(e.data.id);
     cb?.(e.data.msg);
@@ -134,7 +149,8 @@ export class KernelClient {
       if ((await ask({ type: "init" })).type !== "ready") throw new Error("init");
       const got = new Map<number, BodyMesh>();
       const regen = async (fs: Feature[], asSaved: boolean) => {
-        const r = await ask({ type: "regenerate", features: lean(fs), saved: asSaved, refuse: this.refuseFor(fs) });
+        const refuse = this.refuseFor(fs);
+        const r = await ask({ type: "regenerate", features: lean(fs), saved: asSaved, refuse, stuck: refuse?.filter((id) => this.stuck.has(id)) });
         if (r.type !== "regenerated") throw new Error("regenerate");
         spare.mb = r.result.memoryMB;
         const bodies = r.result.bodies.map((b) => ((b as { same?: boolean }).same ? got.get(b.key)! : b));
@@ -241,6 +257,11 @@ export class KernelClient {
   /** Told when the engine died and was started again (what was being made is not made). */
   onLost: (() => void) | null = null;
   /** Is anything being worked on, or waiting to be? (What the busy indicator is checked against.) */
+  /** How many things are asked of the engine and not yet answered. */
+  get waiting(): number {
+    return this.pending.size + (this.regenQueued ? 1 : 0);
+  }
+
   get busy(): boolean {
     return this.pending.size > 0 || this.regenRunning || !!this.regenQueued;
   }
@@ -288,7 +309,24 @@ export class KernelClient {
     this.last = { features, saved: saved ? features : this.last.saved };
     this.atStep = null;
     this.regenId = this.nextId;
-    const r = await this.call({ type: "regenerate", features: lean(features), saved, refuse: this.refuseFor(features) });
+    // (A round or bevel with no end: see BLEND_LIMIT_MS.)
+    let gaveUp = false;
+    const watch = setInterval(() => {
+      const f = this.atStep ? features.find((x) => x.id === this.atStep) : undefined;
+      if (worker !== this.worker || !f || (f.type !== "fillet" && f.type !== "chamfer") || Date.now() - this.atStepSince < KernelClient.BLEND_LIMIT_MS) return;
+      clearInterval(watch);
+      this.refused.set(f.id, JSON.stringify(f));
+      this.stuck.add(f.id);
+      console.error(`Refused from now on (it never finished): ${f.name ?? f.id}`);
+      gaveUp = true;
+      this.atStep = null;
+      this.freshWorker();
+    }, 2000);
+    const refuse = this.refuseFor(features);
+    const r = await this.call({ type: "regenerate", features: lean(features), saved, refuse, stuck: refuse?.filter((id) => this.stuck.has(id)) });
+    clearInterval(watch);
+    // (Built again on the new engine, that step refused.)
+    if (gaveUp) return this.runRegen(features, saved, resolve);
     // Stopped meanwhile: the fresh worker has its own queue.
     if (worker !== this.worker) return resolve(null);
     // A step broke the engine down for good (out of memory on it, fresh engine and all): refused from now on - until

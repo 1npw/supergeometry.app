@@ -680,6 +680,11 @@ export class Viewport {
     return [...this.bodies.entries()].filter(([id]) => !this.hiddenIds.has(id)).map(([, b]) => b);
   }
 
+  /** The body's vertices (its edges' ends), where they are drawn. */
+  verticesOf(body: string): Vec3[] {
+    return (this.bodies.get(body)?.vertices ?? []).map((v) => v.toArray() as Vec3);
+  }
+
   vertexOf(body: string, i: number): Vec3 | undefined {
     return this.bodies.get(body)?.vertices[i]?.toArray() as Vec3 | undefined;
   }
@@ -1571,6 +1576,18 @@ export class Viewport {
       if (g) out.push({ kind: "face", body, face: g.face, point: h.point.toArray() as Vec3 });
     }
     return out;
+  }
+
+  /**
+   * Where the pointer is on a body's surface (3D Sketch): the body, the triangle of its mesh under it (its number in
+   * the mesh's indices / 3) and the point - the nearest face in front, a part cut away by the section view not.
+   */
+  surfaceAt(x: number, y: number): { body: string; tri: number; point: Vec3 } | null {
+    if (settings.value.shader === "wireframe") return null;
+    this.setRay(x, y);
+    const hit = this.raycaster.intersectObjects(this.visibleBodies().map((b) => b.mesh), false).find((h) => !this.clip || this.clip.distanceToPoint(h.point) >= 0);
+    if (!hit || hit.faceIndex == null) return null;
+    return { body: hit.object.userData.body as string, tri: hit.faceIndex, point: hit.point.toArray() as Vec3 };
   }
 
   pick(x: number, y: number, opts: PickOptions = {}): PickHit | null {

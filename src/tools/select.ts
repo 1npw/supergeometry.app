@@ -27,6 +27,7 @@ import { isClosed } from "../freeform/cage";
 import { detachFreeformCopy, freeformBodies } from "../doc/freeformCopies";
 import { connectEdges } from "../doc/freeformConnect";
 import { OffsetEdgeOp } from "./offsetEdge";
+import { isLoop, loopParent } from "../sketch/loopPlanes";
 import { faceFreeformTool } from "./faceFreeform";
 import { AxisOp, bodyCenter as centerOf, ConnectOp, EdgeOp, ExtrudeOp, FillToPlaneOp, ImageOp, LoftOp, MoveFaceOp, PlaneMoveOp, PlaneOp, planeAxes, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./ops";
 import { SketchTool, type SketchKind } from "./sketch";
@@ -820,9 +821,12 @@ export class SelectTool implements Tool {
     const src = sourcesOf(app, sel)[0] as Extract<ExtrudeSource, { kind: "profile" }> | undefined;
     const sketchId = (sel[0] as Extract<Sel, { kind: "profile" }>).sketch;
     const plane = app.sketchPlane(sketchId);
-    const inSketch = (kind: string) => () => this.openSketch(sketchId, kind);
+    // (A shape on a 3D Sketch's loop plane: its sketch is the 3D Sketch - opened, that one; and no copy or delete of
+    // the plane's own, which is no sketch to copy.)
+    const loop = isLoop(sketchId);
+    const inSketch = (kind: string) => () => this.openSketch(loopParent(sketchId), kind);
     const frame = src ? sourceFrame(app, src) : null;
-    return [
+    const all: ToolItem[] = [
       { id: "sketch", label: "Sketch", icon: "sketch", run: inSketch("line") },
       { id: "move", label: "Move/Rotate", icon: "move", shortcut: "M", run: inSketch("move") },
       // The whole sketch to a parallel plane (or slid in its own), as a copy or moved.
@@ -850,6 +854,7 @@ export class SelectTool implements Tool {
       { id: "wrap", label: "Wrap & Emboss", icon: "wrap", beta: true, run: () => src && app.setTool(new WrapOp(app, src)) },
       { id: "delete", label: "Delete", icon: "trash", shortcut: "Del", run: () => this.deleteProfiles() },
     ];
+    return loop ? all.filter((it) => it.id !== "copySketch" && it.id !== "delete") : all;
   }
 
   private faceActions(): ToolItem[] {

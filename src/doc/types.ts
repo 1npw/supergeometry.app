@@ -33,8 +33,10 @@ export type SketchEntity = EntityBase &
      * `z`: how far each of its points is off the sketch's plane (mm along the plane's normal; missing, or not one
      * for each point: flat). The curve then runs through space - a path for a sweep, a guide for a loft. Everything
      * that works in the plane (shapes to extrude, constraints, snapping, DXF) goes by its shadow on the plane.
+     * `on`: drawn between points on that body (3D Sketch): the body is left as it is; lying on the sketch's plane, it
+     * makes shapes with the outline of the body's faces there.
      */
-    | { kind: "spline"; points: Vec2[]; closed: boolean; mode: "fit" | "control"; z?: number[] }
+    | { kind: "spline"; points: Vec2[]; closed: boolean; mode: "fit" | "control"; z?: number[]; on?: string }
     | { kind: "rect"; center: Vec2; w: number; h: number; rotation: number }
     | { kind: "polygon"; center: Vec2; radius: number; sides: number; angle: number }
     | { kind: "polyline"; points: Vec2[]; closed: boolean }
@@ -687,7 +689,13 @@ export interface FreeformEditFeature extends FeatureBase {
   type: "freeformEdit";
   /** The freeform / Freeform Face step it edits. */
   target: string;
-  patch: Partial<Pick<FreeformFeature, "cage" | "surface" | "thickness" | "thickSide" | "thickRound" | "symmetry" | "symmetryMore" | "follow">> & { grid?: number; more?: FaceRef[] };
+  patch: Partial<Pick<FreeformFeature, "cage" | "surface" | "thickness" | "thickSide" | "thickRound" | "symmetry" | "symmetryMore" | "follow">> & {
+    grid?: number;
+    more?: FaceRef[];
+    /** What this edit turned off (Thickness back to none, Symmetry off): named, since a value left out is not saved
+     * at all - and the one from before came back when the project was opened again. */
+    unset?: string[];
+  };
   /** What this edit did (Move face, Turn 2 faces, Add detail…): shown under it in History. */
   log?: FreeformLog;
 }
@@ -931,6 +939,15 @@ export interface ImprintFeature extends FeatureBase {
 }
 
 /**
+ * Generate Geometry: a 3D Sketch's closed shapes (on its plane and its loop planes) made faces, sewn where they meet -
+ * what they close all round a solid, the rest a surface; each a body of its own, following the sketch.
+ */
+export interface GenerateFeature extends FeatureBase {
+  type: "generate";
+  sketch: string;
+}
+
+/**
  * Wrap & Emboss: a sketch's shapes wrapped round a round face (lengths kept),
  * raised from it (height > 0) or sunk into it (height < 0).
  */
@@ -962,6 +979,7 @@ export const fillEdgeKey = (r: EdgeRef): string => `${r.body}@${r.mid.map((x) =>
 export type Feature =
   | FillFeature
   | ImprintFeature
+  | GenerateFeature
   | WrapFeature
   | ConnectFeature
   | FaceFreeformFeature

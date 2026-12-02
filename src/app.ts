@@ -56,6 +56,8 @@ import { AssemblyTool } from "./assembly/assemblyTool";
 import { definedCurves } from "./sketch/constraints";
 import { keepSizes } from "./doc/unitChange";
 import { bodiesOf, edgeRefOf, edgesOfFace, faceRefOf, sameSel, sourceFrame, sourcesOf, type AppContext, type Sel, type Tool } from "./tools/tool";
+import { isLoop, loopParent } from "./sketch/loopPlanes";
+import { builtFor, builtKey, keepBuilt } from "./doc/built";
 import { setupRightColumn } from "./ui/panels";
 import type { ToolItem } from "./ui/ui";
 import { el, isExpression, UI } from "./ui/ui";
@@ -186,11 +188,12 @@ export class App implements AppContext {
       // Only for waits you would notice (not every quick preview while dragging).
       if (on)
         busyTimer = window.setTimeout(() => {
-          if (!this.kernel.busy) return;
+          // (Not for the project just opened, shown as last built while the engine builds it behind: nothing waits.)
+          if (!this.kernel.busy || this.quietBuild) return;
           busy.hidden = false;
           // Shown only while there is work: looked at again as it stands, so it can never stay up over nothing.
           busyWatch = window.setInterval(() => {
-            if (this.kernel.busy) return;
+            if (this.kernel.busy && !this.quietBuild) return;
             busy.hidden = true;
             clearInterval(busyWatch);
           }, 400);
@@ -375,7 +378,8 @@ export class App implements AppContext {
       .then(async () => {
         this.ui.setStatus(null);
         await this.regenerate();
-        this.view.fitAll(false);
+        // (Shown as last built already, and fitted then: the view is left where it may have been turned since.)
+        if (!this.shownKept) this.view.fitAll(false);
         // A project never pictured (kept before it was ever drawn) showed a
         // blank shape on its card: now that it's drawn, it gets its picture -
         // in the welcome window too, if that's still open.
@@ -835,7 +839,20 @@ export class App implements AppContext {
   }
 
   sketchCurves(id: string): SketchEntity[] {
-    return [...(this.store.find<SketchFeature>(id)?.entities ?? []), ...(this.result?.sketchBoundaries[id] ?? [])];
+    return [...(this.sketchFeature(id)?.entities ?? []), ...(this.result?.sketchBoundaries[id] ?? [])];
+  }
+
+  /**
+   * A sketch, by its id - or a 3D Sketch's loop plane (see sketch/loopPlanes): the sketch's lines lying flat on it, laid
+   * on it, as a sketch of its own (its shapes are picked and extruded as any sketch's).
+   */
+  sketchFeature(id: string): SketchFeature | undefined {
+    const f = this.store.find<SketchFeature>(id);
+    if (f || !isLoop(id)) return f?.type === "sketch" ? f : undefined;
+    const lines = this.result?.loops?.[id];
+    const plane = this.result?.sketchPlanes[id];
+    const parent = this.store.find<SketchFeature>(loopParent(id));
+    return lines && plane && parent?.type === "sketch" ? ({ id, name: parent.name, type: "sketch", plane, entities: lines } as SketchFeature) : undefined;
   }
 
   /**
@@ -934,6 +951,9 @@ export class App implements AppContext {
     const steps = JSON.stringify([this.store.doc.features, this.store.doc.variables]);
     // (Only the project's own model: one a tool is trying out is not the project's.)
     if (this.result && this.result === this.made && !this.regenerating && steps === this.madeFor) return this.apply(this.result, this.store.doc.features);
+    // (The same while a project just opened is shown as last built, its build under way behind: a body hidden or
+    // renamed then is shown so at once, and the build is not asked for again.)
+    if (this.result && this.quietBuild && steps === this.madeFor) return this.apply(this.result, this.store.doc.features);
     this.madeFor = steps;
     void this.regenerate();
   }
@@ -1049,6 +1069,8 @@ export class App implements AppContext {
 
   private async regenerate(): Promise<void> {
     const features = this.store.doc.features;
+    // (A change asked for while the project just opened is built behind what is shown: it is waited for - said so.)
+    this.endQuiet();
     this.regenerating++;
     // A build that may be too much for the page - the first of a project just opened, or one with a file in it that
     // has not been built yet - is marked as under way. If the page dies in it, the next start finds the mark.
@@ -1057,8 +1079,11 @@ export class App implements AppContext {
     const mark = risky ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` : "";
     if (risky) setBuilding({ mark, files, drawing: false });
     let r: RegenResult | null = null;
+    const building = this.kernel.regenerate(features, true);
+    // Just opened, not built here yet: shown at once as it was last built on this device, while it is built.
+    if (!this.builtOnce) void this.showKept(features);
     try {
-      r = await this.kernel.regenerate(features, true);
+      r = await building;
     } finally {
       this.regenerating--;
     }
@@ -1066,13 +1091,20 @@ export class App implements AppContext {
     // asking again.)
     if (r && this.timelapse.state !== "idle") r = null;
     if (r) {
+      const own = features === this.store.doc.features;
       this.made = r;
       this.apply(r, features);
       this.builtOnce = true;
+      this.quietBuild = false;
+      clearInterval(this.quietWatch);
       for (const id of files) this.builtFiles.add(id);
+      if (own) this.keepBuiltSoon(r);
     }
     // (Not made - stopped, or overtaken: the next change asks again, whatever it is.)
-    else this.madeFor = "";
+    else {
+      this.madeFor = "";
+      this.endQuiet();
+    }
     // Built: what is left is drawing it. The mark says so, and goes once a frame or two have been drawn - or a
     // moment later where frames are not being drawn (the page out of sight), or when the page is put out of sight.
     // (Stopped before it was made: no build is under way, and none died.)
@@ -1087,6 +1119,67 @@ export class App implements AppContext {
       requestAnimationFrame(() => requestAnimationFrame(clear));
       setTimeout(clear, 2500);
     }
+  }
+
+  /** The project just opened is shown as last built (see showKept) while the engine builds it: no spinner for that. */
+  private quietBuild = false;
+  /** A project has been shown as last built (and fitted) since the app started. */
+  private shownKept = false;
+
+  /**
+   * The project just opened, as it was last built on this device for the same steps (doc/built.ts): given to the view
+   * at once - to look at, turn and pick from - while the engine builds it behind (it is there to edit once built).
+   */
+  private async showKept(features: readonly Feature[]): Promise<void> {
+    const id = this.projectId;
+    // (Bodies a folder is still waiting for are filed by the build itself.)
+    if (!id || this.quietBuild || this.store.doc.folders?.some((f) => f.fresh?.length)) return;
+    const kept = await builtFor(id, builtKey(this.store.doc, features));
+    // (Built meanwhile, changed, another project opened, or no build under way to take its place: not this.)
+    if (!kept || this.builtOnce || this.quietBuild || !this.regenerating || this.store.doc.features !== features || this.projectId !== id) return;
+    // Its meshes under keys no engine gives (theirs count up from 1): the build's own, the same bodies under the
+    // same numbers, are drawn afresh - not taken for these. And nothing of it taken into the project (curves the
+    // engine moved, patterns used whole): the build brings those.
+    const shown: RegenResult = { ...kept, bodies: kept.bodies.map((b) => ({ ...b, key: --this.keptKey })), sketchEntities: undefined, whole: undefined };
+    this.apply(shown, features);
+    this.quietBuild = true;
+    this.shownKept = true;
+    this.kernel.onBusy?.(false);
+    this.view.fitAll(false);
+    // Anything else asked of the engine meanwhile (a tool's preview, an export) waits behind the build: said, then.
+    clearInterval(this.quietWatch);
+    this.quietWatch = window.setInterval(() => {
+      if (!this.quietBuild) return clearInterval(this.quietWatch);
+      if (this.kernel.waiting > 1) this.endQuiet();
+    }, 300);
+  }
+  private keptKey = 0;
+  private quietWatch = 0;
+  /** The build behind a project shown as kept is waited for after all: the spinner, if the engine is at work. */
+  private endQuiet(): void {
+    if (!this.quietBuild) return;
+    this.quietBuild = false;
+    clearInterval(this.quietWatch);
+    if (this.kernel.busy) this.kernel.onBusy?.(true);
+  }
+
+  /** The project's build, kept on this device a moment after it is shown (when nothing else is under way). */
+  private keepTimer = 0;
+  private keepBuiltSoon(r: RegenResult): void {
+    const id = this.projectId;
+    if (!id) return;
+    const features = this.store.doc.features;
+    const key = builtKey(this.store.doc);
+    clearTimeout(this.keepTimer);
+    // (When the engine is at rest: tried again a few times while it is not.)
+    const tryKeep = (left: number) => {
+      this.keepTimer = window.setTimeout(() => {
+        if (this.projectId !== id || this.store.doc.features !== features) return;
+        if (this.kernel.busy) return void (left > 0 && tryKeep(left - 1));
+        void keepBuilt(id, key, r);
+      }, 2000);
+    };
+    tryKeep(5);
   }
 
   /** The mark a build left behind before this start, if the page died in it: read, and taken away, before anything is built now. */
@@ -1182,7 +1275,7 @@ export class App implements AppContext {
     this.refreshSketches(features);
     // Drop selections that point at geometry that no longer exists.
     this.selection = this.selection.filter((s) => {
-      if (s.kind === "profile" || s.kind === "curve" || s.kind === "point") return !!this.store.find(s.sketch) || features.some((f) => f.id === s.sketch);
+      if (s.kind === "profile" || s.kind === "curve" || s.kind === "point") return !!this.sketchFeature(s.sketch) || features.some((f) => f.id === s.sketch);
       if (s.kind === "plane" || s.kind === "axis") return !!this.view.planeOf(s.id) || !!this.view.axisOf(s.id);
       if (s.kind === "image") return features.some((f) => f.id === s.id);
       if (s.kind === "origin") return true;
@@ -1257,6 +1350,15 @@ export class App implements AppContext {
       .filter((f): f is SketchFeature => f.type === "sketch" && !f.suppressed && !f.rolledBack && ((!hidden.has(f.id) && (!iso || iso.includes(f.id))) || f.id === this.tool.activeSketch || f.id === this.playSketch))
       .map((s) => ({ ...s, entities: this.solved.get(s) ?? s.entities, plane: this.result?.sketchPlanes[s.id] ?? s.plane, boundary: this.result?.sketchBoundaries[s.id] }))
       .map((s) => (s.id === this.tool.activeSketch ? { ...s, defined: this.definedOf(s) } : s));
+    // A 3D Sketch's loop planes, with it: their shapes only (the lines are its own, drawn with it) - given as the plane's
+    // outline, which is not drawn.
+    sketches.push(
+      ...Object.entries(this.result?.loops ?? {}).flatMap(([id, lines]) => {
+        const of = sketches.find((s) => s.id === loopParent(id));
+        const plane = this.result?.sketchPlanes[id];
+        return of && plane && !hidden.has(id) ? [{ id, name: of.name, type: "sketch" as const, plane, entities: [], boundary: lines }] : [];
+      }),
+    );
     // Drawn but not made into anything yet: shown through bodies, and a tap on it finds it there
     // (a pocket sketched on a plane through the middle of a body is inside it). The same
     // for one used, hidden, and shown again in Items: the pocket's sketch shown to fill
@@ -1269,7 +1371,7 @@ export class App implements AppContext {
     this.view.setHighlights(this.selection, this.lit.length ? [...(this.hover ? [this.hover] : []), ...this.lit] : this.hover);
   }
 
-  /** Lit as the pointer is on the model is: a word of the bottom line the pointer is over (XY: its plane). */
+  /** Lit as the pointer is on the model is: a word of the bottom line the pointer is over (XY, 3D Sketch). */
   private lit: Sel[] = [];
 
   light(sels: Sel[] | null): void {
@@ -1575,6 +1677,9 @@ export class App implements AppContext {
         return this.setTool(new FillToPlaneOp(this, f.body, f as FillToPlaneFeature));
       case "fill":
         return this.setTool(new FillOp(this, f.boundary, f));
+      // (Its geometry is the sketch's: changed there, and the step follows.)
+      case "generate":
+        return this.store.find(f.sketch) ? this.setTool(new SketchTool(this, { sketchId: f.sketch })) : undefined;
       case "imprint":
         return this.setTool(new ImprintOp(this, f.source ? { source: f.source } : { edges: f.edges ?? [] }, f));
       case "wrap":
@@ -1903,7 +2008,7 @@ export class App implements AppContext {
               { id: "bimMaterials", label: "Materials", icon: "bim", sub: "a real material for each body", run: () => this.setTool(new BimTool(this)) },
               { id: "bimSheet", label: "Technical Sheet", icon: "sheet", sub: "parts list, masses, data", run: () => void openSheet(this) },
               { id: "bimDrawings", label: "Drawings", icon: "drawing", sub: "views with dimensions", run: () => void openDrawing(this) },
-              { id: "bimAssemblies", label: "Assemblies", icon: "assembly", sub: "joints: how the parts move", run: () => this.setTool(new AssemblyTool(this)) },
+              { id: "bimAssemblies", label: "Assemblies", icon: "assembly", sub: "joints: how the parts move", beta: true, run: () => this.setTool(new AssemblyTool(this)) },
             ],
           },
         ],
@@ -2642,7 +2747,9 @@ export class App implements AppContext {
     // The first minute makes something: a new project opens in a sketch on the floor with Line on, as every new
     // sketch does - tap, tap, back to the start: a shape; Exit pulses, the shape is pulled up.
     if (!this.store.features.length && this.tool === this.selectTool) this.setTool(new SketchTool(this, { plane: { origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, 0, 1] }, kind: "line" }));
-    if (await this.updates.check()) await this.updates.reset();
+    // A newer version out: marked on More > Update, as at any other time. (It was taken at once here - the page
+    // reloaded a moment into the new project, under whoever had begun to draw.)
+    void this.updates.check();
   }
 
   // ------------------------------------------------------------ library
@@ -2702,6 +2809,8 @@ export class App implements AppContext {
     this.projectId = id;
     this.restoreProTimeline();
 
+    // (The first build was asked for before the project was known: shown as last built now, while the engine loads.)
+    if (!this.builtOnce) void this.showKept(this.store.doc.features);
     this.projectKept = (await libraryEntries()).some((e) => e.id === id);
     // The library's copy follows when the app goes to the background (the
     // autosave holds the newest state meanwhile, and is copied in at the next

@@ -174,7 +174,7 @@ the faces needing support red) and
 mouse) Mouse, each row saying how it is set now, then the two switches:
 Number pad on screen and Quick buttons.
 
-**Bottom left** - Undo / Redo.
+**Bottom left** - Undo / Redo (the last few steps back are put on screen at once, not built again).
 
 **A tool's settings** - the values for whatever you're doing (sizes, counts,
 options) are the words on the line while the tool is open, with Cancel and
@@ -187,7 +187,9 @@ tap it to type.
 
 Tap **Sketch** and pick where to draw: an origin plane (tap it, or the
 **XY** floor / **XZ** front / **YZ** side buttons), a flat face of a part, or
-one of your construction planes (listed by name on the line). In a
+one of your construction planes (all of them under **Plane** on the line) -
+or **3D Sketch**, to draw lines between points on parts. The floor,
+front and side planes are seen from above, the front and the side. In a
 straight-on view (Front, Top…) Sketch goes on the face you're looking at.
 Sketches on a face measure X / Y from the model's origin.
 
@@ -195,7 +197,13 @@ Sketches on a face measure X / Y from the model's origin.
 to close, which ends the line), Arc (two ends, then the bend - or by centre; an end placed on a line's end shows, dashed, the bend that runs smoothly on from that line, and the third point snaps to it), Spline (smooth curve through points;
 *Fit* or *Control* points, or *Draw*: press and drag freehand like a pencil - the stroke
 is cleaned up into a few lines, arcs and smooth curves, corners kept, so an extrusion
-gets a handful of faces, not hundreds; end where you began to close it), Rectangle (diagonal / centre / 3 points), Circle
+gets a handful of faces, not hundreds; end where you began to close it), **3D Sketch** (also offered when a sketch starts,
+beside XY, XZ and YZ: straight lines between points on bodies, like a wireframe. Tap points on a body - a line can go
+on to another body. Points snap to corners and to lines already drawn, lit yellow. Tap the first point again (or
+**Close**) to close a shape; a right-click or a double tap ends the line, and the next tap starts another. Closed
+shapes that lie flat extrude like any sketch's - a **New** body to begin with. **Generate Geometry**, beside **Draw**,
+turns all the shapes into faces, and makes a solid where they close all round; it follows the lines when they change),
+Rectangle (diagonal / centre / 3 points), Circle
 (centre, 2 points or 3 points), Ellipse (with an Angle), Polygon, Text (pick a font - Sans, Serif, Mono, Narrow, Bold caps,
 Script - or **Import font…** a .ttf / .otf / .woff of your own; each letter keeps the font's curves as
 a few lines, arcs and smooth curves, so extruded text has a face per side, not hundreds), Project
@@ -608,6 +616,8 @@ records, the guide text says what the buttons do.
 
 - Your project **saves itself** in this browser as you work, and every project
   you've worked on is **kept on this device**.
+- A project you open again **shows at once**, as it was last built on this device, while it is built
+  again behind (that is needed to edit it). The first time after an update of the app it is built as usual.
 - **File → Open** shows them as a gallery of pictures, newest first (it also
   greets you each time the app opens): tap one to carry on with it, start a
   **New project**, or **Open file…** for any `.super` file (it joins the
@@ -717,7 +727,7 @@ records, the guide text says what the buttons do.
   back in **History**, to build again when you remove the breakpoint.
 - **A change you expected isn't there yet**: when a newer version is out,
   **More** pulses and its **Update** item says NEW. **More → Update** loads the newest
-  version right away (your project is kept).
+  version right away (your project is kept). The app never updates by itself.
 
 ---
 

@@ -62,7 +62,7 @@ async function handle(e: MessageEvent<Envelope<Request>>): Promise<void> {
         rebuildBegins(id);
         let built: Awaited<ReturnType<typeof regenerate>>;
         try {
-          built = await withFreshKernel(load, () => regenerate(msg.features, msg.saved, msg.refuse));
+          built = await withFreshKernel(load, () => regenerate(msg.features, msg.saved, msg.refuse, msg.stuck));
         } finally {
           rebuildEnds(id);
         }

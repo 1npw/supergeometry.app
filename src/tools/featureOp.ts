@@ -1,5 +1,6 @@
 import { getPath, setPath } from "../doc/params";
 import { BETA_TYPES } from "../doc/store";
+import { isLoop } from "../sketch/loopPlanes";
 import type { ExtrudeSource, Feature, SketchFeature, Vec2, Vec3 } from "../doc/types";
 import type { FieldKind, PanelItem, ToolItem } from "../ui/ui";
 import { isExpression } from "../ui/ui";
@@ -589,7 +590,8 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
       // An extrude: its sketch is hidden straight away (tap the eye to bring it
       // back for the next shape). Other steps: once all its regions are used -
       // one drawn with several parts stays in view until the last is made.
-      const used = sketchesUsed(f).filter((id) => f.type === "extrude" || allRegionsUsed(this.app, id, [...this.app.store.doc.features, f]));
+      // (Not a 3D Sketch's loop plane: its other shapes are still to be used, and nothing in Items brings it back.)
+      const used = sketchesUsed(f).filter((id) => !isLoop(id) && (f.type === "extrude" || allRegionsUsed(this.app, id, [...this.app.store.doc.features, f])));
       this.app.store.commit((d) => {
         // (There already, by its id: that step, not a second one of it.)
         const at = d.features.findIndex((x) => x.id === f.id);
@@ -674,6 +676,8 @@ export function sketchesUsed(f: Feature): string[] {
       return [...f.boundary, ...(f.guides ?? [])].flatMap((p) => (p.kind === "sketch" ? [p.sketch] : []));
     case "rib":
       return f.path.kind === "sketch" && f.path.sketch ? [f.path.sketch] : [];
+    case "generate":
+      return [f.sketch];
     default:
       return [];
   }

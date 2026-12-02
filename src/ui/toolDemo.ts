@@ -1447,14 +1447,33 @@ export const DEMOS: Record<string, Demo> = {
   },
   variables: (t, s) => {
     ground(s);
-    say(s, t, 0, "A size with a name: W = 20.");
-    say(s, t, 0.4, "Change its value, and everything made with it follows.");
-    const w = lerp(20, 34, span(t, 0.45, 0.8));
-    s.box([-w / 2, -8, 0], [w / 2, 8, 10], t > 0.45 ? ADD : GREY);
-    s.line([-w / 2, -11, 10], [w / 2, -11, 10], PICK, false, 2, 6);
-    s.line([-w / 2, -8, 10], [-w / 2, -12.5, 10], PICK, false, 1.4, 6);
-    s.line([w / 2, -8, 10], [w / 2, -12.5, 10], PICK, false, 1.4, 6);
-    s.text([0, -11, 10], `W = ${Math.round(w)}`, PICK);
+    const h = new Hand(s, t);
+    // A list with one named size in it, W, and a plate whose width is W: the value is tapped and typed anew, and
+    // the plate - and the slot in it, made with W too - follow.
+    const o = add(mul(RIGHT, -34), mul(UP, 17));
+    const q = (x: number, y: number): V => add(o, add(mul(RIGHT, x), mul(UP, y)));
+    say(s, t, 0, "A variable is a size with a name: here W = 20.");
+    const on = h.tap(0.18, 0.4, q(14.5, 3));
+    say(s, t, 0.44, "Change its value: every size made with W follows.");
+    const typed = on && t > 0.5;
+    const w = typed ? lerp(20, 34, span(t, 0.54, 0.82)) : 20;
+    h.away(0.56);
+    // The list's card: its name, and the value in a box of its own (lit while it is being changed).
+    s.face([q(0, 0), q(20, 0), q(20, 6), q(0, 6)], "#f4f6fa", { flat: true, layer: 7 });
+    s.face([q(10.5, 1), q(19, 1), q(19, 5), q(10.5, 5)], on && t < 0.86 ? PICK : "#dfe6f2", { flat: true, layer: 8 });
+    s.text(q(5, 3), "W", "#f4f6fa");
+    s.text(q(14.8, 3), typed ? "34" : "20", typed ? PICK : "#f4f6fa");
+    // The plate, as wide as W; the slot along it, W less 8.
+    s.box([-w / 2, -8, 0], [w / 2, 8, 8], GREY);
+    if (w > 20.2) {
+      s.box([-w / 2, -8, 0], [-10, 8, 8], ADD);
+      s.box([10, -8, 0], [w / 2, 8, 8], ADD);
+    }
+    s.face(rect(-w / 2 + 4, -2.5, w / 2 - 4, 2.5, 8.03), DARK, { flat: true, layer: 2 });
+    s.line([-w / 2, -11, 8], [w / 2, -11, 8], PICK, false, 2, 6);
+    s.line([-w / 2, -8, 8], [-w / 2, -12.5, 8], PICK, false, 1.4, 6);
+    s.line([w / 2, -8, 8], [w / 2, -12.5, 8], PICK, false, 1.4, 6);
+    s.text([0, -11, 8], "W", PICK);
   },
   printShare: (t, s) => {
     ground(s);
@@ -1491,7 +1510,7 @@ const SAME: Record<string, string> = {
   fillHole: "ff-plane",
 };
 /** How long a scene's loop is where it is not the usual (ms): a scene with little to say is over sooner. */
-const LOOP_OF: Record<string, number> = { loft: 3800, color: 3600, opacity: 3600, delete: 3600, isolate: 3600, file: 4200, variables: 4200 };
+const LOOP_OF: Record<string, number> = { loft: 3800, color: 3600, opacity: 3600, delete: 3600, isolate: 3600, file: 4200 };
 
 /**
  * The picture for a tool's button: by its id - what its key ends with ("v-modify-fillet": fillet; "v-freeform-ff-plane":

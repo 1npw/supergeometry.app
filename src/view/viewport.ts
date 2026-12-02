@@ -280,7 +280,15 @@ export class Viewport {
         }),
     );
     this.edgeMat = new LineBasicMaterial({ color: COLORS.edge });
-    this.edgeFat = this.lineMaterial(COLORS.edge, Viewport.EDGE_PX, true);
+    // A whole number of the screen's own dots wide (a width between two numbers of dots is smeared over the dot
+    // beside it: soft, and stepped on a slant) - two on an ordinary screen, three on a sharp one.
+    const dpr = this.renderer.getPixelRatio();
+    this.edgeFat = this.lineMaterial(COLORS.edge, Math.max(2, Math.round(Viewport.EDGE_PX * dpr)) / dpr, true);
+    // Drawn a hair nearer than it is: the line is a strip lying across the edge, and the half of it over a face
+    // that leans towards the eye was sunk in that face in patches - a ragged line.
+    this.edgeFat.polygonOffset = true;
+    this.edgeFat.polygonOffsetFactor = -1;
+    this.edgeFat.polygonOffsetUnits = -6;
     // Hidden edges: dashed, and only where an edge really is behind something (drawn where the depth already
     // there is nearer). They were drawn over every edge, the ones in plain sight too, in a grey close to the
     // body's own - on a lit face they could not be seen, and the edges in front looked broken.

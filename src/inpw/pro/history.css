@@ -1,37 +1,11 @@
 
 /* Super Pro — horizontal history timeline */
 
-html[data-inpw-layout="pro"] body #history {
-  position: fixed !important;
-  top: auto !important;
-  bottom: calc(8px + var(--safe-b, 0px)) !important;
-  left: calc(8px + var(--safe-l, 0px)) !important;
-  right: calc(8px + var(--safe-r, 0px)) !important;
-  width: auto !important;
-  min-width: 0 !important;
-  max-width: none !important;
-  height: auto !important;
-  max-height: 150px !important;
-  transform: none !important;
-  margin: 0 !important;
-  padding: 6px 8px;
-  background: var(--chrome-solid);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 4px 18px rgba(0,0,0,.15);
-  overflow: hidden;
-  z-index: 33;
-}
 
-html[data-inpw-layout="pro"] body #history.open {
-  display: flex !important;
-  flex-direction: column;
-  gap: 5px;
-}
 
-html[data-inpw-layout="pro"] body #history:not(.open) {
-  display: none !important;
-}
+
+
+
 
 /* Timeline controls */
 
@@ -107,8 +81,3 @@ html[data-inpw-layout="pro"] #history .history-empty {
 }
 
 /* Keep undo controls above the open timeline */
-
-html[data-inpw-layout="pro"] body.history-open #undo-dock {
-  bottom: calc(165px + var(--safe-b, 0px)) !important;
-}
-

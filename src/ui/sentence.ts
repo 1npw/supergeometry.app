@@ -575,6 +575,42 @@ export class Sentence {
     // (On the line from More to Create - the wheel's order the other way round, as asked for.)
     words.reverse();
     groups.reverse();
+
+    // Inpw: native viewport categories in Super Pro.
+    if (document.documentElement.dataset.inpwLayout === "pro") {
+      const inspectIds = ["isolate", "section", "measure"];
+
+      const inspectTools = inspectIds
+        .map(id => bar.find(it => it.id === id))
+        .filter((it): it is ToolItem => !!it);
+
+      const viewTools = view.filter(
+        it => !inspectIds.includes(it.id)
+      );
+
+      words.push({
+        key: "g-inpw-inspect",
+        kind: "verb",
+        label: "Inspect",
+        icon: "measure" as IconName,
+        kids: inspectTools.map(it => ({
+          ...this.verb(it, "inspect"),
+          off: it.disabled
+            ? (it.why ?? "Unavailable")
+            : undefined,
+        })),
+        off: inspectTools.length ? undefined : "No inspection tools available.",
+      });
+
+      words.push({
+        key: "g-inpw-view",
+        kind: "verb",
+        label: "View",
+        icon: "eye",
+        kids: viewTools.map(it => this.verb(it, "view")),
+        off: viewTools.length ? undefined : "No view tools available.",
+      });
+    }
     // (No + to add with: every tap adds, and a tap on a picked one lets it go.)
     const plus: Word | undefined = undefined;
     // One face, edge or corner picked: its whole body is a tap away (a double tap on the model does it too - which

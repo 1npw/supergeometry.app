@@ -86,97 +86,48 @@ html[data-inpw-layout="pro"]
   padding-top: 5px;
 }
 
-/* Match Inspect and View to the modeling ribbon */
 
-html[data-inpw-layout="pro"]
-.inpw-viewport-button {
-  width: 64px !important;
-  height: 64px !important;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: color-mix(
-    in srgb, var(--text) 6%, var(--chrome-solid)
-  );
-  gap: 3px;
-}
+/* Inpw: unified continuous ribbon */
 
-html[data-inpw-layout="pro"]
-.inpw-viewport-button svg {
-  width: 28px;
-  height: 28px;
-}
-
-html[data-inpw-layout="pro"]
-.inpw-viewport-button[aria-expanded="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
-/* Matching dropdown widths */
-
-html[data-inpw-layout="pro"]
-body #left-col.inpw-menu-open,
-html[data-inpw-layout="pro"]
-body #right-col.inpw-menu-open {
-  width: 230px !important;
-  border-radius: 8px;
-  box-sizing: border-box;
-}
-
-
-/* Remove redundant dropdown category heading */
-
-html[data-inpw-layout="pro"]
-#sentence .sn-sheet.sn-kids
-> .sn-group:first-child > .sn-group-cap {
-  display: none !important;
-}
-
-
-/* Super Pro — continuous ribbon */
-
-html[data-inpw-layout="pro"]
-#sentence .sn-line {
-  padding-right: 0 !important;
+html[data-inpw-layout="pro"] #sentence .sn-line {
   display: flex !important;
+  width: max-content !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  align-self: flex-start !important;
   align-items: center !important;
   justify-content: flex-start !important;
   overflow-x: auto !important;
   overflow-y: hidden !important;
-  gap: 5px;
+  padding: 4px !important;
+  gap: 4px !important;
+  box-sizing: border-box;
 }
 
-html[data-inpw-layout="pro"]
-#sentence .sn-row {
-  flex: 0 0 auto !important;
-  width: max-content !important;
-  overflow: visible !important;
-  flex-wrap: nowrap !important;
-  padding-right: 0 !important;
-}
-
-html[data-inpw-layout="pro"]
-#inpw-viewport-menus:not([hidden]) {
-  position: static !important;
+html[data-inpw-layout="pro"] #sentence .sn-row {
   display: flex !important;
   flex: 0 0 auto !important;
-  width: auto !important;
-  height: auto !important;
+  width: max-content !important;
+  flex-wrap: nowrap !important;
+  overflow: visible !important;
+  margin: 0 !important;
   padding: 0 !important;
-  gap: 5px;
-  pointer-events: auto;
-  order: 1;
+  gap: 4px !important;
 }
 
-html[data-inpw-layout="pro"]
-#sentence .sn-end {
-  order: 2;
+html[data-inpw-layout="pro"] #sentence .sn-end {
   flex: 0 0 auto !important;
-  margin-left: 0 !important;
-  padding-right: 8px;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  gap: 4px !important;
 }
 
-/* More matches the other ribbon buttons */
+html[data-inpw-layout="pro"] #sentence .sn-word {
+  flex-shrink: 0;
+}
+
+/* More uses the same ribbon dimensions */
 
 html[data-inpw-layout="pro"]
 #sentence .sn-end-btn.sn-all {
@@ -184,11 +135,12 @@ html[data-inpw-layout="pro"]
   flex-direction: column !important;
   justify-content: center !important;
   align-items: center !important;
+  position: relative;
   width: 64px !important;
   min-width: 64px !important;
   height: 64px !important;
   border-radius: 7px !important;
-  gap: 4px !important;
+  gap: 3px !important;
   background: color-mix(
     in srgb, var(--text) 6%, var(--chrome-solid)
   );
@@ -205,104 +157,25 @@ html[data-inpw-layout="pro"]
   font-size: 11px !important;
 }
 
-/* One continuous scrolling ribbon in portrait */
+html[data-inpw-layout="pro"]
+#sentence .sn-end-btn.sn-all::after {
+  content: "⌄";
+  font-size: 10px;
+  line-height: 8px;
+}
+
+/* Hide redundant dropdown heading */
 
 html[data-inpw-layout="pro"]
-#sentence .sn-line.sn-two {
-  display: flex !important;
+#sentence .sn-sheet.sn-kids
+> .sn-group:first-child > .sn-group-cap {
+  display: none !important;
 }
 
-html[data-inpw-layout="pro"]
-#sentence .sn-line.sn-two .sn-row {
-  display: flex !important;
-  flex-wrap: nowrap !important;
-}
+/* S Pen collapse takes priority */
 
-
-/* Compact continuous Super Pro ribbon */
-
-html[data-inpw-layout="pro"] #sentence .sn-line {
-  width: fit-content !important;
-  max-width: 100% !important;
-  align-self: flex-start !important;
-  gap: 0 !important;
-  box-sizing: border-box;
-}
-
-html[data-inpw-layout="pro"] #sentence .sn-row {
-  padding: 5px !important;
-  gap: 5px !important;
-}
-
-html[data-inpw-layout="pro"] #inpw-viewport-menus {
-  margin: 0 !important;
-  padding: 0 !important;
-  gap: 5px !important;
-}
-
-html[data-inpw-layout="pro"] #sentence .sn-end {
-  margin: 0 !important;
-  padding: 5px !important;
-  gap: 5px !important;
-  border-left: none !important;
-}
-
-
-/* Compact continuous Super Pro ribbon */
-
-html[data-inpw-layout="pro"] #sentence .sn-line {
-  width: fit-content !important;
-  max-width: 100% !important;
-  align-self: flex-start !important;
-  gap: 0 !important;
-  box-sizing: border-box;
-}
-
-html[data-inpw-layout="pro"] #sentence .sn-row {
-  padding: 5px !important;
-  gap: 5px !important;
-}
-
-html[data-inpw-layout="pro"] #inpw-viewport-menus {
-  margin: 0 !important;
-  padding: 0 !important;
-  gap: 5px !important;
-}
-
-html[data-inpw-layout="pro"] #sentence .sn-end {
-  margin: 0 !important;
-  padding: 5px !important;
-  gap: 5px !important;
-  border-left: none !important;
-}
-
-
-/* Super Pro ribbon alignment */
-
-html[data-inpw-layout="pro"] #sentence .sn-line {
-  width: max-content !important;
-  max-width: 100% !important;
-  min-width: 0 !important;
-  justify-content: flex-start !important;
-  align-items: center !important;
-  padding: 4px !important;
-  gap: 5px !important;
-}
-
-html[data-inpw-layout="pro"] #sentence .sn-row,
-html[data-inpw-layout="pro"] #sentence .sn-end,
-html[data-inpw-layout="pro"] #inpw-viewport-menus {
-  margin: 0 !important;
-  padding: 0 !important;
-  gap: 5px !important;
-}
-
-html[data-inpw-layout="pro"] #sentence .sn-word {
-  flex-shrink: 0;
-}
-
-html[data-inpw-layout="pro"] #sentence .sn-tag {
-  align-self: flex-start;
-  margin-left: 0 !important;
+html[data-inpw-layout="pro"][data-inpw-pen-collapsed="true"]
+body #sentence .sn-line {
+  display: none !important;
 }
 

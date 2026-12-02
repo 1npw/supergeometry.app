@@ -1,0 +1,163 @@
+
+/* Inpw: permanent bottom timeline */
+
+html[data-inpw-layout="pro"] body #history {
+  display: flex !important;
+  flex-direction: column !important;
+  position: fixed !important;
+  left: calc(8px + var(--safe-l, 0px)) !important;
+  right: calc(8px + var(--safe-r, 0px)) !important;
+  bottom: calc(8px + var(--safe-b, 0px)) !important;
+  top: auto !important;
+  width: auto !important;
+  height: auto !important;
+  max-height: 35dvh !important;
+  transform: none !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  background: var(--chrome-solid);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+
+/* Integrated header */
+
+html[data-inpw-layout="pro"]
+#history .history-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: 42px;
+  padding: 5px 10px !important;
+}
+
+/* Undo and redo inside the header */
+
+html[data-inpw-layout="pro"]
+#history #undo-dock {
+  position: static !important;
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  height: auto !important;
+  transform: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  border-right: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  padding: 0 8px 0 0 !important;
+  margin: 0 !important;
+  gap: 3px;
+}
+
+html[data-inpw-layout="pro"]
+#history #undo-dock .dock-btn {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+}
+
+/* Push playback controls to the right */
+
+html[data-inpw-layout="pro"]
+#history .history-head > span:first-of-type {
+  margin-right: auto;
+}
+
+/* Expand and collapse */
+
+html[data-inpw-layout="pro"]
+#history #inpw-timeline-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  background: transparent;
+  color: var(--text);
+  border: none !important;
+  border-radius: 6px;
+}
+
+html[data-inpw-layout="pro"]
+#history #inpw-timeline-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+html[data-inpw-layout="pro"]
+#history #history-close {
+  display: none !important;
+}
+
+/* Collapsed timeline keeps only the header */
+
+html[data-inpw-layout="pro"]
+#history:not(.open) #history-list,
+
+html[data-inpw-layout="pro"]
+#history:not(.open) #history-play,
+
+html[data-inpw-layout="pro"]
+#history:not(.open) #history-record,
+
+html[data-inpw-layout="pro"]
+#history:not(.open) #history-pick {
+  display: none !important;
+}
+
+html[data-inpw-layout="pro"]
+#history:not(.open) .history-head {
+  border-bottom: none !important;
+}
+
+/* Expanded feature history */
+
+html[data-inpw-layout="pro"]
+#history.open #history-list {
+  display: flex !important;
+  flex-direction: row !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  flex-wrap: nowrap !important;
+  min-height: 0;
+  gap: 6px;
+  padding: 8px !important;
+}
+
+html[data-inpw-layout="pro"]
+#history-list > li {
+  flex-shrink: 0;
+}
+
+
+/* Keep the integrated timeline accessible. */
+
+html[data-inpw-layout="pro"] body #history:not(.open) {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  height: auto !important;
+  min-height: 44px !important;
+  transform: none !important;
+}
+
+html[data-inpw-layout="pro"] body #history.open {
+  display: flex !important;
+  height: auto !important;
+  transform: none !important;
+}
+
+html[data-inpw-layout="pro"]
+body.history-open #history #undo-dock {
+  position: static !important;
+  inset: auto !important;
+  transform: none !important;
+}

@@ -364,9 +364,12 @@ export class App implements AppContext {
     // Every visit starts at the projects, with a welcome: shown as soon as the
     // projects are read, while the geometry kernel is still loading behind it.
     void loaded.then(() => {
-      if (document.documentElement.dataset.nativeAndroid !== "true") {
-        return this.showProjects(true, true);
+      if (document.documentElement.dataset.nativeAndroid === "true") {
+        return this.showProjects(false, true).then(() => {
+          window.dispatchEvent(new Event("inpw-startup-ready"));
+        });
       }
+      return this.showProjects(true, true);
     });
     Promise.all([this.kernel.ready, loaded])
       .then(async () => {

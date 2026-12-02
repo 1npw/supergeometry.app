@@ -52,10 +52,13 @@ export function setCurrentProject(id: string): Promise<void> {
 
 /** Keep a project (its document as text; a new picture, or the one it had). */
 export async function keepProject(id: string, name: string, text: string, thumb?: string): Promise<void> {
+  const previous = await idbGet(docKey(id));
+  const changed = previous !== text;
+
   await idbSet(docKey(id), text);
   await editIndex((list) => {
     const was = list.find((e) => e.id === id);
-    const entry: LibraryEntry = { id, name, modified: Date.now(), thumb: thumb ?? was?.thumb, size: text.length };
+    const entry: LibraryEntry = { id, name, modified: changed ? Date.now() : (was?.modified ?? Date.now()), thumb: thumb ?? was?.thumb, size: text.length };
     return [entry, ...list.filter((e) => e.id !== id)];
   });
   askToKeepStorage();

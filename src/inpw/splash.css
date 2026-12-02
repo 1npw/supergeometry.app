@@ -1,0 +1,26 @@
+
+#inpw-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg, #2b2d31);
+  opacity: 1;
+  transition: opacity 300ms ease;
+  touch-action: none;
+}
+
+#inpw-splash img {
+  width: min(65vw, 65dvh, 360px);
+  height: auto;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+
+#inpw-splash.inpw-splash-exit {
+  opacity: 0;
+  pointer-events: none;
+}

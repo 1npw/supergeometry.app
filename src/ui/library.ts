@@ -186,6 +186,24 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
 
   const grid = el("div", "library-grid");
 
+  let refreshSort = () => {};
+
+  const detailsHead = el("div", "inpw-details-head");
+  detailsHead.hidden = true;
+
+  const nameHead = el("button", "inpw-details-sort", "Name");
+  const dateHead = el("button", "inpw-details-sort", "Last saved");
+  const sizeHead = el("button", "inpw-details-sort", "Size");
+
+  detailsHead.append(
+    el("span", "", ""),
+    nameHead,
+    dateHead,
+    sizeHead,
+    el("span", "", "Actions")
+  );
+
+
   if (manager) {
     const controls = el("div", "inpw-manager-controls");
 
@@ -198,9 +216,12 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
     sort.setAttribute("aria-label", "Sort projects");
 
     for (const [value, label] of [
-      ["recent", "Recently modified"],
-      ["oldest", "Oldest first"],
-      ["name", "Name A-Z"]
+      ["recent", "Last saved - newest"],
+      ["oldest", "Last saved - oldest"],
+      ["name", "Name A-Z"],
+      ["name-desc", "Name Z-A"],
+      ["size", "Size - largest"],
+      ["size-asc", "Size - smallest"]
     ]) {
       const option = el("option", "", label);
       option.value = value;
@@ -208,10 +229,11 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
     }
 
     const gridBtn = el("button", "text-btn", "Grid");
-    const listBtn = el("button", "text-btn", "List");
+    const listBtn = el("button", "text-btn", "Details");
 
     const setView = (list: boolean) => {
       grid.classList.toggle("inpw-list", list);
+      detailsHead.hidden = !list;
       gridBtn.classList.toggle("primary", !list);
       listBtn.classList.toggle("primary", list);
 
@@ -246,17 +268,27 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
 
     search.addEventListener("input", filter);
 
-    sort.addEventListener("change", () => {
+    const sortCards = () => {
       const cards = Array.from(
         grid.querySelectorAll<HTMLElement>(".library-card")
       );
 
       cards.sort((a, b) => {
-        if (sort.value === "name") {
-          return (a.querySelector(".library-name")?.textContent ?? "")
-            .localeCompare(
-              b.querySelector(".library-name")?.textContent ?? ""
-            );
+        if (sort.value === "name" || sort.value === "name-desc") {
+          const diff = (
+            a.querySelector(".library-name")?.textContent ?? ""
+          ).localeCompare(
+            b.querySelector(".library-name")?.textContent ?? "",
+            undefined,
+            { numeric: true, sensitivity: "base" }
+          );
+
+          return sort.value === "name-desc" ? -diff : diff;
+        }
+
+        if (sort.value === "size" || sort.value === "size-asc") {
+          const diff = Number(b.dataset.size) - Number(a.dataset.size);
+          return sort.value === "size-asc" ? -diff : diff;
         }
 
         const diff = Number(b.dataset.modified)
@@ -266,10 +298,49 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
       });
 
       grid.append(...cards);
-    });
+
+      nameHead.textContent = "Name" +
+        (sort.value === "name" ? " ↑" : sort.value === "name-desc" ? " ↓" : "");
+      dateHead.textContent = "Last saved" +
+        (sort.value === "recent" ? " ↓" : sort.value === "oldest" ? " ↑" : "");
+      sizeHead.textContent = "Size" +
+        (sort.value === "size" ? " ↓" : sort.value === "size-asc" ? " ↑" : "");
+
+
+      try {
+        localStorage.setItem("inpw.manager.sort", sort.value);
+      } catch {}
+    };
+
+    try {
+      const saved = localStorage.getItem("inpw.manager.sort");
+      if (saved && Array.from(sort.options).some(o => o.value === saved)) {
+        sort.value = saved;
+      }
+    } catch {}
+
+    sort.addEventListener("change", sortCards);
+    refreshSort = sortCards;
+    queueMicrotask(sortCards);
+
+    nameHead.onclick = () => {
+      sort.value = sort.value === "name" ? "name-desc" : "name";
+      sortCards();
+    };
+
+    dateHead.onclick = () => {
+      sort.value = sort.value === "recent" ? "oldest" : "recent";
+      sortCards();
+    };
+
+    sizeHead.onclick = () => {
+      sort.value = sort.value === "size" ? "size-asc" : "size";
+      sortCards();
+    };
+
 
     controls.append(search, sort, gridBtn, listBtn);
-    box.append(controls);
+    box.append(controls, detailsHead);
   }
 
   const close = () => {
@@ -301,6 +372,7 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
   for (const e of entries) {
     const card = el("div", "library-card");
     card.dataset.modified = String(e.modified);
+    card.dataset.size = String(e.size);
 
     const isOpen = e.id === currentId;
     if (isOpen) card.classList.add("current");
@@ -368,6 +440,20 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
     const nameEl = el("div", "library-name", e.name);
     nameEl.title = e.name;
     text.append(nameEl, el("div", "library-date", when(e.modified)));
+
+    if (manager) {
+      const fullDate = new Date(e.modified).toLocaleString();
+      const size = e.size >= 1048576
+        ? `${(e.size / 1048576).toFixed(1)} MB`
+        : `${Math.max(1, Math.round(e.size / 1024))} KB`;
+
+      text.append(
+        el("div", "inpw-details-date", fullDate),
+        el("div", "inpw-details-size", size)
+      );
+
+      nameEl.addEventListener("click", () => pic.click());
+    }
     const ren = el("button", "icon-btn");
     ren.type = "button";
     ren.title = "Rename";
@@ -377,6 +463,7 @@ export function showLibrary(entries: LibraryEntry[], currentId: string | null, a
       if (!name) return;
       e.name = name;
       nameEl.textContent = nameEl.title = name;
+      refreshSort();
       pic.title = isOpen ? "Open now" : `Open “${name}”`;
     });
     const dl = el("button", "icon-btn");

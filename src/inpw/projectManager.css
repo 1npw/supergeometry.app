@@ -184,3 +184,195 @@
   white-space: normal;
 }
 
+
+
+/* Inpw: fixed three-column project gallery */
+
+.inpw-manager .library-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-auto-flow: row !important;
+  grid-auto-columns: auto !important;
+  align-content: start;
+  align-items: stretch;
+  width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+.inpw-manager .library-grid:not(.inpw-list) .library-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+
+.inpw-manager .library-grid:not(.inpw-list) .library-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.inpw-manager .library-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inpw-manager .library-grid.inpw-list {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+
+
+/* Inpw: responsive project gallery */
+
+@media (orientation: landscape) {
+  .inpw-manager .library-grid:not(.inpw-list) {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .inpw-manager .library-grid:not(.inpw-list) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 601px) and (max-width: 900px) {
+  .inpw-manager .library-grid:not(.inpw-list) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+
+/* Inpw: Explorer-style Details view */
+
+.inpw-manager {
+  --details-columns: 52px minmax(90px, 1fr) minmax(125px, 0.8fr) 75px 110px;
+}
+
+.inpw-details-head {
+  display: grid;
+  grid-template-columns: var(--details-columns);
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.inpw-details-head[hidden] {
+  display: none !important;
+}
+
+.inpw-details-sort {
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  padding: 8px 0;
+}
+
+.inpw-details-date,
+.inpw-details-size {
+  display: none;
+}
+
+.inpw-manager .library-grid.inpw-list {
+  gap: 3px;
+}
+
+.inpw-manager .inpw-list .library-card {
+  display: grid !important;
+  grid-template-columns: var(--details-columns);
+  gap: 8px;
+  align-items: center;
+  min-height: 56px;
+  padding: 8px;
+  border-radius: 6px;
+}
+
+.inpw-manager .inpw-list .library-pic {
+  width: 48px !important;
+  height: 40px !important;
+  min-width: 0 !important;
+  aspect-ratio: auto;
+}
+
+.inpw-manager .inpw-list .library-info,
+.inpw-manager .inpw-list .library-text {
+  display: contents;
+}
+
+.inpw-manager .inpw-list .library-name {
+  grid-column: 2;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.inpw-manager .inpw-list .library-date {
+  display: none;
+}
+
+.inpw-manager .inpw-list .inpw-details-date,
+.inpw-manager .inpw-list .inpw-details-size {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.inpw-manager .inpw-list .inpw-details-date {
+  grid-column: 3;
+}
+
+.inpw-manager .inpw-list .inpw-details-size {
+  grid-column: 4;
+}
+
+.inpw-manager .inpw-list .library-info > .icon-btn {
+  grid-column: 5;
+  grid-row: 1;
+  justify-self: start;
+  width: 32px;
+}
+
+.inpw-manager .inpw-list .library-info > .icon-btn:nth-of-type(2) {
+  margin-left: 34px;
+}
+
+.inpw-manager .inpw-list .library-info > .icon-btn:nth-of-type(3) {
+  margin-left: 68px;
+}
+
+.inpw-manager .inpw-list .library-badge {
+  font-size: 8px;
+  padding: 2px;
+}
+
+@media (max-width: 600px) {
+  .inpw-manager {
+    --details-columns: 36px minmax(65px, 1fr) minmax(85px, 0.8fr) 50px 96px;
+  }
+
+  .inpw-manager .inpw-list .library-pic {
+    width: 32px !important;
+  }
+
+  .inpw-manager .inpw-list .library-info > .icon-btn {
+    width: 28px;
+  }
+
+  .inpw-manager .inpw-list .library-info > .icon-btn:nth-of-type(2) {
+    margin-left: 30px;
+  }
+
+  .inpw-manager .inpw-list .library-info > .icon-btn:nth-of-type(3) {
+    margin-left: 60px;
+  }
+}
+

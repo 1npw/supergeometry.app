@@ -3090,9 +3090,11 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     if (step.textContent !== words) step.textContent = words;
     // A phone: File, Items, History or More opened come down over where the guide is - it steps aside while one is
     // open, and is back when none is. (Looked at a few times a second, not each frame.)
-    if (side && performance.now() - looked > 200) {
+    // (A tablet's guide, in the middle under the bar: File's and More's lists come down there; Items and History
+    // stand at the sides.)
+    if ((side || guide) && performance.now() - looked > 200) {
       looked = performance.now();
-      const covered = !!document.querySelector("#file-menu:not([hidden]), #more-menu:not([hidden]), #items.open, #history.open");
+      const covered = !!document.querySelector(side ? "#file-menu:not([hidden]), #more-menu:not([hidden]), #items.open, #history.open" : "#file-menu:not([hidden]), #more-menu:not([hidden])");
       if (covered !== away) box!.style.visibility = (away = covered) ? "hidden" : "";
     }
     frame = requestAnimationFrame(tick);
@@ -3105,6 +3107,19 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
  * A tool has just been started: its picture at the top of the screen, in the guide text's place, until the
  * workspace is pressed. `key`: the tool, as its button names it; none known: nothing shown (and what was up goes).
  */
+/**
+ * Where a tablet's guide goes (a phone's has its own place): in the middle, under the bar at the top - under it,
+ * whatever its height: the project's name and File, Items, History, More are not to be covered.
+ */
+const underBar = (w: number, h: number): [number, number] => {
+  const x = Math.max(8, (window.innerWidth - w) / 2);
+  let y = Math.round((where("#topbar")?.bottom ?? 50) + 10);
+  // (Items and History both open on a narrow tablet: the view cube stands in the middle, under the bar - the guide
+  // goes under the cube and the small buttons round it, not over them.)
+  const cube = where("#viewcube-host") ?? where("#viewcube");
+  if (cube && cube.left - 26 < x + w && cube.right + 26 > x && cube.top - 26 < y + h && cube.bottom + 26 > y) y = Math.round(cube.bottom + 34);
+  return [x, y];
+};
 /** A tool is in use (its guide stays until the workspace is pressed; a tapped button's picture, as long). */
 let toolOn = false;
 /**
@@ -3127,7 +3142,7 @@ export function showGuide(key: string | null, name = ""): void {
     const d = demoFor(key, name);
     if (!d) return;
     guide = true;
-    show(d, name, (w) => [Math.max(8, (window.innerWidth - w) / 2), 58], () => guide);
+    show(d, name, underBar, () => guide);
   } catch (e) {
     console.warn("video guide", e);
     hide();
@@ -3178,7 +3193,7 @@ if (typeof document !== "undefined") {
         try {
           hide();
           guide = true;
-          show(t.d, t.name, (w) => [Math.max(8, (window.innerWidth - w) / 2), 58], () => guide, true);
+          show(t.d, t.name, underBar, () => guide, true);
         } catch (err) {
           console.warn("video guide", err);
           hide();

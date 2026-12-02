@@ -247,3 +247,32 @@ html[data-inpw-layout="pro"] #sentence .sn-end {
   border-left: none !important;
 }
 
+
+/* Compact continuous Super Pro ribbon */
+
+html[data-inpw-layout="pro"] #sentence .sn-line {
+  width: fit-content !important;
+  max-width: 100% !important;
+  align-self: flex-start !important;
+  gap: 0 !important;
+  box-sizing: border-box;
+}
+
+html[data-inpw-layout="pro"] #sentence .sn-row {
+  padding: 5px !important;
+  gap: 5px !important;
+}
+
+html[data-inpw-layout="pro"] #inpw-viewport-menus {
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 5px !important;
+}
+
+html[data-inpw-layout="pro"] #sentence .sn-end {
+  margin: 0 !important;
+  padding: 5px !important;
+  gap: 5px !important;
+  border-left: none !important;
+}
+

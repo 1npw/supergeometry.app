@@ -36,6 +36,8 @@ interface Face {
   layer: number;
   /** Seen through this outline only (a hollow, through its opening). */
   clip?: V[];
+  /** A fine line round it: a face of a freeform shape's mesh. */
+  thin?: boolean;
 }
 interface Seg {
   a: V;
@@ -86,6 +88,7 @@ interface Look {
   edge?: boolean;
   flat?: boolean;
   clip?: V[];
+  thin?: boolean;
 }
 
 class Scene {
@@ -107,7 +110,7 @@ class Scene {
   private at = (p: V): V => (this.map ? this.map(p) : p);
 
   face(pts: V[], color: string, look: Look = {}): void {
-    this.faces.push({ pts: pts.map(this.at), color, alpha: look.alpha ?? 1, edge: look.edge ?? true, flat: look.flat ?? false, layer: look.layer ?? 0, clip: look.clip?.map(this.at) });
+    this.faces.push({ pts: pts.map(this.at), color, alpha: look.alpha ?? 1, edge: look.edge ?? true, flat: look.flat ?? false, layer: look.layer ?? 0, clip: look.clip?.map(this.at), thin: look.thin });
   }
   line(a: V, b: V, color = LINE, dash = false, w = 1.6, layer = 5): void {
     this.segs.push({ a: this.at(a), b: this.at(b), color, dash, w, layer });
@@ -227,6 +230,11 @@ function draw(g: CanvasRenderingContext2D, s: Scene, w: number, h: number, zoom:
           if (f.alpha >= 0.99) {
             g.strokeStyle = g.fillStyle;
             g.lineWidth = 0.8;
+            g.stroke();
+          }
+          if (f.thin) {
+            g.strokeStyle = "rgba(10,12,16,0.42)";
+            g.lineWidth = 0.7;
             g.stroke();
           }
         }
@@ -515,8 +523,8 @@ const lump = (s: Scene, r: V, e1: number, e2: number, color: string, lift = 0, z
     const z = r[2] * pw(Math.sin(v), e1);
     return [r[0] * pw(Math.cos(v), e1) * pw(Math.cos(u), e2), r[1] * pw(Math.cos(v), e1) * pw(Math.sin(u), e2), z0 + r[2] + z * (z > 0 ? 1 + lift : 1) + (z > 0 ? 0 : 0)];
   };
-  const [n, m] = [20, 10];
-  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) s.face([at(i, j, n, m), at(i + 1, j, n, m), at(i + 1, j + 1, n, m), at(i, j + 1, n, m)], color, { edge: false });
+  const [n, m] = [16, 8];
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) s.face([at(i, j, n, m), at(i + 1, j, n, m), at(i + 1, j + 1, n, m), at(i, j + 1, n, m)], color, { edge: false, thin: true });
 };
 const cageBox = (s: Scene, r: V, lift: number, z0 = 0) => {
   const top = z0 + 2 * r[2] * (1 + lift * 0.5);
@@ -668,7 +676,7 @@ export const DEMOS: Record<string, Demo> = {
     const steps = 10;
     for (let k = 0; k < steps && (k + 1) / steps <= top + 1e-6; k++) {
       const [a, b] = [ring(k / steps), ring((k + 1) / steps)];
-      for (let i = 0; i < n; i++) s.face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], ADD, { edge: false });
+      for (let i = 0; i < n; i++) s.face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], ADD, { edge: false, thin: true });
     }
     s.path(ring(0), a1 ? PICK : "#fff", false, true, 2, 6);
     s.path(ring(1), a2 ? PICK : "#fff", false, true, 2, 6);
@@ -1556,6 +1564,28 @@ const bore = (s: Scene, c: V2, r: number, top: number, depth: number, through = 
 
 // ---- the sketch's own: lines on its plane
 const INK = "#ffffff";
+/** The lines between the faces of a flat freeform surface. */
+const meshOn = (s: Scene, x0: number, y0: number, x1: number, y1: number, z: number, nx: number, ny: number) => {
+  for (let i = 0; i <= nx; i++) s.line([lerp(x0, x1, i / nx), y0, z], [lerp(x0, x1, i / nx), y1, z], "rgba(10,12,16,0.55)", false, 0.8, 1);
+  for (let j = 0; j <= ny; j++) s.line([x0, lerp(y0, y1, j / ny), z], [x1, lerp(y0, y1, j / ny), z], "rgba(10,12,16,0.55)", false, 0.8, 1);
+};
+/** Edit Freeform's mirror: one, or a second across it. */
+const symScene = (two: boolean): Demo => (t, s) => {
+  ground(s);
+  const h = new Hand(s, t);
+  say(s, t, 0, two ? "Add mirror: a second mirror. What is done in one quarter is done in all four." : "Symmetry: a mirror through the shape. What is done on one side is done on the other.");
+  const k = h.drag(0.3, 0.74, [10, 0, 9], [16, 0, 9]);
+  h.away(0.8);
+  lump(s, [10 + 6 * k, 8 + (two ? 5 * k : 0), 9], 0.5, 0.5, ADD);
+  sheet(s, [[0, -15, 0], [0, 15, 0], [0, 15, 22], [0, -15, 22]], false, 0.3);
+  if (two) sheet(s, [[-19, 0, 0], [19, 0, 0], [19, 0, 22], [-19, 0, 22]], false, 0.3);
+  s.arrow([10 + 6 * k, 0, 9], [16 + 6 * k, 0, 9]);
+  s.arrow([-10 - 6 * k, 0, 9], [-16 - 6 * k, 0, 9], ADD);
+  if (two) {
+    s.arrow([0, -8 - 5 * k, 9], [0, -14 - 5 * k, 9], ADD);
+    s.arrow([0, 8 + 5 * k, 9], [0, 14 + 5 * k, 9], ADD);
+  }
+};
 const Z = 0.4;
 const pad = (s: Scene) => {
   ground(s);
@@ -1589,17 +1619,21 @@ Object.assign(DEMOS, {
   thick: (t: number, s: Scene) => {
     ground(s);
     const h = new Hand(s, t);
-    // A cube, one of its sides picked: a slab that thick stands on that side.
+    // A block, two of its faces picked - a side and the top: a slab that thick on both, joined at the corner.
     say(s, t, 0, "Tap the faces to thicken.");
-    const on = h.tap(0.06, 0.26, [10, 0, 8]);
-    say(s, t, 0.32, "A slab that thick is added on the faces. A negative thickness cuts it into the body.");
-    const d = on ? 9 * span(t, 0.42, 0.8) : 0;
-    h.away(0.5);
-    s.box([-12, -8, 0], [10, 8, 16], GREY);
-    if (on && d < 0.2) lit(s, [[10.03, -8, 0], [10.03, 8, 0], [10.03, 8, 16], [10.03, -8, 16]]);
-    if (d > 0.2) {
-      s.box([10, -8, 0], [10 + d, 8, 16], ADD);
-      s.text([10 + d / 2, -8, 20], `${d.toFixed(0)} mm`);
+    const a = h.tap(0.05, 0.2, [6, 0, 6]);
+    const b = h.tap(0.28, 0.42, [-3, 0, 12]);
+    say(s, t, 0.48, "A slab that thick is added on the faces. A negative thickness cuts it into the body.");
+    const d = b ? 7 * span(t, 0.54, 0.84) : 0;
+    h.away(0.56);
+    s.box([-12, -8, 0], [6, 8, 12], GREY);
+    if (d < 0.2) {
+      if (a) lit(s, [[6.03, -8, 0], [6.03, 8, 0], [6.03, 8, 12], [6.03, -8, 12]]);
+      if (b) lit(s, rect(-12, -8, 6, 8, 12.03));
+    } else {
+      s.box([-12, -8, 12], [6, 8, 12 + d], ADD);
+      s.box([6, -8, 0], [6 + d, 8, 12 + d], ADD);
+      s.text([6 + d / 2, -8, 17 + d], `${d.toFixed(0)} mm`);
     }
   },
   "ff-torus": (t: number, s: Scene) => {
@@ -1614,7 +1648,7 @@ Object.assign(DEMOS, {
     // A ring: a round bar bent into a circle, the hole through its middle plain to see. Dragged, it grows wider.
     const [R, r] = [13 + 4 * k, 3.6];
     const ring: V2[] = Array.from({ length: 15 }, (_, i) => [R + r * Math.cos((i / 14) * 2 * Math.PI), 4 + r * Math.sin((i / 14) * 2 * Math.PI)] as V2);
-    s.lathe(ring, 0, 360, ADD, 36, {}, [R, 4]);
+    s.lathe(ring, 0, 360, ADD, 28, { thin: true }, [R, 4]);
     for (const q of [R + r + 1.5, R - r - 1.5]) s.path(circle([0, 0], q, 4, 8), "#ffffff", false, true, 1, 6);
     spot(s, [R + r + 1.5, 0, 4]);
   },
@@ -1911,16 +1945,20 @@ Object.assign(DEMOS, {
   "sk-bodyDraw": (t: number, s: Scene) => {
     ground(s);
     const h = new Hand(s, t);
-    s.box([-14, -9, 0], [14, 9, 12], GREY);
-    const pts: V[] = [[14, -9, 0], [14, 9, 12], [-14, -9, 12], [14, -9, 0]];
-    say(s, t, 0, "Tap points on a body for straight lines between them.");
-    const n = [h.tap(0.05, 0.18, pts[0]), h.tap(0.26, 0.4, pts[1]), h.tap(0.48, 0.62, pts[2])].filter(Boolean).length;
-    say(s, t, 0.66, "Tap the first point to close the shape.");
-    const closed = h.tap(0.68, 0.82, pts[3]);
-    h.away(0.88);
-    if (n > 1) s.path(pts.slice(0, closed ? 4 : n), INK, false, false, 2.6, 6);
+    // Two bodies with a gap between: points tapped on the one and on the other, a closed loop across the gap -
+    // and Generate Geometry makes the surface it holds.
+    s.box([-21, -7, 0], [-7, 7, 12], GREY);
+    s.box([7, -7, 0], [21, 7, 7], GREY);
+    const pts: V[] = [[-7, -7, 12], [7, -7, 7], [7, 7, 7], [-7, 7, 12], [-7, -7, 12]];
+    say(s, t, 0, "Tap points on a body - or on to another - for straight lines between them.");
+    const n = [h.tap(0.04, 0.14, pts[0]), h.tap(0.2, 0.3, pts[1]), h.tap(0.36, 0.46, pts[2]), h.tap(0.52, 0.62, pts[3])].filter(Boolean).length;
+    const closed = h.tap(0.66, 0.74, pts[4]);
+    say(s, t, 0.76, "Generate Geometry: the closed loop becomes a surface between the bodies.");
+    h.away(0.78);
+    if (n > 1) s.path(pts.slice(0, closed ? 5 : n), INK, false, false, 2.6, 6);
     pts.slice(0, n).forEach((q) => spot(s, q));
-    if (closed) s.face(pts.slice(0, 3), "#4d8dff", { flat: true, alpha: 0.45, layer: 3, edge: false });
+    const k = closed ? span(t, 0.78, 0.92) : 0;
+    if (k > 0.02) s.face(pts.slice(0, 4), ADD, { flat: true, alpha: 0.9 * k, layer: 3 });
   },
   "sk-project": (t: number, s: Scene) => {
     ground(s);
@@ -1961,9 +1999,12 @@ Object.assign(DEMOS, {
     say(s, t, 0.38, "...it is filled with the pattern: lines, a grid, honeycomb.");
     h.away(0.4);
     const k = on ? span(t, 0.4, 0.8) : 0;
-    for (let i = 0; i < Math.round(11 * k); i++) {
-      const x = -12 + (i + 1) * 2;
-      s.line(p2(x, -8), p2(Math.min(12, x + 6), Math.min(8, -8 + (Math.min(12, x + 6) - x) * (16 / 6))), ADD, false, 1.6, 6);
+    // Slanted lines over the whole shape, corner to corner, each cut off at its outline.
+    const n = 14;
+    for (let i = 0; i < Math.round(n * k); i++) {
+      const c = -20 + ((i + 0.5) * 40) / n;
+      const [y0, y1] = [Math.max(-8, -12 - c), Math.min(8, 12 - c)];
+      if (y1 > y0) s.line(p2(c + y0, y0), p2(c + y1, y1), ADD, false, 1.6, 6);
     }
   },
   "sk-fillet": (t: number, s: Scene) => {
@@ -2195,7 +2236,7 @@ Object.assign(DEMOS, {
     const ring = (z: number, k: number): V[] => Array.from({ length: n }, (_, i) => [11 * k * Math.cos((i / n) * 2 * Math.PI), 9 * k * Math.sin((i / n) * 2 * Math.PI), z] as V);
     for (let j = 0; j < 6; j++) {
       const [a, b] = [ring((j / 6) * 20, lerp(1, f, j / 6) * (j === 0 ? 0.9 : 1)), ring(((j + 1) / 6) * 20, lerp(1, f, (j + 1) / 6))];
-      for (let i = 0; i < n; i++) s.face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], ADD, { edge: false });
+      for (let i = 0; i < n; i++) s.face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], ADD, { edge: false, thin: true });
     }
     s.face(ring(20, f), ADD, { flat: true });
     const base = rect(-11, -9, 11, 9, 0);
@@ -2236,7 +2277,7 @@ Object.assign(DEMOS, {
     // An open cup: its rim tapped, a face closes it.
     say(s, t, 0, "Fill hole: tap an edge of the opening...");
     const rim = circle([0, 0], 9, 18, 24);
-    for (let i = 0; i < 24; i++) s.face([[rim[i][0], rim[i][1], 0], [rim[(i + 1) % 24][0], rim[(i + 1) % 24][1], 0], rim[(i + 1) % 24], rim[i]], "#8fb7a0", { flat: true, edge: false });
+    for (let i = 0; i < 24; i++) s.face([[rim[i][0], rim[i][1], 0], [rim[(i + 1) % 24][0], rim[(i + 1) % 24][1], 0], rim[(i + 1) % 24], rim[i]], "#8fb7a0", { flat: true, edge: false, thin: true });
     const on = h.tap(0.1, 0.36, rim[20]);
     say(s, t, 0.42, "...a face closes it.");
     h.away(0.46);
@@ -2247,17 +2288,18 @@ Object.assign(DEMOS, {
   "fe-bridge": (t: number, s: Scene) => {
     ground(s);
     const h = new Hand(s, t);
+    // Two shapes apart, a hole in each where they face: a tube grows across the gap and joins them into one.
     say(s, t, 0, "Bridge: tap the edge of one opening, then of another...");
-    lump(s, [6, 6, 7], 1, 1, "#8fb7a0", 0, 0);
-    s.moved((q) => add(q, [-16, 0, 0]), () => lump(s, [6, 6, 7], 1, 1, "#8fb7a0"));
-    const a = h.tap(0.08, 0.26, [-10, 0, 7]);
-    const b = h.tap(0.34, 0.5, [-6, 0, 7]);
-    say(s, t, 0.54, "...a tube joins them.");
+    for (const x of [-15, 15]) s.moved((q) => add(q, [x, 0, 0]), () => lump(s, [7, 8, 8], 0.5, 0.5, "#8fb7a0"));
+    const ring = (x: number): V[] => circle([0, 0], 3.6, 0, 14).map((q) => [x, q[0], 8 + q[1]] as V);
+    const a = h.tap(0.08, 0.26, [-8, 0, 11.6]);
+    const b = a && h.tap(0.34, 0.5, [8, 0, 11.6]);
+    say(s, t, 0.54, "...a tube joins them: one shape.");
     h.away(0.56);
-    const k = b ? span(t, 0.56, 0.8) : 0;
-    if (a) s.path(circle([0, 0], 3, 0, 12).map((q) => [-10.2, q[0], 7 + q[1]] as V), PICK, false, true, 2.2, 7);
-    if (b) s.path(circle([0, 0], 3, 0, 12).map((q) => [-5.8, q[0], 7 + q[1]] as V), PICK, false, true, 2.2, 7);
-    if (k > 0.02) s.prism(circle([0, 0], 3, 0, 16).map((q) => [-10.5, q[0], 7 + q[1]] as V), [5 * k, 0, 0], ADD, { round: true, layer: 2 });
+    const k = b ? span(t, 0.56, 0.82) : 0;
+    if (k > 0.02) s.prism(ring(-8), [16 * k, 0, 0], ADD, { round: true, layer: 2 });
+    s.path(ring(-8), a ? PICK : CUT, false, true, 2.2, 7);
+    if (k < 0.98) s.path(ring(8), b ? PICK : CUT, false, true, 2.2, 7);
   },
   "fe-connect": (t: number, s: Scene) => {
     ground(s);
@@ -2266,6 +2308,8 @@ Object.assign(DEMOS, {
     say(s, t, 0, "Connect: tap border edges, on one surface or on two...");
     s.face(rect(-18, -9, -4, 9, 8), "#8fb7a0", { flat: true });
     s.face(rect(4, -9, 18, 9, 8), "#8fb7a0", { flat: true });
+    meshOn(s, -18, -9, -4, 9, 8, 2, 3);
+    meshOn(s, 4, -9, 18, 9, 8, 2, 3);
     const a = h.tap(0.08, 0.26, [-4, 0, 8]);
     const b = h.tap(0.34, 0.5, [4, 0, 8]);
     say(s, t, 0.54, "...the gap between them is closed: one surface.");
@@ -2274,6 +2318,164 @@ Object.assign(DEMOS, {
     if (b) s.line([4, -9, 8.05], [4, 9, 8.05], PICK, false, 3, 6);
     const k = b ? span(t, 0.56, 0.8) : 0;
     if (k > 0.02) s.face(rect(-4, -9, -4 + 8 * k, 9, 8.02), ADD, { flat: true, layer: 2 });
+  },
+  "fe-scaleXYZ": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Scale X Y Z: drag one handle, and what is picked stretches that way only.");
+    const f = lerp(1, 1.7, h.drag(0.3, 0.74, [9, 0, 8], [15.3, 0, 8]));
+    h.away(0.8);
+    lump(s, [9 * f, 8, 8], 0.4, 0.4, ADD);
+    cageBox(s, [9 * f, 8, 8], 0);
+    s.arrow([9 * f, 0, 8], [9 * f + 7, 0, 8]);
+    s.arrow([-9 * f, 0, 8], [-9 * f - 7, 0, 8], ADD);
+  },
+  "fe-sym": symScene(false),
+  "fe-sym2": symScene(true),
+  "fe-sharp": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Sharp edge: tap an edge of the cage...");
+    const on = h.tap(0.1, 0.36, [12, 0, 16]);
+    say(s, t, 0.42, "...the shape comes to a crease along it. Smooth edge takes it away again.");
+    h.away(0.46);
+    // (Its side view pulled along: the corner under the picked edge round, then sharp.)
+    const r = lerp(7, 0.3, on ? span(t, 0.44, 0.74) : 0);
+    const prof = corner(24, 16, r, true);
+    s.prism(prof.map(([x, z]) => [x - 12, -9, z] as V), [0, 18, 0], on ? ADD : "#8fb7a0", { round: (i) => i >= 2 && i <= 9 });
+    cageBox(s, [12, 9, 8], 0);
+    if (on) s.line([12, -9, 16], [12, 9, 16], PICK, false, 3.4, 7);
+  },
+  "fe-loop": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Sharp loop: tap an edge...");
+    const on = h.tap(0.1, 0.36, [8, -7.5, 16]);
+    say(s, t, 0.42, "...the whole ring of edges through it is creased. Smooth loop takes it away again.");
+    h.away(0.46);
+    // (A drum: its top rim round, then sharp all the way round.)
+    const r = lerp(6, 0.3, on ? span(t, 0.44, 0.74) : 0);
+    const prof: V2[] = [[11, 0], [11, 16 - r]];
+    for (let i = 1; i <= 6; i++) prof.push([11 - r + r * Math.cos((i / 6) * (Math.PI / 2)), 16 - r + r * Math.sin((i / 6) * (Math.PI / 2))]);
+    prof.push([0, 16]);
+    s.lathe(prof, 0, 360, on ? ADD : "#8fb7a0", 24, { thin: true });
+    if (on) s.path(circle([0, 0], 11, 16.05, 28), PICK, false, true, 3, 7);
+  },
+  "fe-rmloop": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Remove edge loop: tap an edge...");
+    const on = h.tap(0.1, 0.36, [11, -9, 10]);
+    say(s, t, 0.42, "...its whole ring of lines goes, and the shape is rounder there.");
+    h.away(0.46);
+    const k = on ? span(t, 0.44, 0.74) : 0;
+    lump(s, [11, 9, 10], lerp(0.3, 0.55, k), lerp(0.3, 0.55, k), "#8fb7a0");
+    cageBox(s, [11, 9, 10], 0);
+    if (k < 1) s.path(rect(-11, -9, 11, 9, 10), on ? CUT : "#ffffff", k > 0.4, true, on ? 2.6 : 1, 7);
+  },
+  "fe-extrude": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Extrude face: tap a face of the cage...");
+    const on = h.tap(0.1, 0.34, [0, 0, 12]);
+    say(s, t, 0.4, "...a new piece grows out of it, to drag as far as wanted.");
+    const k = on ? h.drag(0.48, 0.8, [0, 0, 12], [0, 0, 22]) : 0;
+    h.away(0.86);
+    lump(s, [11, 9, 6], 0.4, 0.4, "#8fb7a0");
+    const top = cageBox(s, [11, 9, 6], 0);
+    if (k > 0.04) {
+      lump(s, [11, 9, 5 * k], 0.4, 0.4, ADD, 0, 12);
+      s.face(cageBox(s, [11, 9, 5 * k], 0, 12), PICK, { flat: true, alpha: 0.5, layer: 5 });
+    } else if (on) s.face(top, PICK, { flat: true, alpha: 0.6, layer: 5 });
+  },
+  "fe-inset": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Inset: tap a face of the cage...");
+    lump(s, [11, 9, 9], 0.4, 0.4, "#8fb7a0");
+    const top = cageBox(s, [11, 9, 9], 0);
+    const on = h.tap(0.1, 0.34, [0, 0, 18]);
+    say(s, t, 0.4, "...a smaller face is made inside it, with a ring of faces round: more to shape with.");
+    h.away(0.44);
+    const f = lerp(1, 0.5, on ? span(t, 0.42, 0.74) : 0);
+    const inner = top.map((q) => [q[0] * f, q[1] * f, q[2]] as V);
+    if (on) s.face(inner, PICK, { flat: true, alpha: 0.55, layer: 5 });
+    if (f < 0.98) {
+      s.path(inner, ADD, false, true, 2.4, 7);
+      for (let i = 0; i < 4; i++) s.line(top[i], inner[i], ADD, false, 2.4, 7);
+    }
+  },
+  "fe-fillplane": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    // An open tube and a plane above it: the opening is carried straight up to the plane and closed there.
+    say(s, t, 0, "Fill to a plane: tap an edge of the opening, then the plane...");
+    const rim = circle([0, 0], 8, 9, 24);
+    for (let i = 0; i < 24; i++) s.face([[rim[i][0], rim[i][1], 0], [rim[(i + 1) % 24][0], rim[(i + 1) % 24][1], 0], rim[(i + 1) % 24], rim[i]], "#8fb7a0", { flat: true, edge: false, thin: true });
+    const a = h.tap(0.08, 0.26, rim[20]);
+    const b = a && h.tap(0.34, 0.5, [12, -9, 20]);
+    say(s, t, 0.54, "...the opening is carried flat to the plane and closed there.");
+    h.away(0.56);
+    const k = b ? span(t, 0.56, 0.82) : 0;
+    if (k > 0.03) s.cyl([0, 0], 8, 9, 9 + 11 * k, ADD);
+    s.path(rim, a ? PICK : CUT, false, true, 2.6, 6);
+    sheet(s, rect(-14, -11, 14, 11, 20), !!b, 0.3);
+  },
+  "fe-delface": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Delete face: tap a face...");
+    const on = h.tap(0.1, 0.36, [0, 0, 14]);
+    say(s, t, 0.42, "...it goes, and the shape is open there: a surface, to give a thickness.");
+    h.away(0.46);
+    const k = on ? span(t, 0.44, 0.72) : 0;
+    s.box([-11, -9, 0], [11, 9, 14], "#8fb7a0");
+    if (k > 0.5) hollow(s, -10.4, -8.4, 10.4, 8.4, 14, 13.5, "#6f8f7d");
+    else if (on) s.face(rect(-11, -9, 11, 9, 14.03), CUT, { flat: true, alpha: 0.8 * (1 - k), layer: 2 });
+    if (k > 0.5) s.path(rect(-11, -9, 11, 9, 14.05), CUT, false, true, 2.2, 6);
+  },
+  "fe-round": (t: number, s: Scene) => {
+    ground(s);
+    // An open cup with a thickness: its rim square, then rounded over.
+    say(s, t, 0, "An open shape with a thickness has a square rim.");
+    say(s, t, 0.4, "Round edge rounds the rim over.");
+    const r = 0.05 + 1.9 * span(t, 0.42, 0.74);
+    const [R1, R2, top] = [7, 11, 14];
+    const prof: V2[] = [[R2, 0], [R2, top - r]];
+    for (let i = 1; i <= 5; i++) prof.push([R2 - r + r * Math.cos((i / 5) * (Math.PI / 2)), top - r + r * Math.sin((i / 5) * (Math.PI / 2))]);
+    for (let i = 0; i <= 5; i++) prof.push([R1 + r - r * Math.sin((i / 5) * (Math.PI / 2)), top - r + r * Math.cos((i / 5) * (Math.PI / 2))]);
+    prof.push([R1, 0]);
+    s.lathe(prof, 0, 360, t > 0.42 ? ADD : "#8fb7a0", 28, { thin: true }, [(R1 + R2) / 2, top / 2]);
+    if (t <= 0.42) for (const q of [R1, R2]) s.path(circle([0, 0], q, top + 0.05, 28), PICK, false, true, 2.2, 6);
+  },
+  "fe-extend": (t: number, s: Scene) => {
+    ground(s);
+    const h = new Hand(s, t);
+    say(s, t, 0, "Extend surface: tap edges on the border...");
+    s.face(rect(-16, -9, 2, 9, 8), "#8fb7a0", { flat: true });
+    meshOn(s, -16, -9, 2, 9, 8, 3, 3);
+    const on = h.tap(0.1, 0.34, [2, 0, 8]);
+    say(s, t, 0.4, "...a new row of faces grows from them, to drag where it should go.");
+    const k = on ? h.drag(0.48, 0.8, [2, 0, 8], [14, 0, 8]) : 0;
+    h.away(0.86);
+    if (k > 0.03) {
+      s.face(rect(2, -9, 2 + 12 * k, 9, 8.02), ADD, { flat: true, layer: 2 });
+      meshOn(s, 2, -9, 2 + 12 * k, 9, 8.04, 1, 3);
+    }
+    if (on) s.line([2, -9, 8.06], [2, 9, 8.06], PICK, false, 3, 6);
+  },
+  "sk-construction": (t: number, s: Scene) => {
+    pad(s);
+    const h = new Hand(s, t);
+    // A rectangle with a line corner to corner: made a helper, the line no longer cuts the shape in two.
+    say(s, t, 0, "Construction: tap a line...");
+    const on = h.tap(0.1, 0.36, p2(0, 0));
+    say(s, t, 0.42, "...it becomes a helper: dashed, to place the others by, and left out of the shape.");
+    h.away(0.46);
+    if (on) s.face(rect(-12, -8, 12, 8, Z - 0.1), "#4d8dff", { flat: true, alpha: 0.45, layer: -0.5, edge: false });
+    else s.face([p2(-12, -8), p2(12, -8), p2(12, 8)], "#4d8dff", { flat: true, alpha: 0.45, layer: -0.5, edge: false });
+    ink(s, rect(-12, -8, 12, 8, Z), INK, true);
+    s.path([p2(-12, -8), p2(12, 8)], on ? "#f2a14a" : INK, on, false, on ? 2 : 2.2, 6);
   },
   "fe-up": thickSide(1, 0),
   "fe-down": thickSide(0, 1),
@@ -2298,12 +2500,42 @@ const SAME: Record<string, string> = {
   "sk-text": "text",
   "fe-turnU": "fe-turn",
   "fe-scaleU": "fe-scale",
-  "fe-scaleXYZ": "fe-scale",
+  "fe-xyz": "fe-scaleXYZ",
+  "fe-sharp2": "fe-sharp",
+  "fe-rmloop2": "fe-rmloop",
+  "sk-pattern": "sk-patternLinear",
   "fe-u": "fe-scale",
-  "fe-xyz": "fe-scale",
 };
 /** How long a scene's loop is where it is not the usual (ms), before its words are given their time: a scene with little to say is over sooner. */
 const LOOP_OF: Record<string, number> = { fillet: 6400, chamfer: 6400, loft: 3800, color: 3600, opacity: 3600, delete: 3600, isolate: 3600, file: 4200 };
+
+/** Buttons that have a name and no id - Edit Freeform's, a sketch's Construction: their pictures by how the name starts. */
+const BY_NAME: [string, string][] = [
+  ["extrude face", "fe-extrude"],
+  ["inset", "fe-inset"],
+  ["fill to a plane", "fe-fillplane"],
+  ["delete face", "fe-delface"],
+  ["bridge faces", "fe-bridge"],
+  ["bridge holes", "fe-bridge"],
+  ["sharp edge", "fe-sharp"],
+  ["smooth edge", "fe-sharp"],
+  ["sharp loop", "fe-loop"],
+  ["smooth loop", "fe-loop"],
+  ["add edge loop", "fe-addloop"],
+  ["remove edge loop", "fe-rmloop"],
+  ["fill hole", "fe-fill"],
+  ["connect edges", "fe-connect"],
+  ["round edge", "fe-round"],
+  ["symmetry", "fe-sym"],
+  ["add mirror", "fe-sym2"],
+  ["mirror across", "fe-sym"],
+  ["direction", "fe-both"],
+  ["thickness", "fe-up"],
+  ["extend surface", "fe-extend"],
+  ["add detail", "fe-refine"],
+  ["construction", "sk-construction"],
+  ["regular", "sk-construction"],
+];
 
 /** Where the app is - modelling, in a sketch, in Edit Freeform: a sketch's Fillet or Move is not a body's (set by the app). */
 let demoMode: "model" | "sketch" | "freeform" = "model";
@@ -2324,7 +2556,8 @@ export function demoFor(key: string, label = ""): { demo: Demo; ms: number } | n
   for (let n = Math.min(3, parts.length); n >= 1; n--) tails.push(parts.slice(-n).join("-"));
   // (A kind of a tool - a spline's "fit" - has no picture of its own: its tool's, the part before it.)
   if (pre) for (let i = parts.length - 2; i >= 1; i--) tails.push(parts[i]);
-  let id = (pre && tails.map((x) => pre + x).find(has)) || tails.find(has) || "";
+  const named = (text: string) => BY_NAME.find(([n, to]) => to.startsWith(pre) && text.trim().toLowerCase().startsWith(n))?.[1] ?? "";
+  let id = (pre && (tails.map((x) => pre + x).find(has) || named(label) || named(parts[parts.length - 1]))) || tails.find(has) || "";
   if (id === "move" && /edge/i.test(label)) id = "moveEdge";
   else if (id === "move" && /face/i.test(label)) id = "moveFace";
   if (id === "project" && parts.includes("insert")) id = "insertProject";

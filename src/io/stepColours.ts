@@ -32,7 +32,8 @@ export function stepColours(text: string): (string | null)[] {
       const r = recs.get(id);
       if (!r) continue;
       if (r.type === "COLOUR_RGB") {
-        const n = r.args.replace(/'[^']*'/, "").match(/-?\d*\.?\d+(?:[eE][-+]?\d+)?/g)?.map(Number) ?? [];
+        // (Reals as "1.E+000" too - Open CASCADE, FreeCAD and KiCad write them so.)
+        const n = r.args.replace(/'[^']*'/, "").match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g)?.map(Number) ?? [];
         if (n.length >= 3) return `#${hex(n[0])}${hex(n[1])}${hex(n[2])}`;
       }
       if (r.type === "DRAUGHTING_PRE_DEFINED_COLOUR") {

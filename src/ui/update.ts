@@ -122,9 +122,12 @@ export class Updates {
     const live = mine ? await liveBuild(mine) : null;
     if (mine && live === mine) this.markLatest();
     if (!mine || !live || live === mine) return false;
-    // Offline mode: the new version is downloaded now, so it's there next start even with no connection.
-    if (this.offline?.on) await this.offline.download(false);
+    // Said at once: More lit, NEW on Update. (It waited for Offline mode's download of the new version first - on
+    // a slow line, or with the download asleep in the background, More stayed dark until it was opened and the
+    // percent had run to its end.)
     this.markPending();
+    // Offline mode: the new version is downloaded now, so it's there next start even with no connection.
+    if (this.offline?.on) void this.offline.download(false);
     return true;
   }
 

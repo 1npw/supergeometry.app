@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-03",
     fixed: [
+      "With Offline mode on, More lights up as soon as a new version is out (it waited for the new version to be downloaded first, and often stayed dark until More was opened).",
       "The window beside a picked face keeps a finger's width clear of the yellow arrow's head: with the face seen nearly straight on it stood against the arrow, which was hard to take hold of.",
       "What is lit under the pointer is what a tap takes: a pencil that lands a little beside the edge or corner it lit selects that one, not the face behind it. An edge and a corner are also easier to hit with a pencil.",
       "A pencil's tap whose tip slides a little as it lands is a tap more surely: it has more room before it counts as a drag, and a short quick stroke that began to turn the view or draw a box is put back and taken as the tap it was.",

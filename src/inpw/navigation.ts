@@ -22,7 +22,7 @@ export function initNavigation(): void {
   logo.className = "inpw-logo";
 
   const image = document.createElement("img");
-  image.src = "icon.svg";
+  image.src = "/inpw/inpw-logo-final.png";
   image.alt = "SuperGeometry";
   image.draggable = false;
   logo.appendChild(image);

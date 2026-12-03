@@ -56,7 +56,7 @@ export function initFloatingPanel(): void {
       );
 
       if (saved) {
-        position = saved.position;
+        if (Number.isFinite(saved.position?.x) && Number.isFinite(saved.position?.y)) position = saved.position;
         if (Number.isFinite(saved.dimensions?.width) && Number.isFinite(saved.dimensions?.height)) dimensions = saved.dimensions;
       }
     } catch {}
@@ -119,7 +119,7 @@ export function initFloatingPanel(): void {
     collapse.title = collapsed ? "Expand panel" : "Collapse panel";
     collapse.setAttribute("aria-expanded", String(!collapsed));
 
-    const top = minimumTop();
+    const top = Math.min(minimumTop(), Math.max(8, window.innerHeight - 160));
 
     const width = Math.min(Math.max(220, dimensions?.width ?? 300), Math.max(100, window.innerWidth - 16));
     panel.style.setProperty("--inpw-panel-width", `${width}px`);
@@ -128,15 +128,17 @@ export function initFloatingPanel(): void {
       window.innerWidth - width - 8
     ));
 
-    const y = Math.max(top, Math.min(
+    const headerHeight = Math.max(48, header.getBoundingClientRect().height);
+    const bottomReserve = collapsed ? headerHeight : Math.max(150, headerHeight + 100);
+    const y = Math.max(8, Math.min(
       position?.y ?? top,
-      window.innerHeight - 110
+      window.innerHeight - bottomReserve - 8
     ));
 
     panel.style.setProperty("--inpw-panel-x", `${x}px`);
     panel.style.setProperty("--inpw-panel-y", `${y}px`);
 
-    const available = Math.max(60, window.innerHeight - y - 85);
+    const available = Math.max(headerHeight, window.innerHeight - y - 8);
     panel.style.setProperty("--inpw-panel-height", `${available}px`);
     panel.style.setProperty("--inpw-panel-size", dimensions ? `${Math.min(available, Math.max(120, dimensions.height))}px` : "auto");
   }

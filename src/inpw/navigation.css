@@ -194,3 +194,15 @@ html:not([data-inpw-layout="pro"]) #inpw-project-manager-btn,
 html:not([data-inpw-layout="pro"]) #inpw-pen-expand {
   display: none !important;
 }
+
+html[data-inpw-layout="pro"] #inpw-logo {
+  width: 52px;
+  height: 52px;
+  flex-basis: 52px;
+  padding: 2px;
+}
+
+html[data-inpw-layout="pro"] #inpw-logo img {
+  width: 48px;
+  height: 48px;
+}

@@ -1,3 +1,4 @@
+import { installBusyRing } from "./inpw/pro/busyRing";
 import { exportName } from "./doc/exportName";
 import { nameProblem, renameVariable } from "./doc/renameVariable";
 import { isTouchDevice } from "./device";
@@ -180,6 +181,7 @@ export class App implements AppContext {
     busy.hidden = true;
     busy.innerHTML = `<span class="spinner"></span><span>Working…</span><button type="button" class="busy-stop" title="Stop - takes back the last change">Stop</button>`;
     document.body.append(busy);
+    installBusyRing(busy);
     busy.querySelector(".busy-stop")!.addEventListener("click", () => void this.stopWork());
     let busyTimer = 0;
     let busyWatch = 0;
@@ -2941,6 +2943,7 @@ export class App implements AppContext {
     // away was at is no business of the project now opened.)
     if (this.kernel.running) void this.kernel.stop(KernelClient.SWITCH_WAIT_MS);
     this.kernel.newProject();
+    this.items.resetProSections();
     this.store.openDoc(doc);
 
 

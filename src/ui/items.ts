@@ -47,6 +47,24 @@ export class ItemsPanel {
   /** Move pressed: the folders get ticks - the one ticked takes the ticked items. */
   private moving = false;
   private collapsed = new Set<string>();
+  // Original retains its native expanded defaults; Inpw opts into expansion.
+  private proExpanded = new Set<string>();
+  private isCollapsed(key: string): boolean {
+    return getLayout() === "pro" ? !this.proExpanded.has(key) : this.collapsed.has(key);
+  }
+  private expand(key: string): void {
+    if (getLayout() === "pro") this.proExpanded.add(key);
+    else this.collapsed.delete(key);
+  }
+  private toggleSection(key: string): void {
+    if (this.isCollapsed(key)) this.expand(key);
+    else if (getLayout() === "pro") this.proExpanded.delete(key);
+    else this.collapsed.add(key);
+  }
+  resetProSections(): void {
+    this.proExpanded.clear();
+    if (getLayout() === "pro") this.render(this.last);
+  }
   private last: RegenResult | null = null;
 
   constructor(
@@ -100,7 +118,7 @@ export class ItemsPanel {
     const d = this.store.doc;
     const sig = JSON.stringify([
       getLayout(), d.colors, d.opacity, d.materials, d.customMaterials, d.inpwBodyOrder,
-      d.hidden, d.names, d.folders, this.h.isolated(), [...this.checked], this.picking, this.moving, [...this.collapsed], [...this.selectedIds], this.used,
+      d.hidden, d.names, d.folders, this.h.isolated(), [...this.checked], this.picking, this.moving, [...this.collapsed], [...this.proExpanded], [...this.selectedIds], this.used,
       result?.bodies.map((b) => [b.id, b.name]),
       getLayout() === "pro" ? d.features : d.features.filter((f) => ["sketch", "plane", "axis", "image"].includes(f.type)).map((f) => [f.id, f.name, f.type]),
     ]);
@@ -143,17 +161,16 @@ export class ItemsPanel {
     const category = (title: string, count: number) => {
       const key = `cat:${title}`;
       const li = el("li", "items-heading items-category");
-      const b = el("button", "items-category-btn", `${this.collapsed.has(key) ? "▸" : "▾"} ${title} (${count})`);
-      b.title = this.collapsed.has(key) ? "Show" : "Fold away";
+      const b = el("button", "items-category-btn", `${this.isCollapsed(key) ? "▸" : "▾"} ${title} (${count})`);
+      b.title = this.isCollapsed(key) ? "Show" : "Fold away";
       b.addEventListener("click", () => {
-        if (this.collapsed.has(key)) this.collapsed.delete(key);
-        else this.collapsed.add(key);
+        this.toggleSection(key);
         this.render(this.last);
       });
       li.append(b);
       if (pro && title === "Bodies") li.dataset.inpwDrop = "root";
       this.list.append(li);
-      return !this.collapsed.has(key);
+      return !this.isCollapsed(key);
     };
     const drawCategory = (title: string, list: Row[]) => {
       const loose = list.filter((r) => !inFolder.has(r.id));
@@ -178,7 +195,7 @@ export class ItemsPanel {
       if (seen.has(f.id)) return;
       seen.add(f.id);
       this.folderRow(f, allRows(f), hidden, depth);
-      if (this.collapsed.has(f.id)) return;
+      if (this.isCollapsed(f.id)) return;
       for (const s of subs(f)) drawFolder(s, depth + 1, seen);
       for (const r of rowsOf(f)) this.row(r, hidden, depth + 1);
     };
@@ -290,8 +307,8 @@ export class ItemsPanel {
       const controls = el("li", "inpw-explorer-detail");
       controls.style.paddingLeft = `${26 + depth * 18}px`;
       const key = `body-details:${r.id}`;
-      const toggle = el("button", "text-btn small", `${this.collapsed.has(key) ? "▸" : "▾"} Features`);
-      toggle.addEventListener("click", () => { if (this.collapsed.has(key)) this.collapsed.delete(key); else this.collapsed.add(key); this.render(this.last); });
+      const toggle = el("button", "text-btn small", `${this.isCollapsed(key) ? "▸" : "▾"} Features`);
+      toggle.addEventListener("click", () => { this.toggleSection(key); this.render(this.last); });
       controls.append(toggle);
       for (const [delta, label] of [[-1,"↑"],[1,"↓"]] as const) {
         const b = el("button", "text-btn small", label); b.title = delta < 0 ? "Move body up" : "Move body down";
@@ -299,7 +316,7 @@ export class ItemsPanel {
         controls.append(b);
       }
       this.list.append(controls);
-      if (!this.collapsed.has(key)) for (const {feature, sketches} of bodySteps(this.store.doc.features,r.id)) {
+      if (!this.isCollapsed(key)) for (const {feature, sketches} of bodySteps(this.store.doc.features,r.id)) {
         const line = el("li", "inpw-explorer-detail"); line.style.paddingLeft = `${36 + depth * 18}px`;
         const params = Object.entries(feature).filter(([k,v]) => ["distance","radius","angle","thickness","diameter","depth","factor"].includes(k) && typeof v === "number").map(([k,v]) => `${k}: ${v}`).join(" · ");
         const b = el("button", "inpw-feature-link", `${feature.name}${params ? " · " + params : ""}`);
@@ -340,13 +357,13 @@ export class ItemsPanel {
     });
     const byId = new Map(this.folders.map((f) => [f.id, f]));
     for (const f of this.folders)
-      if (f.items.some((i) => want.has(i))) for (let g: ItemFolder | undefined = f; g; g = g.parent ? byId.get(g.parent) : undefined) this.collapsed.delete(g.id);
+      if (f.items.some((i) => want.has(i))) for (let g: ItemFolder | undefined = f; g; g = g.parent ? byId.get(g.parent) : undefined) this.expand(g.id);
     this.render(this.last);
     const find = () => [...this.list.querySelectorAll<HTMLElement>("li[data-id]")].find((li) => want.has(li.dataset.id!));
     let li = find();
     if (!li) {
       // Under a heading folded away: the headings open.
-      for (const k of [...this.collapsed]) if (k.startsWith("cat:")) this.collapsed.delete(k);
+      for (const title of ["Bodies", "Sketches", "Planes & axes", "Images", "Folders"]) this.expand(`cat:${title}`);
       this.render(this.last);
       li = find();
     }
@@ -377,15 +394,15 @@ export class ItemsPanel {
       const bodyIds = new Set(this.last?.bodies.map(b => b.id) ?? []);
       const selectedBodies = [...next].filter(id => bodyIds.has(id));
       if (selectedBodies.length) {
-        this.collapsed.delete("cat:Bodies");
+        this.expand("cat:Bodies");
         const folders = new Map(this.folders.map(f => [f.id, f]));
         for (const f of this.folders) {
           if (!f.items.some(id => selectedBodies.includes(id))) continue;
-          this.collapsed.delete("cat:Folders");
+          this.expand("cat:Folders");
           const seen = new Set<string>();
           for (let g: ItemFolder | undefined = f; g && !seen.has(g.id); g = g.parent ? folders.get(g.parent) : undefined) {
             seen.add(g.id);
-            this.collapsed.delete(g.id);
+            this.expand(g.id);
           }
         }
       }
@@ -431,11 +448,10 @@ export class ItemsPanel {
     );
     const label = el("button", "items-name");
     label.innerHTML = icons.folder;
-    label.append(f.name, el("span", "items-count", ` ${items.length}`), el("span", "items-caret", this.collapsed.has(f.id) ? " ▸" : " ▾"));
+    label.append(f.name, el("span", "items-count", ` ${items.length}`), el("span", "items-caret", this.isCollapsed(f.id) ? " ▸" : " ▾"));
     label.title = "Show / hide its contents";
     label.addEventListener("click", () => {
-      if (this.collapsed.has(f.id)) this.collapsed.delete(f.id);
-      else this.collapsed.add(f.id);
+      this.toggleSection(f.id);
       this.render(this.last);
     });
     const ren = el("button", "icon-btn");

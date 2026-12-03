@@ -1,0 +1,51 @@
+#busy .inpw-busy-ring { display: none; }
+html[data-inpw-layout="pro"] body #busy:has(.inpw-busy-ring) {
+  left: auto !important;
+  right: calc(12px + var(--safe-r, 0px)) !important;
+  top: auto !important;
+  bottom: calc(60px + var(--safe-b, 0px)) !important;
+  transform: none !important;
+  padding: 0;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+html[data-inpw-layout="pro"] body:has(#history.open:not([data-inpw-compact])) #busy {
+  bottom: calc(35dvh + 20px + var(--safe-b, 0px)) !important;
+}
+html[data-inpw-layout="pro"] body:has(#history[data-inpw-compact]) #busy:has(.inpw-busy-ring) {
+  bottom: calc(52px + var(--safe-b, 0px)) !important;
+}
+html[data-inpw-layout="pro"] #busy[hidden] { display: none !important; }
+html[data-inpw-layout="pro"] #busy > span,
+html[data-inpw-layout="pro"] #busy:not([data-inpw-stop-open]) .busy-stop { display: none; }
+html[data-inpw-layout="pro"] #busy .busy-stop {
+  background: var(--chrome-solid);
+  margin: 0;
+}
+html[data-inpw-layout="pro"] #busy .inpw-busy-ring {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--chrome-solid);
+  color: var(--accent);
+  pointer-events: auto;
+  cursor: pointer;
+}
+html[data-inpw-layout="pro"] #busy .inpw-busy-ring > span {
+  box-sizing: border-box;
+  width: 27px;
+  height: 27px;
+  border: 3px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: busy-spin .9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-inpw-layout="pro"] #busy .inpw-busy-ring > span { animation: none; }
+}

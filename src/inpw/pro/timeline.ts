@@ -20,10 +20,63 @@ export function initTimeline(): void {
   button.setAttribute("aria-label", "Toggle timeline");
   button.setAttribute("aria-controls", "history-list");
 
+  const list = document.getElementById("history-list");
+  if (!list) return;
+  const details = document.createElement("button");
+  details.id = "inpw-timeline-details";
+  details.type = "button";
+  details.textContent = "⋯";
+  details.title = "Toggle detailed history controls";
+  details.setAttribute("aria-label", details.title);
+  head.append(details);
+  const tip = document.createElement("div");
+  tip.id = "inpw-timeline-tip";
+  tip.hidden = true;
+  history.append(tip);
+  let detail = false;
+  let previous = "";
+  let wasOpen = false;
+  let frame = 0;
+  const follow = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      if (getLayout() === "pro" && history.classList.contains("open")) list.scrollLeft = list.scrollWidth;
+    });
+  };
+  details.addEventListener("click", () => {
+    detail = !detail;
+    sync();
+  });
+  const showTip = (event: Event) => {
+    if (getLayout() !== "pro" || detail) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const name = target.closest<HTMLElement>(".history-name");
+    if (!name?.dataset.inpwLabel) return;
+    tip.textContent = name.dataset.inpwLabel;
+    tip.hidden = false;
+  };
+  list.addEventListener("pointerover", showTip);
+  list.addEventListener("focusin", showTip);
+  list.addEventListener("pointerdown", showTip);
+  list.addEventListener("pointerleave", () => { tip.hidden = true; });
+  list.addEventListener("focusout", () => { tip.hidden = true; });
+  new MutationObserver(() => {
+    const next = list.dataset.inpwSteps ?? "";
+    if (next !== previous) { previous = next; follow(); }
+    tip.hidden = true;
+  }).observe(list, { childList: true, attributes: true, attributeFilter: ["data-inpw-steps"] });
+
   const sync = () => {
     const pro = getLayout() === "pro";
     const open = history.classList.contains("open");
 
+    history.toggleAttribute("data-inpw-compact", pro && !detail);
+    details.hidden = !pro || !open;
+    details.setAttribute("aria-pressed", String(detail));
+    if (pro && open && !wasOpen) follow();
+    wasOpen = pro && open;
+    if (!wasOpen || detail) tip.hidden = true;
     if (pro) {
       if (dock.parentElement !== head) {
         head.prepend(dock);

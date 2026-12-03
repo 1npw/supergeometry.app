@@ -20,7 +20,7 @@ html[data-inpw-layout="pro"] body #items {
   border: 1px solid var(--line);
   border-radius: 10px;
   overflow: auto;
-  z-index: 33;
+  z-index: 36;
 }
 
 html[data-inpw-layout="pro"] #inpw-items-handle {
@@ -29,6 +29,7 @@ html[data-inpw-layout="pro"] #inpw-items-handle {
   gap: 8px;
   padding: 6px 8px;
 
+  flex: none;
   position: sticky;
   top: 0;
   z-index: 2;

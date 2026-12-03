@@ -1966,6 +1966,7 @@ export class UI {
 
   renderHistory(features: readonly Feature[], errors: FeatureError[], activeId: string | null, h: HistoryHandlers, warnings: Map<string, string> = new Map()): void {
     this.lastHistory = [features, errors, activeId, h, warnings];
+    this.historyList.dataset.inpwSteps = JSON.stringify(features.map(f => f.id));
     this.historyList.innerHTML = "";
     const pick = document.getElementById("history-pick");
     if (pick && !pick.dataset.wired) {
@@ -2026,6 +2027,14 @@ export class UI {
       if (f.rolledBack) li.classList.add("rolled-back");
       if (f.id === activeId) li.classList.add("active");
       const name = el("button", "history-name", f.name);
+      const aliases: Record<string, IconName> = { boolean: "union", import: "insert", delete: "trash", deleteGeom: "trash", freeformEdit: "editFreeform", scaleFace: "scale", fillToPlane: "fill", repair: "wrench", imprint: "projectEdge" };
+      const key = aliases[f.type] ?? (f.type as IconName);
+      const glyph = el("span", "inpw-history-glyph");
+      glyph.innerHTML = icons[key] ?? icons.body;
+      glyph.setAttribute("aria-hidden", "true");
+      name.prepend(glyph);
+      name.setAttribute("aria-label", f.name);
+      name.dataset.inpwLabel = f.name;
       if (BETA_TYPES.has(f.type)) name.append(betaTag());
       name.title = err ? err.message : "Edit";
       // A step that works but leaves something to look at (e.g. a body that isn't closed).
@@ -2204,6 +2213,8 @@ export class UI {
     caret.addEventListener("click", fold);
     const name = el("button", "history-name");
     name.innerHTML = icons.folder;
+    name.dataset.inpwLabel = g.name;
+    name.setAttribute("aria-label", g.name);
     name.append(` ${g.name}`, el("span", "history-count", ` ${members.length}`));
     name.title = bad ? "A step in this group failed - open it to see" : "Fold / unfold";
     name.addEventListener("click", fold);

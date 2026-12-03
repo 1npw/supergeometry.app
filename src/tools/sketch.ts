@@ -1796,7 +1796,15 @@ export class SketchTool implements Tool {
     this.pickBox?.widget.dispose();
     this.pickBox = null;
   }
+  /** The picked line's or circle's value box is the top of its quick buttons' card (QuickActions.hold). */
+  private joinQuick(): void {
+    this.quick?.hold(this.pickBox?.widget ?? this.sizeDim ?? this.angleDim ?? null);
+  }
   private refreshPickBox(): void {
+    this.pickBoxNow();
+    this.joinQuick();
+  }
+  private pickBoxNow(): void {
     const can = this.kind === "select" && this.phase === "draw" && !!this.plane && !this.selPts.length;
     if (this.selected.size || !can) this.freshCircle = null;
     const id = can ? (this.selected.size === 1 ? [...this.selected][0] : !this.selected.size ? this.freshCircle : null) : null;
@@ -1887,6 +1895,10 @@ export class SketchTool implements Tool {
   }
 
   private updatePanel(): void {
+    this.panelNow();
+    this.joinQuick();
+  }
+  private panelNow(): void {
     this.refreshPickBox();
     this.refreshGapDims();
     const ui = this.app.ui;
@@ -3607,6 +3619,7 @@ export class SketchTool implements Tool {
       { id: "delete", label: "Delete", icon: "trash", run: () => this.deleteSelected() },
     ];
     this.quick = QuickActions.show(this.app.view, sel.length ? "curve" : "point", items, at, { gap: 110 });
+    this.joinQuick();
   }
 
   /** The picked line's length made a variable: the window asks its name, and the length follows it from then on. */

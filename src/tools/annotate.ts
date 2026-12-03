@@ -285,6 +285,11 @@ export class DimWidget {
     return this.input.value;
   }
 
+  /** Being typed into now (by keys, or the number pad open on it). */
+  get typing(): boolean {
+    return typingInto(this.input);
+  }
+
   set(a: Vec3, b: Vec3): void {
     this.line.set(a, b);
     this.ends[0].set(...a);
@@ -326,11 +331,40 @@ export class DimWidget {
     this.box.classList.toggle("invalid", invalid);
   }
 
+  /**
+   * The box put in another window - the card of the pick's quick buttons, at its top - or (null) back on the model
+   * by itself. In a window it is that window's to place and to hide; the dimension's line stays on the model.
+   */
+  dockIn(parent: HTMLElement | null): void {
+    if (this.gone || this.docked === !!parent) return;
+    this.docked = !!parent;
+    this.box.classList.toggle("docked", this.docked);
+    this.box.style.transform = "";
+    this.box.hidden = false;
+    // (Typed into as it is moved - the card made again under it: it is still typed into after.)
+    const typing = document.activeElement === this.input ? [this.input.selectionStart, this.input.selectionEnd] : null;
+    if (parent) parent.prepend(this.box);
+    else document.body.append(this.box);
+    if (typing) {
+      this.input.focus({ preventScroll: true });
+      if (typing[0] !== null) this.input.setSelectionRange(typing[0], typing[1]);
+    }
+    this.layout();
+  }
+
+  private docked = false;
+  private gone = false;
+
   private layout(): void {
     this.line.layout();
     let s = this.view.toScreen(this.mid);
     const sa = this.view.toScreen(this.ends[0]);
     const sb = this.view.toScreen(this.ends[1]);
+    if (this.docked) {
+      if (sa && sb) this.box.dataset.seg = `${Math.round(sa[0])},${Math.round(sa[1])},${Math.round(sb[0])},${Math.round(sb[1])}`;
+      else delete this.box.dataset.seg;
+      return;
+    }
     if (s && sa && sb && this.boxAt !== "middle") {
       let dx = sb[0] - sa[0];
       let dy = sb[1] - sa[1];
@@ -385,6 +419,7 @@ export class DimWidget {
   private held: [number, number] | null = null;
 
   dispose(): void {
+    this.gone = true;
     clearTimeout(this.tapsTimer);
     this.view.helpers.delete(this);
     this.view.frameHooks.delete(this.hook);

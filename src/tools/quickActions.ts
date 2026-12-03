@@ -18,7 +18,7 @@ import { settings } from "../settings";
 import { icons } from "../ui/icons";
 import type { ToolItem } from "../ui/ui";
 import type { Viewport } from "../view/viewport";
-import { clampToFree } from "./annotate";
+import { clampToFree, type DimWidget } from "./annotate";
 import { isCoarse } from "../device";
 
 /**
@@ -251,6 +251,24 @@ export class QuickActions {
   private readonly facing?: Vec3;
   private press?: [number, number];
   private more?: HTMLButtonElement;
+  private grid!: HTMLElement;
+  private held: DimWidget | null = null;
+  /** Where the card stood, from the pick's place on the screen, when More was last shut: open, it stays there. */
+  private spot: [number, number] | null = null;
+  private shutH: [number, number] | null = null;
+
+  /**
+   * The pick's value box (a face's thickness, a line's length) is the top of this card, the buttons under it: one
+   * window for the pick, not a box and a row each finding its own place. Null: the box is by itself again.
+   */
+  hold(dim: DimWidget | null): void {
+    if (this.held === dim) return;
+    this.held?.dockIn(null);
+    this.held = dim;
+    dim?.dockIn(this.box);
+    this.box.classList.toggle("has-value", !!dim);
+    this.layout();
+  }
 
   private constructor(
     private readonly view: Viewport,
@@ -356,6 +374,7 @@ export class QuickActions {
     const grid = document.createElement("div");
     grid.className = "quick-rest";
     grid.hidden = true;
+    this.grid = grid;
     const row = document.createElement("div");
     row.className = "quick-row";
     for (const it of items) row.append(button(it));
@@ -402,6 +421,8 @@ export class QuickActions {
     // A value box put up after them (a flat face's thickness, shown a moment after the pick), or taken away: placed
     // again at once, off it. (Placed only when the view was drawn again, they could stay on top of it.)
     this.boxWatch.observe(document.body, { childList: true });
+    // (And its own value box gone - the tool that had it took it away: the card is as small as its buttons again.)
+    this.boxWatch.observe(this.box, { childList: true });
     fitNames(this.box);
     this.layout();
   }
@@ -417,7 +438,30 @@ export class QuickActions {
     this.box.hidden = !shown;
     if (!s || !shown) return;
     const hw = this.box.offsetWidth / 2;
-    const hh = this.box.offsetHeight / 2;
+    // More open: placed as it is with More shut, and what More shows goes down from there - the value and the row
+    // stay where they were under the finger.
+    const full = this.box.offsetHeight;
+    let shut = full;
+    if (!this.grid.hidden) {
+      const cs = getComputedStyle(this.box);
+      const n = (v: string) => parseFloat(v) || 0;
+      shut = this.grid.offsetTop - n(cs.rowGap) + n(cs.paddingBottom) + n(cs.borderTopWidth) + n(cs.borderBottomWidth);
+    }
+    // (As it was measured shut, where it was: worked out from what is open it came a pixel off, and the card stepped.)
+    if (this.grid.hidden) this.shutH = [full, this.box.childElementCount];
+    else if (this.shutH && this.shutH[1] === this.box.childElementCount) shut = this.shutH[0];
+    const hh = shut / 2;
+    const put = (x: number, y: number) => {
+      let top = y - hh;
+      if (full > shut) {
+        // (Up only as far as it takes for all of it to be on the screen.)
+        const c = clampToFree([x, top + full / 2], hw, full / 2);
+        x = c[0];
+        top = Math.min(top, c[1] - full / 2);
+      }
+      this.box.style.transform = `translate(${Math.round(x - hw)}px, ${Math.round(top)}px)`;
+    };
+    if (!this.grid.hidden && this.spot) return put(s[0] + this.spot[0], s[1] + this.spot[1]);
     // (A face's arrow points out along its normal: they go the other way on the screen, not under it.)
     const first: [number, number][] = [];
     if (this.facing) {
@@ -434,7 +478,7 @@ export class QuickActions {
     const g = this.place.gap ?? 46;
     // (Nor on or against a value box on the model - an extrude's distance beside its arrow, a face's thickness: 18 px
     // apart at least. 6 px apart, they read as one on the other.)
-    const boxes = [...document.querySelectorAll<HTMLElement>(".dim-widget")].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
+    const boxes = [...document.querySelectorAll<HTMLElement>(".dim-widget")].filter((b) => !this.box.contains(b)).map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
     const M = 18;
     const clear = ([x, y]: [number, number]) => !boxes.some((r) => x + hw + M > r.left && x - hw - M < r.right && y + hh + M > r.top && y - hh - M < r.bottom);
     // Nor near where it was clicked: the next click there is on the model, not on a button.
@@ -462,15 +506,21 @@ export class QuickActions {
         }
       }
     const [x, y] = best?.q ?? clampToFree([s[0], s[1] + g + hh], hw, hh);
-    this.box.style.transform = `translate(${Math.round(x - hw)}px, ${Math.round(y - hh)}px)`;
+    if (this.grid.hidden) this.spot = [x - s[0], y - s[1]];
+    put(x, y);
   }
 
   private readonly boxWatch = new MutationObserver((ms) => {
     const box = (n: Node) => n instanceof HTMLElement && n.classList.contains("dim-widget");
-    if (ms.some((m) => [...m.addedNodes].some(box) || [...m.removedNodes].some(box))) requestAnimationFrame(() => this.box.isConnected && this.layout());
+    if (!ms.some((m) => [...m.addedNodes].some(box) || [...m.removedNodes].some(box))) return;
+    this.box.classList.toggle("has-value", !!this.box.querySelector(":scope > .dim-widget"));
+    requestAnimationFrame(() => this.box.isConnected && this.layout());
   });
 
   dispose(): void {
+    // (Its value box is the tool's: back on the model by itself, for the tool to keep or take away.)
+    this.held?.dockIn(null);
+    this.held = null;
     this.boxWatch.disconnect();
     this.view.frameHooks.delete(this.hook);
     window.removeEventListener("resize", this.refit);

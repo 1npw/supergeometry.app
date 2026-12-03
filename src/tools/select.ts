@@ -1268,6 +1268,7 @@ export class SelectTool implements Tool {
     const s = sel[sel.length - 1];
     const show = (kind: QuickKind, at: Vec3 | undefined, place?: QuickPlace) => {
       if (at) this.quick = QuickActions.show(view, kind, items, at, place, true);
+      this.quick?.hold(this.dim);
     };
     if (s.kind === "face") {
       const f = view.body(s.body)?.faces[s.face];
@@ -1335,6 +1336,7 @@ export class SelectTool implements Tool {
         },
       });
       this.dim.set(opp.point, f.center);
+      this.quick?.hold(this.dim);
     }
   }
 
@@ -1357,6 +1359,7 @@ export class SelectTool implements Tool {
       onPin: () => this.app.addPin({ text: fmtLen(d), a: p0, b: p1, at: scale(add(p0, p1), 0.5) }),
     });
     this.dim.set(p0, p1);
+    this.quick?.hold(this.dim);
     this.app.ui.setHint(`${parallel ? "Distance between the faces" : "Centre to centre"}: ${fmtLen(d)}`);
   }
 

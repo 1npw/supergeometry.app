@@ -324,7 +324,8 @@ class Numpad {
     if (!t) return;
     const spot = savedSpots()[screenClass()];
     if (spot) return this.moveTo(spot.x, spot.y);
-    const r = t.getBoundingClientRect();
+    // (A value at the top of a pick's card, its buttons under it: below the whole card, not over the buttons.)
+    const r = (t.closest(".quick-actions") ?? t).getBoundingClientRect();
     const w = this.el.offsetWidth;
     const h = this.el.offsetHeight;
     const below = r.bottom + 8 + h < window.innerHeight;

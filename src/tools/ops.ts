@@ -312,18 +312,27 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
    */
   private ops: QuickActions | null = null;
   private opsSig = "";
+  private opsOut?: boolean;
 
   private showOps(): void {
     const f = this.feature;
     const fromFace = (f.source.kind === "face" || !!f.target) && (f.extent ?? "distance") === "distance" && !f.symmetric;
     const out = f.distance >= 0;
     const now = f.mode === "auto" ? ({ Add: "join", Cut: "cut", "New body": "new" } as Record<string, Mode>)[this.autoEffect()] ?? "auto" : f.mode;
-    const sig = fromFace && f.distance !== 0 ? `${out}|${now}` : "";
+    // (From a face, the distance is in the card with them - as the face's thickness was in the card of its buttons
+    // when it was picked, in the same place: at no distance yet the card is the value alone.)
+    const sig = fromFace ? (f.distance !== 0 ? `${out}|${now}` : "none") : "";
     if (sig === this.opsSig) return;
     this.opsSig = sig;
     this.ops?.dispose();
     this.ops = null;
     if (!sig) return;
+    if (sig === "none") {
+      this.opsOut = true;
+      this.ops = QuickActions.of(this.app.view, [], this.frame.base, { facing: this.frame.normal, hideBack: false });
+      this.ops?.hold(this.dim);
+      return;
+    }
     const pick = (m: Mode) => () => {
       this.setMode(m);
       this.setHint();
@@ -341,7 +350,14 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
     if (all[now] && !offered.includes(all[now])) offered.unshift(all[now]);
     const items: ToolItem[] = offered.map((it) => ({ ...it, icon: it.icon as ToolItem["icon"], active: it.id === now, run: pick(it.id as Mode) }));
     const n = this.frame.normal;
-    this.ops = QuickActions.of(this.app.view, items, this.frame.base, { facing: out ? n : [-n[0], -n[1], -n[2]], hideBack: false });
+    // (Away from the arrow, whichever way it is pulled - but not changing sides under a value being typed: a total
+    // of 20.5 begins with 2, a cut, and the card went over to the other side and back with the box typed into.)
+    // (Begun by a value typed into the picked face's card: typed into from the start, before the box has its focus.)
+    const begun = this.opsOut === undefined && this.opts.typed !== undefined;
+    if (!this.dim?.typing && !begun) this.opsOut = out;
+    const side = this.opsOut ?? (begun || out);
+    this.ops = QuickActions.of(this.app.view, items, this.frame.base, { facing: side ? n : [-n[0], -n[1], -n[2]], hideBack: false });
+    this.ops?.hold(this.dim);
   }
 
   /** Quick buttons switched on or off in Settings: these come, or go, at once (Operation on the line says the same). */

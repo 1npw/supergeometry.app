@@ -7935,6 +7935,43 @@ html[data-screen="phone"] body.sentence-ui #toast {
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  /* One window for the pick: its value (a face's thickness, a line's length) at the top where it has one, the
+     buttons in a row under it, in the middle however many they are, and what More opens under them. */
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(24, 26, 30, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+.quick-actions .quick-action {
+  box-shadow: none;
+}
+/* (With a value in it, it is what is typed into: in front of the marks and labels on the model, as the box was.) */
+.quick-actions.has-value {
+  z-index: 46;
+}
+.quick-actions > .dim-widget {
+  position: static;
+  align-self: stretch;
+  justify-content: center;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0 0 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0;
+  z-index: auto;
+}
+.quick-actions > .dim-widget input {
+  border-color: rgba(61, 139, 255, 0.7);
+}
+/* (A value and no buttons yet - an extrude from a face before it is pulled: the value alone, no line under it.) */
+.quick-row:empty {
+  display: none;
+}
+.quick-actions > .dim-widget:has(+ .quick-row:empty) {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 .quick-row {
   display: flex;
@@ -7946,12 +7983,12 @@ html[data-screen="phone"] body.sentence-ui #toast {
   grid-template-columns: repeat(4, 52px);
   gap: 6px;
   justify-content: center;
-  padding: 7px;
-  border-radius: 18px;
-  background: rgba(24, 26, 30, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
-  max-height: min(46vh, 300px);
+  /* (Part of the pick's window: a line over it, and it goes down from the row.) */
+  padding: 7px 1px 1px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  /* (A phone on its side: no taller than fits between the bar at the top and the line at the bottom, under a value
+     and the row.) */
+  max-height: min(46vh, 300px, calc(100vh - 232px));
   overflow-y: auto;
   touch-action: pan-y;
 }
@@ -7966,7 +8003,7 @@ html[data-screen="phone"] body.sentence-ui #toast {
 /* Any screen bigger than a phone's - a tablet's too, worked by finger: all of them in view at once, as tall as it
    takes (it was a short card to scroll, on a tablet with room for the whole of it). */
 html:not([data-screen="phone"]) .quick-rest {
-  max-height: calc(100vh - 150px);
+  max-height: calc(100vh - 210px);
 }
 /* A tool used a lot (quickActions.ts counts): its rim and ground a little towards blue, the most used the most. */
 .quick-rest .quick-action.used {
@@ -8164,7 +8201,7 @@ html[data-screen="phone"] .quick-glyph {
 html[data-screen="phone"] .quick-rest {
   grid-template-columns: repeat(4, 52px);
   gap: 6px;
-  padding: 7px;
+  padding: 7px 1px 1px;
 }
 
 /* A list at the right edge (Settings and its pages, Display): its parts apart - a grey line over each heading but

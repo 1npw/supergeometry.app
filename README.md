@@ -200,6 +200,8 @@ No account. No download. No subscription. Your work stays on your device.
   STL, 3MF and STEP.
 - **Your files, your formats.** Opens STEP, STL, OBJ, 3MF, glTF, FreeCAD, BRep,
   IFC, DXF and SVG. An imported mesh becomes a solid you can keep editing.
+- **Shows you how.** Rest the pointer on any tool and a short animation acts
+  out what it does; a tool you start shows the same on a phone.
 - **Free and open source.** No ads, no tracking, no paid tier.
 
 ## What is in it
@@ -208,7 +210,7 @@ No account. No download. No subscription. Your work stays on your device.
 |---|---|
 | **Sketch** | Lines, arcs, splines, text, constraints, dimensions, patterns |
 | **Create** | Extrude, Revolve, Sweep, Loft, Hole, Lip, Boss, Snap Fit, Rib |
-| **Modify** | Fillet, Chamfer, Shell, Thread, push and pull faces, Split, Repair |
+| **Modify** | Fillet, Chamfer, Shell, Thicken, Thread, push and pull faces, Split, Repair |
 | **Combine** | Union, Subtract, Intersect, Mirror, linear and circular Patterns |
 | **Freeform** | Smooth organic shapes pulled by their points, edges and faces |
 | **Check** | Measure, Section View, zebra stripes, curvature, overhangs |

@@ -14,14 +14,18 @@ import { edgesOfFace, sourceFrame, sourcesOf, type AppContext, type Sel } from "
 
 const YELLOW = 0xffd23a;
 
-/** Line segments (pairs of points, flat) in dashed yellow, over everything. Dashes keep their size on screen. */
+/**
+ * Line segments (pairs of points, flat) in dashed yellow, over everything - or in the colour given: green for what a
+ * step adds, red for what it takes away (changeOutline.ts). Dashes keep their size on screen.
+ */
 export class Ghost {
   private mat = new LineDashedMaterial({ color: YELLOW, depthTest: false, transparent: true, opacity: 0.95, dashSize: 1, gapSize: 1 });
   private line = new LineSegments(new BufferGeometry(), this.mat);
   private wpp = 0;
   private onFrame = () => this.dashes();
 
-  constructor(private view: Viewport, segs: number[]) {
+  constructor(private view: Viewport, segs: number[], color?: number) {
+    if (color !== undefined) this.mat.color.set(color);
     this.line.renderOrder = 48;
     this.line.frustumCulled = false;
     this.line.geometry.setAttribute("position", new Float32BufferAttribute(segs, 3));
@@ -158,6 +162,8 @@ export function peekSegs(app: AppContext, id: string, sel: Sel[]): Segs {
     // (Up from the outline's corners - every few points of a round one.)
     const stride = Math.max(1, Math.floor(outline.length / 6 / 12));
     for (let i = 0; i < outline.length; i += 6 * stride) seg(out, [outline[i], outline[i + 1], outline[i + 2]], add([outline[i], outline[i + 1], outline[i + 2]], v));
+    // (What it would add, in green; Shell's wall is what would be left of what it takes away: red. A plane is neither.)
+    if (id !== "offset") (out as Segs & { tone?: "added" | "removed" }).tone = id === "shell" ? "removed" : "added";
     return out;
   }
   if (s.kind === "profile" && (id === "extrude" || id === "revolve")) {

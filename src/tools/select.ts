@@ -2,7 +2,7 @@ import { shownKey } from "../ui/keymap";
 import { AssemblyTool } from "../assembly/assemblyTool";
 import { QuickActions, type QuickKind, type QuickPlace } from "./quickActions";
 import { circleAxis } from "./slots";
-import { isTouchDevice } from "../device";
+import { hoverReach, isTouchDevice } from "../device";
 import { peekSegs } from "./ghost";
 import { settings } from "../settings";
 import { BODY_COLORS, BODY_OPACITY, DEFAULT_BODY_COLOR, bodyColor } from "../doc/types";
@@ -29,7 +29,7 @@ import { connectEdges } from "../doc/freeformConnect";
 import { OffsetEdgeOp } from "./offsetEdge";
 import { isLoop, loopParent } from "../sketch/loopPlanes";
 import { faceFreeformTool } from "./faceFreeform";
-import { AxisOp, bodyCenter as centerOf, ConnectOp, EdgeOp, ExtrudeOp, FillToPlaneOp, ImageOp, LoftOp, MoveFaceOp, PlaneMoveOp, PlaneOp, planeAxes, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./ops";
+import { ScaleEdgeOp, AxisOp, bodyCenter as centerOf, ConnectOp, EdgeOp, ExtrudeOp, FillToPlaneOp, ThickenOp, ImageOp, LoftOp, MoveFaceOp, PlaneMoveOp, PlaneOp, planeAxes, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./ops";
 import { SketchTool, type SketchKind } from "./sketch";
 import { SectionTool, type SectionHost } from "./section";
 import { BooleanOp } from "./booleanOp";
@@ -80,13 +80,18 @@ export class SelectTool implements Tool {
   }
 
   hover(p: ToolPointer | null): void {
-    if (!p) return this.app.setHover(null);
+    // (Gone from over the model: nothing is lit, and a tap takes what is under it.)
+    if (!p) {
+      this.lastHover = null;
+      return this.app.setHover(null);
+    }
     const g = this.gimbal?.hit(p) ?? null;
     this.gimbal?.setHot(g);
     const onHandle = !!this.handle?.hit(p);
     this.handle?.setHot(onHandle);
     if (g || onHandle) {
       this.app.view.canvas.style.cursor = "grab";
+      this.lastHover = null;
       return this.app.setHover(null);
     }
     this.app.view.canvas.style.cursor = "";
@@ -108,7 +113,7 @@ export class SelectTool implements Tool {
 
   private tapHit(p: ToolPointer) {
     const h = this.lastHover;
-    if (h?.hit && Math.hypot(h.x - p.x, h.y - p.y) < 6) return h.hit;
+    if (h?.hit && Math.hypot(h.x - p.x, h.y - p.y) < hoverReach(p.type)) return h.hit;
     return this.pickAt(p);
   }
 
@@ -351,6 +356,14 @@ export class SelectTool implements Tool {
    * Box selection. Dragged left to right it takes what's wholly inside; right
    * to left, whatever it touches. Bodies, faces or edges (Tab while dragging).
    */
+  /** The box begun ended with none (a tap that slipped, a cancelled drag): its hint gone, the keys B, F, E, A, Tab free. */
+  boxCancel(): void {
+    if (!this.boxing) return;
+    this.boxing = false;
+    this.boxKind = "all";
+    this.app.ui.setHint(null);
+  }
+
   box(a: { x: number; y: number }, b: { x: number; y: number }, final: boolean, add: boolean): void {
     if (!final) {
       if (!this.boxing) ((this.boxing = true), this.boxHint());
@@ -800,6 +813,22 @@ export class SelectTool implements Tool {
         return [
           ...head,
           ...(isFreeform ? [] : [{ id: "moveVertex", label: "Move Vertex", icon: "point" as const, shortcut: "M", active: true, disabled: !pivot, run: () => pivot && this.app.setTool(new MoveFaceOp(this.app, { vertex: { body: s.body, at: pivot } })) }]),
+          // 3D Sketch from the corners picked: the line starts at one; three or more on one plane are the outline
+          // through them at once (SketchTool.throughCorners).
+          {
+            id: "sketch3d",
+            label: "3D Sketch",
+            icon: "bodyDraw",
+            beta: true,
+            run: () => {
+              const through = sel.flatMap((x) => {
+                const p = x.kind === "vertex" ? this.app.view.vertexOf(x.body, x.vertex) : undefined;
+                return x.kind === "vertex" && p ? [{ p, body: x.body }] : [];
+              });
+              this.app.setSelection([]);
+              this.app.setTool(new SketchTool(this.app, { through }));
+            },
+          },
           { id: "move", label: "Move/Rotate Body", icon: "move", run: () => this.app.setTool(new TransformOp(this.app, "move", bodies, undefined, pivot)) },
           { id: "delete", label: "Delete Vertex", icon: "trash", shortcut: "Del", run: () => this.deleteGeom(s.body, { vertices: at }) },
         ];
@@ -937,11 +966,12 @@ export class SelectTool implements Tool {
       })(),
       { id: "offsetFace", label: "Offset Face", icon: "offsetFace", shortcut: "E", active: !editFree.length, disabled: !one || !offsettable(info?.type), why: "Needs one flat or round face, or the side of a shape pulled straight", run: () => src && app.setTool(new ExtrudeOp(app, src)) },
       // A line on this face, parallel to an edge (tapped next): Offset Edge started from the face.
-      { id: "offsetFromEdge", label: "Offset from Edge", icon: "offsetEdge", ...needFlat, run: () => app.setTool(new OffsetEdgeOp(app, undefined, { body: s.body, face: s.face })) },
+      { id: "offsetFromEdge", label: "Offset from Edge", icon: "offsetFromEdge", ...needFlat, run: () => app.setTool(new OffsetEdgeOp(app, undefined, { body: s.body, face: s.face })) },
       { id: "fillet", label: "Fillet", icon: "fillet", shortcut: "F", run: () => this.edgesOfFaces("fillet") },
       { id: "chamfer", label: "Chamfer", icon: "chamfer", run: () => this.edgesOfFaces("chamfer") },
       { id: "extrude", label: "Extrude", icon: "extrude", ...needFlat, run: () => src && app.setTool(new ExtrudeOp(app, src, undefined, "new")) },
       { id: "shell", label: "Shell", icon: "shell", run: () => app.setTool(new ShellOp(app, s.body, faceRefs)) },
+      { id: "thick", label: "Thicken", icon: "thicken", run: () => app.setTool(new ThickenOp(app, s.body, faceRefs.filter((r) => r.body === s.body))) },
       axis
         ? { id: "axis", label: "Axis – Cylinder", icon: "axisRound", run: () => app.setTool(new AxisOp(app, axis.origin, axis.dir, undefined, "round")) }
         : { id: "axis", label: "Axis – Perp. to Face", icon: "axisFace", run: () => info && app.setTool(new AxisOp(app, info.center, info.normal, undefined, "face")) },
@@ -1007,6 +1037,8 @@ export class SelectTool implements Tool {
       { id: "offsetEdge", label: "Offset Edge", icon: "offsetEdge", disabled: !straight || sel.length !== 1, why: "Needs one straight edge", run: () => app.setTool(new OffsetEdgeOp(app, s)) },
       // Moves just this edge: the faces on it tilt to follow.
       { id: "move", label: "Move/Rotate Edge", icon: "moveEdge", shortcut: "M", disabled: !straight || sel.length !== 1, why: "Needs one straight edge", run: () => ref && app.setTool(new MoveFaceOp(app, { edge: ref })) },
+      // Longer or shorter about its middle: the faces at its ends turn to follow.
+      { id: "scaleEdge", label: "Scale Edge", icon: "scale", disabled: !straight || sel.length !== 1, why: "Needs one straight edge", run: () => ref && app.setTool(new ScaleEdgeOp(app, ref)) },
       { id: "moveBody", label: "Move/Rotate Body", icon: "move", run: () => app.setTool(new TransformOp(app, "move", bodies)) },
       // A round edge (a hole's rim, a shank's end): thread the round face it bounds - in a small hole the rim is what a finger hits.
       ...(info?.type === "CIRCLE" && sel.length === 1 ? [{ id: "thread", label: "Thread", icon: "thread" as const, run: () => app.startThread() }] : []),
@@ -1042,6 +1074,7 @@ export class SelectTool implements Tool {
     const multi = bodies.length >= 2;
     // An open surface (it has open edges: a sheet, not a solid).
     const openSurface = bodies.length === 1 && !!app.view.bodyList.find((b) => b.id === bodies[0])?.openEdges?.length;
+    const freeformSheet = openSurface && app.store.features.some((x) => x.id === bodies[0] && x.type === "freeform");
     const boolean = (op: "union" | "subtract" | "intersect") => () => {
       const f = { ...app.store.newIdentity("boolean", cap(op)), type: "boolean" as const, op, target: bodies[0], tools: bodies.slice(1) };
       // Tried first: one that can't be done (e.g. Union of bodies that don't touch) says why and isn't added.
@@ -1090,6 +1123,8 @@ export class SelectTool implements Tool {
       { id: "split", label: "Split Body", icon: "split", run: () => app.setTool(new SplitOp(app, bodies[0])) },
       // An open surface (a freeform sheet): filled down to a plane to make it a solid.
       ...(openSurface ? [{ id: "fillToPlane", label: "Fill to Plane", icon: "fill" as const, run: () => app.setTool(new FillToPlaneOp(app, bodies[0])) }] : []),
+      // ... or given a thickness. (A freeform sheet has its own, in Edit Freeform.)
+      ...(openSurface && !freeformSheet ? [{ id: "thick", label: "Thicken", icon: "thicken" as const, run: () => app.setTool(new ThickenOp(app, bodies[0], [])) }] : []),
       { id: "shell", label: "Shell", icon: "shell", run: () => app.setTool(new ShellOp(app, bodies[0], [])) },
       // A mesh put in before meshes were given faces: the same now, by asking. (What was built on its triangles
       // may have to be picked again: said.)
@@ -1259,6 +1294,7 @@ export class SelectTool implements Tool {
     const s = sel[sel.length - 1];
     const show = (kind: QuickKind, at: Vec3 | undefined, place?: QuickPlace) => {
       if (at) this.quick = QuickActions.show(view, kind, items, at, place, true);
+      this.quick?.hold(this.dim);
     };
     if (s.kind === "face") {
       const f = view.body(s.body)?.faces[s.face];
@@ -1326,6 +1362,7 @@ export class SelectTool implements Tool {
         },
       });
       this.dim.set(opp.point, f.center);
+      this.quick?.hold(this.dim);
     }
   }
 
@@ -1348,6 +1385,7 @@ export class SelectTool implements Tool {
       onPin: () => this.app.addPin({ text: fmtLen(d), a: p0, b: p1, at: scale(add(p0, p1), 0.5) }),
     });
     this.dim.set(p0, p1);
+    this.quick?.hold(this.dim);
     this.app.ui.setHint(`${parallel ? "Distance between the faces" : "Centre to centre"}: ${fmtLen(d)}`);
   }
 
@@ -1681,8 +1719,8 @@ function cap(s: string): string {
 /** Which group a list entry belongs to (a dim line goes between groups). */
 const GROUP: Record<string, string> = {
   deselect: "pick", editFreeform: "pick", connect: "pick", fillHole: "pick", thicken: "pick", wholePattern: "pick",
-  move: "move", moveVertex: "move", moveBody: "move", copyBody: "move", pasteBody: "move", duplicateBody: "move", linkedDuplicateBody: "move", scale: "move", translate: "move", rotate: "move", mirror: "move", patl: "move", patc: "move", copySketch: "move", align: "move",
-  sketch: "make", extrude: "make", revolve: "make", sweep: "make", loft: "make", shell: "make", split: "make", fillet: "make", chamfer: "make", thread: "make", hole: "make", lip: "make", boss: "make", snap: "make", rib: "make", meshFaces: "make", offsetFace: "make", offsetEdge: "make", offset: "make", replace: "make", fill: "make", fillToPlane: "make", text: "make", wrap: "make", proje: "make", projs: "make", total: "make",
+  move: "move", moveVertex: "move", moveBody: "move", copyBody: "move", pasteBody: "move", duplicateBody: "move", linkedDuplicateBody: "move", scale: "move", scaleEdge: "move", translate: "move", rotate: "move", mirror: "move", patl: "move", patc: "move", copySketch: "move", align: "move",
+  sketch: "make", extrude: "make", revolve: "make", sweep: "make", loft: "make", shell: "make", split: "make", fillet: "make", chamfer: "make", thread: "make", hole: "make", lip: "make", boss: "make", snap: "make", rib: "make", meshFaces: "make", offsetFace: "make", offsetEdge: "make", offset: "make", replace: "make", fill: "make", fillToPlane: "make", thick: "make", text: "make", wrap: "make", proje: "make", projs: "make", total: "make",
   union: "combine", subtract: "combine", intersect: "combine",
   axis: "construct", plane: "construct", planePerp: "construct",
   color: "look", opacity: "look",

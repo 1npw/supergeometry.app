@@ -261,6 +261,7 @@ export function setupRightColumn(ui: UI, view: Viewport, store: DocStore, onUnit
       const quick = toggleRow("Quick buttons", s.quickButtons, (v) => settings.set("quickButtons", v));
       quick.title = "The round buttons beside what you pick";
       host.append(toggleRow("Number pad on screen", s.numpad, (v) => settings.set("numpad", v)), quick);
+
       // Last: the variables' tags on the model, on or off (More > Variables opens their list).
       if (vars) {
         const show = toggleRow("Show variables", vars.on(), vars.set);

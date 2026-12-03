@@ -96,6 +96,8 @@ export function keepSizes(doc: ProjectDoc, from: Units, to: Units): { changed: n
   for (const f of doc.features) {
     for (const [path, expr] of Object.entries(f.exprs ?? {})) if (kindOfPath(path) !== "length") mark(expr);
     if (f.type === "sketch") for (const c of f.constraints ?? []) if (c.expr && c.prop === "angle") mark(c.expr);
+    // (A sketch pattern's count: "6 in" read as a number is 152.)
+    if (f.type === "sketch") for (const r of f.repeats ?? []) if (r.countExpr) mark(r.countExpr);
   }
   // Variables first, each after the ones it is made from (so those are already as they will be).
   const done = new Set<string>();

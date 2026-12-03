@@ -16,7 +16,7 @@ import { initAssistant } from "./ui/assistant";
 import { findAction, flatten, openCommandSearch, showShortcuts } from "./ui/commands";
 import { customKeys, KeyRunner, strokeOf, type KeyCommand } from "./ui/keymap";
 import { setKeySource, showKeys } from "./ui/keysWindow";
-import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, FreeformEditFeature, FreeformFeature, ImageFeature, LoftFeature, PathRef, PinDef, PinOf, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
+import type { EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, Feature, FillToPlaneFeature, ThickenFeature, FreeformEditFeature, FreeformFeature, ImageFeature, LoftFeature, PathRef, PinDef, PinOf, PlaneDef, PlaneFeature, ProjectDoc, RevolveFeature, ShellFeature, SketchEntity, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Units, Vec3 } from "./doc/types";
 import { emptyDoc } from "./doc/types";
 import { editedStep, reopenWhyNot, retypeMove } from "./doc/freeformEdits";
 import { DragTyping } from "./tools/dragTyping";
@@ -42,7 +42,7 @@ import { OffsetEdgeOp } from "./tools/offsetEdge";
 import { faceFreeformTool } from "./tools/faceFreeform";
 import { HoleOp } from "./tools/holeOp";
 import { BossOp, LipOp, RibOp, SnapOp } from "./tools/enclosureOps";
-import { bodyCenter, AxisOp, ConnectOp, EdgeOp, ExtrudeOp, FillOp, FillToPlaneOp, ThreadOp, ImageOp, LoftOp, MidplaneOp, MoveFaceOp, PlaneOp, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./tools/ops";
+import { bodyCenter, ScaleEdgeOp, AxisOp, ConnectOp, EdgeOp, ExtrudeOp, FillOp, FillToPlaneOp, ThickenOp, ThreadOp, ImageOp, LoftOp, MidplaneOp, MoveFaceOp, PlaneOp, ReplaceFaceOp, ScaleFaceOp, ScaleOp, ScaleRefOp, scaleWay, RevolveOp, ShellOp, SplitOp, SweepOp, TransformOp } from "./tools/ops";
 import { add, dist, scale, xDirFor } from "./geom";
 import { entityWorldPolylines } from "./sketch/curves";
 import { FreeformTool } from "./tools/freeform";
@@ -67,6 +67,8 @@ import { Timelapse } from "./ui/timelapse";
 import { fileFreshBodies } from "./doc/insertProject";
 import { Sentence } from "./ui/sentence";
 import { Ghost } from "./tools/ghost";
+import { onGuideOff, setDemoMode, showGuide } from "./ui/toolDemo";
+import { ADDED, REMOVED } from "./tools/changeOutline";
 import { arrangement, drawnRegions, materialRegions } from "./sketch/regions";
 import { evaluate, setUnits, setVariables, fmtLen, toDisplay, trim } from "./units";
 import { InputRouter } from "./view/input";
@@ -153,7 +155,8 @@ export class App implements AppContext {
       waiting: () => (this.tool === this.selectTool ? this.selectTool.waiting : null),
       peek: (segs) => {
         this.peekGhost?.dispose();
-        this.peekGhost = segs ? new Ghost(this.view, segs) : null;
+        const tone = (segs as (number[] & { tone?: "added" | "removed" }) | null)?.tone;
+        this.peekGhost = segs ? new Ghost(this.view, segs, tone === "added" ? ADDED : tone === "removed" ? REMOVED : undefined) : null;
       },
       pick: (sel) => this.setSelection(sel),
       adding: () => this.selectTool.adding,
@@ -552,6 +555,15 @@ export class App implements AppContext {
       if (document.getElementById("items")?.classList.contains("open")) this.items.toggle(false);
     }
     next.enter?.();
+    // The video guide: the tool just started, acted out at the top of the screen (More > Video guide), until the
+    // workspace is pressed. None for the tool that only picks.
+    {
+      const key = next === this.selectTool ? null : guideKeyOf(next);
+      // (In a sketch or in Edit Freeform a button of the same name is another tool: Fillet, Move, Fill.)
+      const id = (next as { id?: string }).id;
+      setDemoMode(id === "sketch" ? "sketch" : id === "freeform" ? "freeform" : "model");
+      showGuide(key, key ? ((next as { feature?: { name?: string } }).feature?.name ?? "").replace(/\s*\d+$/, "") : "");
+    }
     this.updateUndo();
     // Leaving an operation drops its preview.
     if (leavingOp && next === this.selectTool) void this.regenerate();
@@ -1678,6 +1690,8 @@ export class App implements AppContext {
         return this.setTool(new SplitOp(this, f.body, f as SplitFeature));
       case "fillToPlane":
         return this.setTool(new FillToPlaneOp(this, f.body, f as FillToPlaneFeature));
+      case "thicken":
+        return this.setTool(new ThickenOp(this, f.body, f.faces ?? [], f as ThickenFeature));
       case "fill":
         return this.setTool(new FillOp(this, f.boundary, f));
       // (Its geometry is the sketch's: changed there, and the step follows.)
@@ -1732,6 +1746,8 @@ export class App implements AppContext {
       case "moveFace": {
         const group = f.faces?.length ? { faces: f.faces, axis: f.axis ?? ([0, 0, 1] as Vec3), center: groupCentre(f.faces) } : null;
         const target = group ?? (f.face ? { face: f.face, plane: { origin: f.face.center, normal: f.face.normal, xDir: xDirFor(f.face.normal) } } : f.edge ? { edge: f.edge } : f.vertex ? { vertex: f.vertex } : null);
+        // (An edge scaled: its own tool.)
+        if (f.edge && f.scale !== undefined) return this.setTool(new ScaleEdgeOp(this, f.edge, f));
         if (target) return this.setTool(new MoveFaceOp(this, target, f));
         break;
       }
@@ -1867,6 +1883,12 @@ export class App implements AppContext {
             this.setTool(new ShellOp(this, bodiesOf([s])[0], faces));
           }) },
           { id: "offsetFace", label: "Offset Face", icon: "offsetFace", run: wait("Offset Face", ["face"], () => src() && this.setTool(new ExtrudeOp(this, src()!))) },
+          // A surface given a thickness: an open surface made a solid, or a slab on a solid's faces (added, cut in, or its own body).
+          { id: "thick", label: "Thicken", icon: "thicken", run: wait("Thicken (tap a face, or a surface)", ["face", "body"], () => {
+            const body = bodiesOf(this.selection)[0];
+            const faces = this.selection.flatMap((x) => (x.kind === "face" && x.body === body ? [faceRefOf(this, x)!] : []));
+            if (body) this.setTool(new ThickenOp(this, body, faces));
+          }) },
           { id: "offsetEdge", label: "Offset Edge", icon: "offsetEdge", run: () => {
             const s = this.selection.find((x) => x.kind === "edge");
             this.setTool(new OffsetEdgeOp(this, s?.kind === "edge" ? s : undefined));
@@ -1932,6 +1954,18 @@ export class App implements AppContext {
             ],
           },
           { id: "scale", label: "Scale", icon: "scale", run: wait("Scale", ["body", "face", "edge"], () => this.setTool(scaleWay.kind === "ref" ? new ScaleRefOp(this, bodies()) : new ScaleOp(this, scaleWay.kind === "xyz", bodies()))) },
+          // An edge alone, made longer or shorter: it asks for the edge.
+          {
+            id: "scaleEdge",
+            label: "Scale Edge",
+            icon: "scale",
+            run: wait("Scale Edge (tap a straight edge)", ["edge"], () => {
+              const s = this.selection.find((x): x is Extract<Sel, { kind: "edge" }> => x.kind === "edge");
+              const ref = s && this.view.body(s.body)?.edges[s.edge]?.type === "LINE" ? edgeRefOf(this, s) : null;
+              if (!ref) return this.ui.toast("Scale Edge needs one straight edge");
+              this.setTool(new ScaleEdgeOp(this, ref));
+            }),
+          },
           { id: "mirror", label: "Mirror", icon: "mirror", run: transform("mirror", "Mirror") },
           {
             id: "pattern",
@@ -2455,6 +2489,11 @@ export class App implements AppContext {
     paintHints();
     // (Also switched off by the × on the guide text itself.)
     settings.onChange(paintHints);
+    // (Switched off from the guide's own X: the switch here follows, and a word on where it is.)
+    onGuideOff(() => {
+      paintHints();
+      this.ui.toast("Video guide is off. More \u2192 Video guide turns it on again.");
+    });
     moreItem("m-hints", () => {
       settings.set("showHints", !settings.value.showHints);
       paintHints();
@@ -2781,7 +2820,7 @@ export class App implements AppContext {
     const choice = await this.ui.ask(
       news && coming ? `Update to version ${coming.version}?` : "Update?",
       news
-        ? `This update brings what is listed below. The app reloads with it. ${keeps}`
+        ? `You have version ${__APP_VERSION__}. Everything that has come since is listed below, day by day. The app reloads with it. ${keeps}`
         : coming
           ? `You already have the newest version (${coming.version}): there is nothing new to bring in. Updating only loads the app's files afresh. ${keeps}`
           : `The app reloads with its newest version. ${keeps}`,
@@ -3442,4 +3481,43 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 /** A made file to the device: see io/save.ts (Android's "Save to" window where the browser has it, else a download). */
 function download(blob: Blob, name: string): void {
   saveFile(blob, name);
+}
+
+/**
+ * Which tool a tool in use is, as its button names it (the video guide's pictures go by those names): a step's
+ * tool by the step it makes - the kind of boolean, of move, of plane - and any other by its own id.
+ */
+function guideKeyOf(tool: Tool): string | null {
+  const f = (tool as { feature?: Record<string, unknown> }).feature;
+  const id = (tool as { id?: string }).id ?? "";
+  if (!f) return id === "freeform" ? "editFreeform" : id || null;
+  const op = f.op as { kind?: string } | string | undefined;
+  switch (f.type) {
+    case "boolean":
+      return typeof op === "string" ? op : "union";
+    case "transform": {
+      const kind = typeof op === "object" ? (op.kind ?? "move") : "move";
+      return f.copy && kind === "move" ? "copy" : kind === "scaleXYZ" ? "scale" : kind;
+    }
+    case "plane":
+      return typeof f.kind === "string" ? f.kind : "offset";
+    case "axis":
+      return typeof f.kind === "string" ? ({ face: "axisFace", edge: "axisEdge", round: "axisRound", points: "axis2pt", planes: "axisPlanes" }[f.kind] ?? "axis2pt") : "axis2pt";
+    case "fill":
+      return "fillNetwork";
+    case "replaceFace":
+      return "replace";
+    case "imprint":
+      return "proje";
+    case "scaleFace":
+      return "scale";
+    case "thicken":
+      return "thick";
+    case "moveFace":
+      return f.vertex ? "moveVertex" : f.edge ? (f.scale !== undefined ? "scaleEdge" : "moveEdge") : "moveFace";
+    case "extrude":
+      return (f.source as { kind?: string } | undefined)?.kind === "face" && f.mode !== "new" ? "offsetFace" : "extrude";
+    default:
+      return typeof f.type === "string" ? f.type : id || null;
+  }
 }

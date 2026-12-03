@@ -72,7 +72,7 @@ export function cageToShape(cage: Cage, levels = 3, thicken?: Thicken, ready?: S
 }
 
 /** An open sheet → a solid: grown along its normals (up), against them (down) or half each way. */
-function thickenSheet(sheet: unknown, { thickness: t, side }: Thicken): Shape3D {
+export function thickenSheet(sheet: unknown, { thickness: t, side }: Thicken): Shape3D {
   const oc = getOC();
   const thick = (d: number): Shape3D => {
     const mk = new oc.BRepOffsetAPI_MakeThickSolid();

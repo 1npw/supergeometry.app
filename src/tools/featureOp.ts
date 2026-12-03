@@ -8,7 +8,10 @@ import type { ToolPointer } from "../view/input";
 import type { PickHit, PickOptions } from "../view/viewport";
 import { hitToSel, sourcesOf, viewMenu, type AppContext, type Sel, type Tool } from "./tool";
 import { DragTyping } from "./dragTyping";
-import { screenClass } from "../device";
+import { Ghost } from "./ghost";
+import { ADDED, BEFORE, REMOVED, bodyChange } from "./changeOutline";
+import type { BodyMesh } from "../kernel/protocol";
+import { hoverReach, screenClass } from "../device";
 import { smallerSize } from "../geom";
 import { arrangement, materialRegions, pointInRegion, resolveRegion, type Region } from "../sketch/regions";
 import { pointInPoly } from "../sketch/curves";
@@ -56,6 +59,97 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
   /** What was selected when the tool started (Esc / Cancel goes back to it). */
   private startSelection: Sel[];
 
+  /**
+   * What the step adds or takes away, outlined while the tool is open: dashed green for material added, dashed red
+   * for material removed (see changeOutline.ts). The bodies as they were when the tool was opened are what the
+   * preview is told from - so for a step made anew; one opened again is in those bodies already.
+   */
+  private before: Map<string, BodyMesh> | null = null;
+  private changeGhosts: Ghost[] = [];
+  private changeKey = "";
+  /**
+   * A step opened again (from History): the bodies before it are not on screen - they have the step in them, and
+   * the steps after it. They are asked of the engine, aside (nothing shown): the model up to the step, and - where
+   * steps come after it - the model up to and with it, as it is being set. Both are the start of what was just
+   * built, so the engine has them kept. Asked only while the engine is free: a preview is never pushed out by it.
+   */
+  private asideBusy = false;
+  private asideAt: { key: string; bodies: BodyMesh[] } | null = null;
+  private gone = false;
+  /** A tool that draws its own outline of what it makes says no. */
+  protected outlinesChange(): boolean {
+    return true;
+  }
+  /**
+   * The shape as it was drawn in white, apart from the green and red of what is new: for a tool that makes the
+   * whole shape another size (Scale) - there every line of it is "gone", and in the step's own colour the shape
+   * before could not be told from the one after.
+   */
+  protected shapeBeforeApart(): boolean {
+    return false;
+  }
+  /** The bodies before the step are known (a step opened again: a moment after its tool). */
+  protected onBefore(_before: Map<string, BodyMesh>): void {}
+
+  private clearChange(): void {
+    for (const g of this.changeGhosts) g.dispose();
+    this.changeGhosts = [];
+    this.changeKey = "";
+  }
+
+  private aside(list: Feature[], then: (bodies: BodyMesh[]) => void): void {
+    if (this.asideBusy || !this.app.kernel.idle) return;
+    this.asideBusy = true;
+    void this.app.kernel.regenerate(list).then((r) => {
+      this.asideBusy = false;
+      if (this.gone || !r) return;
+      then(r.bodies);
+      this.drawChange();
+    });
+  }
+
+  /** Drawn again where the bodies shown are other ones than last time (asked after each preview). */
+  private drawChange(): void {
+    if (this.gone) return;
+    const all = this.app.store.features;
+    const at = this.existing ? all.findIndex((f) => f.id === this.feature.id) : -1;
+    if (this.existing && !this.before) {
+      if (at < 0) return;
+      return this.aside(all.slice(0, at), (bodies) => {
+        this.before = new Map(bodies.map((m) => [m.id, m]));
+        this.onBefore(this.before);
+      });
+    }
+    if (!this.before || !this.outlinesChange()) return;
+    let now = this.app.view.bodyList;
+    const off = !!this.error || !this.ready();
+    // (Steps after it: what is on screen has them in it too - the step's own doing is told from the model up to it.)
+    if (!off && this.existing && at >= 0 && at < all.length - 1) {
+      const key = JSON.stringify(this.feature);
+      if (this.asideAt?.key !== key) return this.aside([...all.slice(0, at), this.feature], (bodies) => (this.asideAt = { key, bodies }));
+      now = this.asideAt.bodies;
+    }
+    const key = off ? "" : now.map((m) => `${m.id}:${m.key}`).join();
+    if (key === this.changeKey) return;
+    this.clearChange();
+    this.changeKey = key;
+    if (!key) return;
+    const [added, removed, before]: number[][] = [[], [], []];
+    const apart = this.shapeBeforeApart();
+    for (const m of now) {
+      const was = this.before.get(m.id);
+      if (was && was.key === m.key) continue;
+      const c = bodyChange(was, m);
+      if (!c) continue;
+      added.push(...c.added, ...(apart ? [] : c.old.added));
+      removed.push(...c.removed, ...(apart ? [] : c.old.removed));
+      if (apart) before.push(...c.old.added, ...c.old.removed);
+    }
+    if (before.length) this.changeGhosts.push(new Ghost(this.app.view, before, BEFORE));
+    if (added.length) this.changeGhosts.push(new Ghost(this.app.view, added, ADDED));
+    if (removed.length) this.changeGhosts.push(new Ghost(this.app.view, removed, REMOVED));
+  }
+
   /** Esc / Cancel: one step back - the tool goes, what was selected before is selected again. */
   protected cancel(): void {
     const back = this.startSelection;
@@ -84,6 +178,7 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
     // Cancel is in the card (on a phone the card is one row without it: there it's in the column).
     this.app.ui.setTools(screenClass() === "phone" ? [{ id: "cancel", label: "Cancel", icon: "close", shortcut: "Esc", run: () => this.cancel() }] : []);
     this.app.ui.setBottom([]);
+    if (!this.existing) this.before = new Map(this.app.view.bodyList.map((m) => [m.id, m]));
     this.active = this.slots.findIndex((s) => !s.filled());
     // A step opened again with everything picked: taps add to (or take from) its
     // list of picks, as they did when it was made. (They did nothing: the four
@@ -178,6 +273,9 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
   }
 
   exit(): void {
+    this.gone = true;
+    this.clearChange();
+    this.before = null;
     clearTimeout(this.settle);
     window.removeEventListener("pointerdown", this.onDown, true);
     window.removeEventListener("pointerup", this.onUp, true);
@@ -193,7 +291,10 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
 
   hover(p: ToolPointer | null): void {
     const slot = this.slots[this.active];
-    if (!p || !slot) return this.app.setHover(null);
+    if (!p || !slot) {
+      this.lastHover = null;
+      return this.app.setHover(null);
+    }
     const hit = this.app.view.pick(p.x, p.y, { edgeTolPx: p.tol, ...slot.pick });
     this.lastHover = { x: p.x, y: p.y, hit };
     this.app.setHover(hitToSel(hit));
@@ -290,7 +391,7 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
   tap(p: ToolPointer): void {
     const slot = this.slots[this.active];
     const h = this.lastHover;
-    let hit = h?.hit && Math.hypot(h.x - p.x, h.y - p.y) < 6 ? h.hit : this.app.view.pick(p.x, p.y, { edgeTolPx: p.tol, ...(slot?.pick ?? {}) });
+    let hit = h?.hit && Math.hypot(h.x - p.x, h.y - p.y) < hoverReach(p.type) ? h.hit : this.app.view.pick(p.x, p.y, { edgeTolPx: p.tol, ...(slot?.pick ?? {}) });
     // Not what this step is making (its preview): what's under it. (A Fill's
     // last boundary curve, tapped once the loop closed, took the edge of the
     // surface just made on it instead.)
@@ -444,7 +545,7 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
       if (!r && this.asked === mine) this.asked = null;
     };
     if (!ready) {
-      void this.app.preview([...base]).then(shown);
+      void this.app.preview([...base]).then((r) => (shown(r), this.drawChange()));
       return;
     }
     this.app.preview(list!).then((r) => {
@@ -462,6 +563,7 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
         return;
       }
       this.setHint();
+      this.drawChange();
       // What the step notes about itself (it cut where Add may have been
       // meant, a piece left off): said while it's being made, not only on
       // its History row, out of sight on a phone. Once per new note.

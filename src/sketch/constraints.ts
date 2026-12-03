@@ -129,6 +129,32 @@ export function pointOf(e: SketchEntity, p: string): Vec2 | null {
   return pointsOf(e).find((q) => q.p === p)?.at ?? null;
 }
 
+/**
+ * Curves moved by `xf` (`was` before, `now` after, the same ids): a rectangle's or polygon's corners tied to by the
+ * constraints, named as they are now. Mirrored, its corners go round the other way and k1 is where k3 was: a line
+ * joined at k1 stayed tied to "k1" - another corner - and the solver pulled them apart.
+ */
+export function cornersRenamed(cons: SketchConstraint[], was: SketchEntity[], now: SketchEntity[], xf: (p: Vec2) => Vec2): SketchConstraint[] {
+  const before = new Map(was.map((e) => [e.id, e]));
+  const after = new Map(now.map((e) => [e.id, e]));
+  const rename = (q: PointRef): PointRef => {
+    const a = before.get(q.e);
+    const b = after.get(q.e);
+    if (!a || !b || !/^k\d+$/.test(q.p) || (a.kind !== "rect" && a.kind !== "polygon") || b.kind !== a.kind) return q;
+    const at = pointOf(a, q.p);
+    if (!at) return q;
+    const to = xf(at);
+    let best: { p: string; d: number } | null = null;
+    for (const c of pointsOf(b)) {
+      if (!/^k\d+$/.test(c.p)) continue;
+      const d = Math.hypot(c.at[0] - to[0], c.at[1] - to[1]);
+      if (!best || d < best.d) best = { p: c.p, d };
+    }
+    return best && best.p !== q.p ? { ...q, p: best.p } : q;
+  };
+  return cons.map((c) => (c.pts?.some((q) => /^k\d+$/.test(q.p) && after.has(q.e)) ? { ...c, pts: c.pts.map(rename) } : c));
+}
+
 /** Size of an entity by name, for dimension constraints and size fields. */
 export function sizeOf(e: SketchEntity, prop: string): number | null {
   switch (prop) {

@@ -211,10 +211,51 @@ function walk(el: El, parent: M, out: SketchEntity[]): void {
 
 // ---------------------------------------------------------------- paths
 
+/**
+ * A path's commands and numbers. An arc's two flags are one character each, so a minified
+ * "a10 10 0 0110 10" is large 0, sweep 1, then 10 10 (not the number 0110).
+ */
+function pathTokens(d: string): string[] {
+  const out: string[] = [];
+  const num = /[-+]?(?:\d*\.\d+|\d+\.?)(?:e[-+]?\d+)?/iy;
+  let arc = false;
+  let n = 0;
+  for (let k = 0; k < d.length; ) {
+    const ch = d[k];
+    if (/[\s,]/.test(ch)) {
+      k++;
+      continue;
+    }
+    if (/[a-df-z]/i.test(ch)) {
+      out.push(ch);
+      arc = ch === "a" || ch === "A";
+      n = 0;
+      k++;
+      continue;
+    }
+    if (arc && (n % 7 === 3 || n % 7 === 4) && (ch === "0" || ch === "1")) {
+      out.push(ch);
+      n++;
+      k++;
+      continue;
+    }
+    num.lastIndex = k;
+    const m = num.exec(d);
+    if (!m) {
+      k++;
+      continue;
+    }
+    out.push(m[0]);
+    n++;
+    k = num.lastIndex;
+  }
+  return out;
+}
+
 /** One SVG path's curves. */
 export function pathEntities(d: string, m: M = I): SketchEntity[] {
   const out: SketchEntity[] = [];
-  const toks = d.match(/[a-df-z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:e[-+]?\d+)?/gi) ?? [];
+  const toks = pathTokens(d);
   let i = 0;
   let cmd = "";
   let cur: Vec2 = [0, 0];

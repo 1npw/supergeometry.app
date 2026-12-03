@@ -170,6 +170,10 @@ line at the bottom alone: every one of those tools is on it too.
 **Right edge** - **Fit**, **Display** (shaded, wireframe, X-ray; zebra
 stripes, a curvature map and, for printing, an **Overhang check** that turns
 the faces needing support red) and
+**Video guide**: rest the pointer on a tool - on the line at the bottom, in its lists, on the round buttons beside a pick, or on the buttons at the sides of the screen - and a small window acts out what it does on a tiny part: a pointer taps and drags what you would, the steps in words under it (green: added, red: taken away, yellow: picked). Worked by finger (a phone, a tablet without a pen), a tool just started shows the same at the top of the screen until you press the workspace; on a phone it is a small strip at the top, to the left of the view cube, and any button tapped that has a picture shows it there. The X in its corner switches the video guide off. Each line of words stays long enough to read. A sketch's tools and constraints and Edit Freeform's buttons each have their own. It takes the place of the guide text; More > Video guide switches it off.
+
+**What a step changes** is drawn on the model in dashed lines, in every tool and when a step is opened again from History: green for what is added, red for what is taken away (a face turned shows both; Scale keeps the shape as it was in white). What is picked is shown in a soft yellow with a dashed outline.
+
 **Settings**: one sheet with Units & grid, Snapping, Appearance and (with a
 mouse) Mouse, each row saying how it is set now, then the two switches:
 Number pad on screen and Quick buttons.
@@ -424,6 +428,13 @@ sketch. A sketch stays in view until every region of it is used.
   M10 × 1.5); left-hand as an option; free ends get a 45° lead-in.
 - **Repair Body** - fixes an imported or broken body (gaps, bad faces,
   slivers, inside-out) without changing its shape or size.
+- **Thicken** (Modify, or a face or an open surface picked) - a surface given a
+  thickness. An open surface (a Fill, a 3D Sketch's surface) becomes a solid: one
+  way, the other way with a negative thickness, or **Both sides** (half each
+  way). On the faces of a solid, a slab that thick is added on them, its sides
+  square to the face (Offset Face moves the face and its neighbours follow); a
+  negative thickness cuts it into the body; **New body** leaves the slab a part
+  of its own - a gasket, a plate, a liner.
 - **Fill to Plane** - an open freeform surface becomes a solid by filling
   the gap down (or up, or across) to a plane.
 - **Freeform** - organic shapes: start from a box, sphere, cylinder or plane
@@ -526,7 +537,8 @@ sketch. A sketch stays in view until every region of it is used.
 ## Exact sizes, variables and the numpad
 
 - Every drag shows a **value box** by the pointer that stays when you let go:
-  tap it to type. While dragging or drawing, **just type a number** - it goes
+  tap it to type. A box just opened is typed over at once (a minus stays);
+  tap it again to add to what it holds. While dragging or drawing, **just type a number** - it goes
   into that box. Enter confirms. **Press on any value box and drag left or
   right** to turn the value down or up like a wheel. Units come from **Units & grid** (mm, cm, m, in, ft);
   you can also type units (`2in`, `5cm`) and maths (`40/3 + 2`).

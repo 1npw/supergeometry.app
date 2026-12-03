@@ -4,7 +4,7 @@
 import type { ThreadFeature } from "../doc/types";
 import { fillEdgeKey } from "../doc/types";
 import { defaultPitch, threadLabel } from "../kernel/threads";
-import type { AxisFeature, AxisKind, AxisRef, ConnectFeature, EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, FaceRef, FillFeature, FillToPlaneFeature, ImageFeature, LoftFeature, MoveFaceFeature, PathRef, PlaneDef, PlaneFeature, ReplaceFaceFeature, RevolveFeature, ScaleFaceFeature, ShellFeature, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Vec3 } from "../doc/types";
+import type { AxisFeature, AxisKind, AxisRef, ConnectFeature, EdgeFeature, EdgeRef, ExtrudeFeature, ExtrudeSource, FaceRef, FillFeature, FillToPlaneFeature, ThickenFeature, ImageFeature, LoftFeature, MoveFaceFeature, PathRef, PlaneDef, PlaneFeature, ReplaceFaceFeature, RevolveFeature, ScaleFaceFeature, ShellFeature, SketchFeature, SplitFeature, SweepFeature, TransformFeature, Vec3 } from "../doc/types";
 import { FRONT, GROUND, RIGHT, add, cross, dot, len, norm, niceStep, patternSpacing, roundSig, scale, startSize, sub, xDirFor } from "../geom";
 import type { PanelItem, ToolItem } from "../ui/ui";
 import { QuickActions } from "./quickActions";
@@ -21,6 +21,8 @@ import { entityPolylines } from "../sketch/curves";
 import { arrangement, drawnRegions, regionRef } from "../sketch/regions";
 import { DimWidget } from "./annotate";
 import { faceOutline, Ghost, ringGhost, rowGhost } from "./ghost";
+import { ADDED, REMOVED } from "./changeOutline";
+import type { BodyMesh } from "../kernel/protocol";
 import { Gimbal, GIMBAL_AXES, IN_PLANE, SCALE_PARTS, type GimbalPart } from "./gimbal";
 import type { PickHit } from "../view/viewport";
 import { DragTyping, type DragTypingTarget } from "./dragTyping";
@@ -310,18 +312,27 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
    */
   private ops: QuickActions | null = null;
   private opsSig = "";
+  private opsOut?: boolean;
 
   private showOps(): void {
     const f = this.feature;
     const fromFace = (f.source.kind === "face" || !!f.target) && (f.extent ?? "distance") === "distance" && !f.symmetric;
     const out = f.distance >= 0;
     const now = f.mode === "auto" ? ({ Add: "join", Cut: "cut", "New body": "new" } as Record<string, Mode>)[this.autoEffect()] ?? "auto" : f.mode;
-    const sig = fromFace && f.distance !== 0 ? `${out}|${now}` : "";
+    // (From a face, the distance is in the card with them - as the face's thickness was in the card of its buttons
+    // when it was picked, in the same place: at no distance yet the card is the value alone.)
+    const sig = fromFace ? (f.distance !== 0 ? `${out}|${now}` : "none") : "";
     if (sig === this.opsSig) return;
     this.opsSig = sig;
     this.ops?.dispose();
     this.ops = null;
     if (!sig) return;
+    if (sig === "none") {
+      this.opsOut = true;
+      this.ops = QuickActions.of(this.app.view, [], this.frame.base, { facing: this.frame.normal, hideBack: false });
+      this.ops?.hold(this.dim);
+      return;
+    }
     const pick = (m: Mode) => () => {
       this.setMode(m);
       this.setHint();
@@ -339,7 +350,14 @@ export class ExtrudeOp extends FeatureOp<ExtrudeFeature> {
     if (all[now] && !offered.includes(all[now])) offered.unshift(all[now]);
     const items: ToolItem[] = offered.map((it) => ({ ...it, icon: it.icon as ToolItem["icon"], active: it.id === now, run: pick(it.id as Mode) }));
     const n = this.frame.normal;
-    this.ops = QuickActions.of(this.app.view, items, this.frame.base, { facing: out ? n : [-n[0], -n[1], -n[2]], hideBack: false });
+    // (Away from the arrow, whichever way it is pulled - but not changing sides under a value being typed: a total
+    // of 20.5 begins with 2, a cut, and the card went over to the other side and back with the box typed into.)
+    // (Begun by a value typed into the picked face's card: typed into from the start, before the box has its focus.)
+    const begun = this.opsOut === undefined && this.opts.typed !== undefined;
+    if (!this.dim?.typing && !begun) this.opsOut = out;
+    const side = this.opsOut ?? (begun || out);
+    this.ops = QuickActions.of(this.app.view, items, this.frame.base, { facing: side ? n : [-n[0], -n[1], -n[2]], hideBack: false });
+    this.ops?.hold(this.dim);
   }
 
   /** Quick buttons switched on or off in Settings: these come, or go, at once (Operation on the line says the same). */
@@ -2859,6 +2877,10 @@ export class MoveFaceOp extends FeatureOp<MoveFaceFeature> {
  * to where it started.
  */
 export class ScaleOp extends FeatureOp<TransformFeature> {
+  protected shapeBeforeApart(): boolean {
+    return true;
+  }
+
   readonly id = "scale";
   private gimbal: Gimbal;
   private dragging: { part: GimbalPart; from: ToolPointer; k0: Vec3; r0: number } | null = null;
@@ -3017,6 +3039,10 @@ function scaleWays(app: AppContext, now: "uniform" | "xyz" | "ref", bodies: stri
 }
 
 export class ScaleRefOp extends FeatureOp<TransformFeature> {
+  protected shapeBeforeApart(): boolean {
+    return true;
+  }
+
   readonly id = "scale";
   private a: Vec3 | null = null;
   private b: Vec3 | null = null;
@@ -3099,10 +3125,133 @@ export class ScaleRefOp extends FeatureOp<TransformFeature> {
 }
 
 /**
+ * Scale a straight edge about its middle: one handle along it. Its two ends move apart or together, and the flat
+ * faces at them turn to follow (a block's top edge made shorter: the block tapers to it from both ends).
+ */
+export class ScaleEdgeOp extends FeatureOp<MoveFaceFeature> {
+  protected shapeBeforeApart(): boolean {
+    return true;
+  }
+
+  readonly id = "scaleEdge";
+  private gimbal: Gimbal;
+  private axis: Vec3;
+  private length: number;
+  private dragging: { from: ToolPointer; k0: number; r0: number } | null = null;
+  private typing = new DragTyping(this.app);
+
+  constructor(app: AppContext, edge: EdgeRef, existing?: MoveFaceFeature) {
+    super(app, { ...app.store.newIdentity("moveFace", "Scale Edge"), type: "moveFace", edge, translate: [0, 0, 0], scale: 1 }, existing);
+    const e = this.feature.edge!;
+    this.axis = norm(e.dir);
+    this.length = e.length;
+    const side = norm(cross(this.axis, Math.abs(this.axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+    this.gimbal = new Gimbal(app.view, { axes: [this.axis, side, cross(this.axis, side)], cubes: true, parts: (p) => p.kind === "axis" && p.i === 0 });
+    this.gimbal.setCenter(e.mid);
+  }
+
+  protected hint(): string {
+    return "Drag the handle along the edge to make it longer or shorter, or type. Its two ends move; the faces at them turn to follow.";
+  }
+
+  private get factor(): number {
+    return this.feature.scale ?? 1;
+  }
+
+  protected items(): PanelItem[] {
+    return [
+      this.num("Scale", "scale", "number", { min: 0.0001, onInput: (v) => this.setFactor(v) }),
+      // (Its length as it will be: typed, it is the scale that gives it.)
+      {
+        type: "number",
+        label: "Length",
+        value: this.length * this.factor,
+        kind: "length",
+        min: 0.0001,
+        onInput: (v) => {
+          if (!(v > 0) || !(this.length > 0)) return;
+          this.feature.scale = v / this.length;
+          this.app.ui.updatePanelValues([this.factor, v]);
+          this.update();
+        },
+      },
+    ];
+  }
+
+  protected ready(): boolean {
+    return Math.abs(this.factor - 1) > 1e-9;
+  }
+
+  exit(): void {
+    this.gimbal.dispose();
+    super.exit();
+  }
+
+  hover(p: ToolPointer | null): void {
+    this.gimbal.setHot(p && !this.dragging ? this.gimbal.hit(p) : this.dragging ? { kind: "axis", i: 0 } : null);
+  }
+
+  down(p: ToolPointer): boolean {
+    if (!this.gimbal.hit(p)) return false;
+    const c = this.app.view.toScreen(this.gimbal.origin);
+    this.dragging = { from: p, k0: this.factor, r0: c ? Math.max(24, Math.hypot(p.x - c[0], p.y - c[1])) : 60 };
+    return true;
+  }
+
+  private setFactor(k: number): void {
+    this.feature.scale = k;
+    this.app.ui.updatePanelValues([k, this.length * k]);
+    this.update();
+  }
+
+  drag(p: ToolPointer): void {
+    const dr = this.dragging;
+    if (!dr) return;
+    this.typing.track(p);
+    if (this.typing.active) return;
+    const view = this.app.view;
+    let f = (dr.r0 + axisDrag(view, this.gimbal.origin, this.axis, dr.from, p) / view.cam.worldPerPixel(view.height)) / dr.r0;
+    f = Math.max(0.01, p.shift ? f : Math.round(f * 100) / 100);
+    this.setFactor(dr.k0 * f);
+    const t = this.dragTarget();
+    if (t) this.typing.box(p, `\u00d7${this.factor.toFixed(2)}`, t);
+  }
+
+  up(): void {
+    this.dragging = null;
+    this.typing.reset();
+    this.app.ui.setLabel(0, 0, null);
+  }
+
+  /** What a typed value does to the drag (typed during it, or in its value box after). */
+  private dragTarget(): DragTypingTarget | null {
+    const dr = this.dragging;
+    if (!dr) return null;
+    return {
+      kind: "number",
+      apply: (v) => {
+        if (v > 0) this.setFactor(v);
+      },
+      commit: () => ((this.dragging = null), this.done()),
+      cancel: () => this.setFactor(dr.k0),
+    };
+  }
+
+  dragKey(e: KeyboardEvent): boolean {
+    const t = this.dragTarget();
+    return !!t && this.typing.key(e, t);
+  }
+}
+
+/**
  * Scale a flat face within its plane: two in-plane handles (along the face's
  * own axes) and the centre for both at once. The sides tilt to follow.
  */
 export class ScaleFaceOp extends FeatureOp<ScaleFaceFeature> {
+  protected shapeBeforeApart(): boolean {
+    return true;
+  }
+
   readonly id = "scaleFace";
   private gimbal: Gimbal;
   private axes: Vec3[];
@@ -3879,6 +4028,199 @@ export class FillToPlaneOp extends FeatureOp<FillToPlaneFeature> {
 
   protected items(): PanelItem[] {
     return [];
+  }
+}
+
+// ------------------------------------------------------------------ thicken
+
+/**
+ * Thicken: a surface given a thickness. An open surface (a Fill, a 3D Sketch's surface, a body with faces deleted)
+ * becomes a solid; faces of a solid get a slab that thick - added on them, or with a negative thickness cut into
+ * the body - or the slab as a body of its own.
+ */
+export class ThickenOp extends FeatureOp<ThickenFeature> {
+  readonly id = "thick";
+  /** An open surface, thickened whole (else: faces of a solid). */
+  private surface: boolean;
+
+  constructor(app: AppContext, body: string, faces: FaceRef[], existing?: ThickenFeature) {
+    const start = existing ? 1 : startSize(bodySizes(app, [body]).least, 0.05, 1);
+    super(app, { ...app.store.newIdentity("thicken"), type: "thicken", body, ...(faces.length ? { faces } : {}), thickness: start }, existing);
+    if (!existing) this.startValue = { path: "thickness", value: start, left: 6 };
+    this.surface = existing ? !existing.faces?.length : !faces.length && !!app.view.bodyList.find((b) => b.id === body)?.openEdges?.length;
+    if (!this.surface) {
+      this.slots = [
+        facesSlot(app, "Faces", () => this.feature.faces ?? [], (f) => {
+          this.feature.faces = f.filter((r) => r.body === this.feature.body);
+          for (const r of this.feature.faces) this.keep(r);
+        }),
+      ];
+      this.active = 0;
+    }
+    // (A step made before, opened again: the body shown has the slab on it already - its faces as they were come
+    // with the bodies before the step, a moment later: onBefore.)
+    if (!existing) this.keepAll(app.view.body(body));
+  }
+
+  private keepAll(m: BodyMesh | undefined): void {
+    if (!m) return;
+    if (this.surface) m.faces.forEach((_, i) => this.keepFace(`all:${i}`, m, i));
+    else for (const r of this.feature.faces ?? []) this.keep(r, m);
+  }
+
+  protected onBefore(before: Map<string, BodyMesh>): void {
+    this.keepAll(before.get(this.feature.body));
+    this.outlined = "";
+    this.setHint();
+  }
+
+  /**
+   * The picked faces as they were before the step, by where they are: each one's outline, the way out of the face
+   * at each of its points, and where the lines from the outline to its copy stand (`ends`: at both ends of every
+   * edge - every corner of the face - and every so often along a round one).
+   */
+  private kept = new Map<string, { pts: number[]; nrm: number[]; ends: number[] }>();
+  private keyOf = (r: FaceRef) => `${r.center.map((v) => v.toFixed(3))}|${r.normal.map((v) => v.toFixed(3))}`;
+
+  private keep(r: FaceRef, m: BodyMesh | undefined = this.app.view.body(r.body)): void {
+    const key = this.keyOf(r);
+    if (this.kept.has(key) || !m) return;
+    let best: { i: number; d: number } | null = null;
+    m.faces.forEach((f, i) => {
+      if (f.normal[0] * r.normal[0] + f.normal[1] * r.normal[1] + f.normal[2] * r.normal[2] < 0.99) return;
+      const d = Math.hypot(f.center[0] - r.center[0], f.center[1] - r.center[1], f.center[2] - r.center[2]);
+      if (!best || d < best.d) best = { i, d };
+    });
+    if (best) this.keepFace(key, m, (best as { i: number }).i);
+  }
+
+  private keepFace(key: string, m: BodyMesh, face: number): void {
+    const info = m.faces[face];
+    const g = m.faceGroups.find((x) => x.face === face);
+    if (!info || !g) return;
+    // The face's edges: those with every point on a corner of its triangles.
+    const at = (a: ArrayLike<number>, i: number) => `${Math.round(a[3 * i] * 1e4)},${Math.round(a[3 * i + 1] * 1e4)},${Math.round(a[3 * i + 2] * 1e4)}`;
+    const corners = new Set<string>();
+    const vs = new Set<number>();
+    for (let k = g.start; k < g.start + g.count; k++) {
+      vs.add(m.indices[k]);
+      corners.add(at(m.positions, m.indices[k]));
+    }
+    const pts: number[] = [];
+    const ends: number[] = [];
+    for (const eg of m.edgeGroups) {
+      if (!eg.count) continue;
+      let on = true;
+      for (let j = eg.start; j < eg.start + eg.count && on; j++) on = corners.has(at(m.edgePositions, j));
+      if (!on) continue;
+      const first = pts.length;
+      for (let j = eg.start * 3; j < (eg.start + eg.count) * 3; j++) pts.push(m.edgePositions[j]);
+      // (Both ends of the edge; a round one, also every twelfth piece of it.)
+      ends.push(first, pts.length - 3);
+      for (let k = first + 72; k < pts.length - 36; k += 72) ends.push(k);
+    }
+    if (!pts.length || pts.length > 60000) return;
+    const nrm: number[] = [];
+    if (info.type === "PLANE") for (let k = 0; k < pts.length; k += 3) nrm.push(...info.normal);
+    else {
+      // A curved face: the way out at each point of its outline is the face's own there - that of the nearest
+      // corner of its triangles (the outline runs along them).
+      for (let k = 0; k < pts.length; k += 3) {
+        let best = -1;
+        let bd = Infinity;
+        for (const v of vs) {
+          const d = (m.positions[3 * v] - pts[k]) ** 2 + (m.positions[3 * v + 1] - pts[k + 1]) ** 2 + (m.positions[3 * v + 2] - pts[k + 2]) ** 2;
+          if (d < bd) [bd, best] = [d, v];
+        }
+        nrm.push(m.normals[3 * best], m.normals[3 * best + 1], m.normals[3 * best + 2]);
+      }
+    }
+    this.kept.set(key, { pts, nrm, ends });
+  }
+
+  /** What this step makes, outlined in dashed yellow while the tool is open: the slab added (or the pocket cut), so it is told from the body it stands on. */
+  private outline: Ghost | null = null;
+  private outlined = "";
+
+  /**
+   * Drawn again when what it shows is another thing (asked each time the guide text is set: after every preview,
+   * and every change of the window). The picked faces' outlines where they were, the same outlines the thickness
+   * away, and lines between the two at their corners: the slab, whether or not its sides run on flush from the
+   * body's (joined to a block's top, nothing of the result says where the block ended).
+   */
+  private showOutline(): void {
+    const view = this.app.view;
+    const f = this.feature;
+    const id = f.newBody && !this.surface ? f.id : f.body;
+    const m = view.body(id);
+    const mine = this.surface ? [...this.kept.values()] : (f.faces ?? []).map((r) => this.kept.get(this.keyOf(r))).filter((x): x is { pts: number[]; nrm: number[]; ends: number[] } => !!x);
+    const key = this.error ? "" : mine.length ? `faces:${mine.length}:${f.thickness}:${!!f.both}` : m ? `made:${id}:${m.key}` : "";
+    if (key === this.outlined) return;
+    this.outlined = key;
+    this.outline?.dispose();
+    this.outline = null;
+    if (!key) return;
+    const segs: number[] = [];
+    if (mine.length) {
+      const t = f.thickness;
+      for (const { pts, nrm, ends } of mine) {
+        // (Both sides: half each way, and no line where the surface is.)
+        const ways = this.surface && f.both ? [t / 2, -t / 2] : [t];
+        if (ways.length === 1) segs.push(...pts);
+        const at = (k: number, d: number): Vec3 => [pts[k] + nrm[k] * d, pts[k + 1] + nrm[k + 1] * d, pts[k + 2] + nrm[k + 2] * d];
+        for (const d of ways) for (let k = 0; k < pts.length; k += 3) segs.push(...at(k, d));
+        // Between the two, at every corner of the outline (a round one: every so often too) - each line once.
+        const [from, to] = ways.length === 2 ? [ways[1], ways[0]] : [0, t];
+        const drawn = new Set<string>();
+        for (const k of ends) {
+          const id = `${Math.round(pts[k] * 1e3)},${Math.round(pts[k + 1] * 1e3)},${Math.round(pts[k + 2] * 1e3)}`;
+          if (drawn.has(id)) continue;
+          drawn.add(id);
+          segs.push(...at(k, from), ...at(k, to));
+        }
+      }
+    } else if (m) {
+      // The faces this step made (all of them, where the body is its own: a surface made solid, a slab apart).
+      const whole = this.surface || !!f.newBody;
+      const edges = new Set<number>();
+      m.faces.forEach((face, i) => {
+        if (whole || face.step === f.id) for (const e of edgesOfFace(this.app, id, i)) edges.add(e);
+      });
+      for (const g of m.edgeGroups) if (edges.has(g.edge)) for (let k = g.start * 3; k < (g.start + g.count) * 3; k++) segs.push(m.edgePositions[k]);
+    }
+    // (Green: added. Red: a negative thickness on a solid's faces, cut into it.)
+    if (segs.length) this.outline = new Ghost(view, segs, f.thickness < 0 && !this.surface && !f.newBody ? REMOVED : ADDED);
+  }
+
+  /** (Its own outline, above: the slab itself, also where it runs on flush from the body.) */
+  protected outlinesChange(): boolean {
+    return false;
+  }
+
+  exit(): void {
+    this.outline?.dispose();
+    this.outline = null;
+    super.exit();
+  }
+
+  protected hint(): string {
+    this.showOutline();
+    if (this.surface) return "Type how thick the surface becomes: a solid. A negative thickness goes the other way; Both sides, half each way.";
+    return this.feature.faces?.length ? "A slab that thick is added on the faces. A negative thickness cuts it into the body. Tap more faces to add them." : "Tap the faces to thicken.";
+  }
+
+  protected items(): PanelItem[] {
+    const f = this.feature;
+    return [
+      this.num("Thickness", "thickness", "length", { inBox: true }),
+      this.surface
+        ? { type: "toggle", label: "Both sides", value: !!f.both, onChange: (v) => ((f.both = v || undefined), this.render(), this.update()) }
+        : { type: "toggle", label: "New body", value: !!f.newBody, onChange: (v) => ((f.newBody = v || undefined), this.render(), this.update()) },
+    ];
+  }
+
+  protected ready(): boolean {
+    return Math.abs(this.feature.thickness) > 1e-6 && (this.surface || !!this.feature.faces?.length);
   }
 }
 

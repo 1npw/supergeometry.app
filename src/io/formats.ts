@@ -71,27 +71,38 @@ const compose = (a: M, b: M): M => {
 export async function read3mf(bytes: Uint8Array): Promise<{ format: "step" | "stl"; bytes: Uint8Array }> {
   const files = await unzip(bytes);
   for (const [name, data] of files) if (/\.(step|stp)$/i.test(name)) return { format: "step", bytes: data };
-  const modelName = [...files.keys()].find((n) => /^\/?3D\/.*\.model$/i.test(n));
-  if (!modelName) throw new Error("it has no 3D model in it");
-  const xml = new TextDecoder().decode(files.get(modelName));
-  const unit = UNIT_MM[attrs(xml.match(/<(?:\w+:)?model\b([^>]*)>/)?.[1] ?? "").unit ?? "millimeter"] ?? 1;
-  type Obj = { v: number[][]; t: number[][]; parts: { id: string; m: M }[] };
+  // (Slicers - Bambu Studio, Orca, PrusaSlicer - keep each mesh in a model file of its own, 3D/Objects/*.model,
+  // which the main one's components name by path: every model file is read, its objects keyed by file and id.)
+  const key = (name: string) => name.replace(/^\/+/, "").toLowerCase();
+  const models = [...files.keys()].filter((n) => /^\/?3D\/.*\.model$/i.test(n));
+  if (!models.length) throw new Error("it has no 3D model in it");
+  const relsXml = files.get("_rels/.rels") ?? files.get("/_rels/.rels");
+  const relTarget = relsXml ? [...new TextDecoder().decode(relsXml).matchAll(/<Relationship\b([^>]*)>/g)].map((m) => attrs(m[1])).find((a) => /3dmodel/i.test(a.Type ?? ""))?.Target : undefined;
+  const mainName =
+    (relTarget && models.find((n) => key(n) === key(relTarget))) || models.find((n) => /^\/?3D\/3dmodel\.model$/i.test(n)) || models.find((n) => /<(?:\w+:)?item\b/.test(new TextDecoder().decode(files.get(n)))) || models[0];
+  type Obj = { v: number[][]; t: number[][]; unit: number; parts: { id: string; m: M }[] };
   const objects = new Map<string, Obj>();
-  for (const o of xml.matchAll(/<(?:\w+:)?object\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?object>)/g)) {
-    const body = o[2] ?? "";
-    const v = [...body.matchAll(/<(?:\w+:)?vertex\b([^>]*)>/g)].map((m) => {
-      const a = attrs(m[1]);
-      return [Number(a.x), Number(a.y), Number(a.z)];
-    });
-    const t = [...body.matchAll(/<(?:\w+:)?triangle\b([^>]*)>/g)].map((m) => {
-      const a = attrs(m[1]);
-      return [Number(a.v1), Number(a.v2), Number(a.v3)];
-    });
-    const parts = [...body.matchAll(/<(?:\w+:)?component\b([^>]*)>/g)].map((m) => {
-      const a = attrs(m[1]);
-      return { id: a.objectid, m: matrix(a.transform) };
-    });
-    objects.set(attrs(o[1]).id, { v, t, parts });
+  let mainXml = "";
+  for (const name of models) {
+    const xml = new TextDecoder().decode(files.get(name));
+    if (name === mainName) mainXml = xml;
+    const unit = UNIT_MM[attrs(xml.match(/<(?:\w+:)?model\b([^>]*)>/)?.[1] ?? "").unit ?? "millimeter"] ?? 1;
+    for (const o of xml.matchAll(/<(?:\w+:)?object\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?object>)/g)) {
+      const body = o[2] ?? "";
+      const v = [...body.matchAll(/<(?:\w+:)?vertex\b([^>]*)>/g)].map((m) => {
+        const a = attrs(m[1]);
+        return [Number(a.x), Number(a.y), Number(a.z)];
+      });
+      const t = [...body.matchAll(/<(?:\w+:)?triangle\b([^>]*)>/g)].map((m) => {
+        const a = attrs(m[1]);
+        return [Number(a.v1), Number(a.v2), Number(a.v3)];
+      });
+      const parts = [...body.matchAll(/<(?:\w+:)?component\b([^>]*)>/g)].map((m) => {
+        const a = attrs(m[1]);
+        return { id: `${key(a.path ?? name)}#${a.objectid}`, m: matrix(a.transform) };
+      });
+      objects.set(`${key(name)}#${attrs(o[1]).id}`, { v, t, unit, parts });
+    }
   }
   const tris: number[][][] = [];
   const add = (id: string, m: M, depth: number) => {
@@ -99,12 +110,12 @@ export async function read3mf(bytes: Uint8Array): Promise<{ format: "step" | "st
     if (!o || depth > 16) return;
     for (const [a, b, c] of o.t) {
       if (![a, b, c].every((k) => Number.isInteger(k) && k >= 0 && k < o.v.length)) continue;
-      tris.push([a, b, c].map((k) => apply(m, o.v[k]).map((x) => x * unit)));
+      tris.push([a, b, c].map((k) => apply(m, o.v[k]).map((x) => x * o.unit)));
     }
     for (const p of o.parts) add(p.id, compose(p.m, m), depth + 1);
   };
-  const items = [...xml.matchAll(/<(?:\w+:)?item\b([^>]*)>/g)].map((m) => attrs(m[1]));
-  if (items.length) for (const it of items) add(it.objectid, matrix(it.transform), 0);
+  const items = [...mainXml.matchAll(/<(?:\w+:)?item\b([^>]*)>/g)].map((m) => attrs(m[1]));
+  if (items.length) for (const it of items) add(`${key(it.path ?? mainName)}#${it.objectid}`, matrix(it.transform), 0);
   else for (const id of objects.keys()) add(id, matrix(), 0);
   if (!tris.length) throw new Error("it has no triangles in it");
   return { format: "stl", bytes: stlOf(tris) };

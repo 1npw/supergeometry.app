@@ -5,7 +5,7 @@ import { simplifyStroke } from "../sketch/freehand";
 import { Box3, BufferGeometry, DoubleSide, Line, LineBasicMaterial, LineDashedMaterial, Mesh, MeshBasicMaterial, Points, PointsMaterial, ShapeUtils, Vector2, Vector3 } from "three";
 import type { EdgeLink, EdgeRef, ExtrudeSource, FaceRef, Feature, OutlineOffset, PlaneDef, PointRef, SketchConstraint, SketchEntity, SketchFeature, SketchFill, SketchRedo, SketchRef, SketchRepeat, Vec2, Vec3 } from "../doc/types";
 import { add as add3, dot, GROUND, niceStep as niceStepOf, originOnPlane, patternSpacing, planeY, roundSig, scale as scale3, startSize, sub as sub3, toPlane, toWorld } from "../geom";
-import { addForUser, addStrict, constraintError, constraintName, copiedConstraints, LINKED, pointOf, pointsOf, refsOf, lengthFromHeldEnd, setValueStrict, sizeStrict, sizeOf as sizeOfFn, solve, swapLineEnds, touchingEnds } from "../sketch/constraints";
+import { addForUser, addStrict, constraintError, constraintName, copiedConstraints, cornersRenamed, LINKED, pointOf, pointsOf, refsOf, lengthFromHeldEnd, setValueStrict, sizeStrict, sizeOf as sizeOfFn, solve, swapLineEnds, touchingEnds } from "../sketch/constraints";
 import { isExpression } from "../ui/ui";
 import { caretToEnd, selectAll, textField, type TextField } from "../ui/textField";
 import { nearestSnap } from "../sketch/snapPick";
@@ -75,6 +75,7 @@ import { dotMaterial, sketchToWorld } from "../view/viewport";
 import { FILL_KINDS, FILL_PREFIX, fillCurves, fillUnit, refill, regionAt, withoutFills } from "../sketch/fill";
 import { applyRepeats } from "../sketch/repeat";
 import { edgeRefOf, edgesOfFace, hitToSel, sourceFrame, sourcesOf, type AppContext, type Sel, type Tool } from "./tool";
+import { showGuide } from "../ui/toolDemo";
 
 export type SketchKind = Kind;
 type Kind =
@@ -163,6 +164,9 @@ function runsAlongside(a: Vec2, b: Vec2, from: Vec2, to: Vec2, minOff: number): 
 }
 
 /** The hint for a tool, as its chosen variant works. */
+/** A tool's name over its video guide, where it is not its id. */
+const GUIDE_NAMES: Partial<Record<Kind, string>> = { bodyDraw: "3D Sketch", patternLinear: "Linear pattern", patternCircular: "Circular pattern" };
+
 function hintOf(kind: Kind): string {
   if (kind === "arc" && memory.arc === "center") return "Tap the centre, then where the arc starts, then where it ends.";
   if (kind === "rect" && memory.rect === "center") return "Tap the centre, then a corner.";
@@ -441,8 +445,9 @@ export class SketchTool implements Tool {
 
   constructor(
     private app: AppContext,
-    opts: { sketchId?: string; plane?: PlaneDef; attachedTo?: FaceRef; onPlane?: string; kind?: Kind } = {},
+    opts: { sketchId?: string; plane?: PlaneDef; attachedTo?: FaceRef; onPlane?: string; kind?: Kind; through?: { p: Vec3; body: string }[] } = {},
   ) {
+    this.through = opts.through ?? null;
     this.sketchId = opts.sketchId ?? null;
     this.plane = opts.sketchId ? (app.sketchPlane(opts.sketchId) ?? null) : (opts.plane ?? null);
     this.attachedTo = opts.attachedTo;
@@ -514,6 +519,61 @@ export class SketchTool implements Tool {
 
   // ------------------------------------------------------------ lifecycle
 
+  /** Started as a 3D Sketch from corners picked on the model (see throughCorners): those corners, each with its body. */
+  private through: { p: Vec3; body: string }[] | null = null;
+
+  /**
+   * 3D Sketch begun from corners picked: one, and the line starts there; two, the line between them, going on; three
+   * or more that lie on one plane, the closed outline through them all (round their middle in turn, whatever order
+   * they were picked in) - a wireframe at once. Three or more not on one plane: 3D Sketch with nothing drawn, and
+   * said so.
+   */
+  private throughCorners(): void {
+    const all = this.through ?? [];
+    this.through = null;
+    this.startBodyDraw();
+    if (this.kind !== "bodyDraw" || !all.length) return;
+    const first = all[0];
+    this.planeFromFirst(first.p, -1, this.app.view.body(first.body));
+    if (all.length >= 3) {
+      const pts = all.map((c) => c.p);
+      const size = Math.max(1e-9, ...pts.map((q) => Math.hypot(q[0] - pts[0][0], q[1] - pts[0][1], q[2] - pts[0][2])));
+      // The plane of the first three not in line, and every one of them on it.
+      let n: Vec3 | null = null;
+      const ab = sub3(pts[1], pts[0]);
+      for (let k = 2; k < pts.length && !n; k++) {
+        const ac = sub3(pts[k], pts[0]);
+        const c: Vec3 = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
+        const m = Math.hypot(...c);
+        if (m > Math.hypot(...ab) * Math.hypot(...ac) * 0.01) n = scale3(c, 1 / m);
+      }
+      const flat = !!n && pts.every((q) => Math.abs(dot(sub3(q, pts[0]), n!)) < size * 1e-4);
+      if (!n || !flat) {
+        this.app.ui.toast(n ? "These corners are not on one plane: tap them in turn to draw the lines." : "These corners are in one line: tap points to draw from them.");
+        return this.updatePanel();
+      }
+      // Round their middle in turn: the outline, not a line crossing itself from the order they were picked in.
+      const mid: Vec3 = [0, 1, 2].map((i) => pts.reduce((s, q) => s + q[i], 0) / pts.length) as Vec3;
+      const u = scale3(sub3(pts[0], mid), 1 / Math.max(1e-12, Math.hypot(...sub3(pts[0], mid))));
+      const v: Vec3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+      const turn = (c: { p: Vec3 }) => Math.atan2(dot(sub3(c.p, mid), v), dot(sub3(c.p, mid), u));
+      const round = [...all].sort((a, b) => turn(a) - turn(b));
+      this.bd = { pts: round.map((c) => c.p), bodies: round.map((c) => c.body), ids: [], near: false };
+      this.planeThrough(this.bd.pts);
+      this.closeBodyLine();
+      return;
+    }
+    this.bd = { pts: all.map((c) => c.p), bodies: all.map((c) => c.body), ids: [], near: false };
+    this.endLit = null;
+    this.snapLit = null;
+    if (all.length === 2) {
+      for (const b of new Set(this.bd.bodies)) if (this.planeOfPiece(this.bd.pts[0], this.bd.pts[1], b)) break;
+      this.commitBodyLine();
+    }
+    this.drawBodyLine();
+    this.updatePanel();
+  }
+
   enter(): void {
     document.body.classList.remove("sketch-compact");
     // (Only flat for a view of the cube's: perspective is what to go back to. A sketch stays flat when turned.)
@@ -521,7 +581,7 @@ export class SketchTool implements Tool {
     this.app.view.cam.flatForNow = false;
     // Already looking straight at the model along an axis (Top, Front, Right, …):
     // sketch on that origin plane, facing the camera, without asking.
-    if (this.phase === "plane") {
+    if (this.phase === "plane" && !this.through) {
       const cam = this.app.view.cam;
       const d = cam.viewDir().toArray() as Vec3;
       const k = d.findIndex((x) => Math.abs(x) > 0.9999);
@@ -597,6 +657,7 @@ export class SketchTool implements Tool {
         }
       }
     }
+    if (this.through) return this.throughCorners();
     if (this.phase === "plane") this.showPlaneChoice();
     else this.beginDrawing();
   }
@@ -1431,6 +1492,8 @@ export class SketchTool implements Tool {
   setKind(kind: Kind): void {
     // (3D Sketch put down: its line under way is done - kept as it is.)
     if (this.kind === "bodyDraw" && kind !== "bodyDraw") this.endBodyLine();
+    // The video guide for the tool picked up (none for Select, which every tool goes back to).
+    if (kind !== this.kind) showGuide(kind === "select" ? null : kind, GUIDE_NAMES[kind] ?? kind[0].toUpperCase() + kind.slice(1));
     // Phones: once a tool is picked the column shows just icons (names are back on the next sketch).
     document.body.classList.add("sketch-compact");
     // A shape tapped (its extrude arrow up) and then Project: its outline is what gets projected.
@@ -1780,13 +1843,54 @@ export class SketchTool implements Tool {
    * length already shows that dimension, which takes typing the same way.
    */
   private pickBox: { id: string; widget: DimWidget; typed: { v: number; text: string } | null } | null = null;
+  /**
+   * The circle just drawn, by its centre or through two or three points, with no size typed: its diameter is in a
+   * box beside it straight away, to type - until something else is pressed. (A line's length box needs the line
+   * picked; a circle drawn by eye is nearly always given its size next.)
+   */
+  private freshCircle: string | null = null;
   private closePickBox(): void {
     this.pickBox?.widget.dispose();
     this.pickBox = null;
   }
+  /** The picked line's or circle's value box is the top of its quick buttons' card (QuickActions.hold). */
+  private joinQuick(): void {
+    this.quick?.hold(this.pickBox?.widget ?? this.sizeDim ?? this.angleDim ?? null);
+  }
   private refreshPickBox(): void {
-    const id = this.kind === "select" && this.phase === "draw" && this.plane && this.selected.size === 1 && !this.selPts.length ? [...this.selected][0] : null;
+    this.pickBoxNow();
+    this.joinQuick();
+  }
+  private pickBoxNow(): void {
+    const can = this.kind === "select" && this.phase === "draw" && !!this.plane && !this.selPts.length;
+    if (this.selected.size || !can) this.freshCircle = null;
+    const id = can ? (this.selected.size === 1 ? [...this.selected][0] : !this.selected.size ? this.freshCircle : null) : null;
     const l = id && !id.startsWith(LINKED) ? this.entities.find((e) => e.id === id) : null;
+    // (The circle just drawn: its diameter the same way. A circle picked later has its own diameter box already.)
+    if (id && id === this.freshCircle && l?.kind === "circle" && !dimOf(this.constraints, id, "diameter") && !dimOf(this.constraints, id, "radius") && l.radius > 1e-9) {
+      if (this.pickBox?.id !== id) {
+        this.closePickBox();
+        const box: NonNullable<SketchTool["pickBox"]> = {
+          id,
+          typed: null,
+          widget: new DimWidget(this.app.view, {
+            value: 2 * l.radius,
+            boxAt: "beyond",
+            noLine: true,
+            onInput: (v, text) => {
+              if (v > 0) box.typed = { v, text };
+            },
+            onCommit: () => this.applyPickBox(),
+          }),
+        };
+        this.pickBox = box;
+      }
+      const at = (q: Vec2) => sketchToWorld(this.plane!, q, 0.02).toArray() as Vec3;
+      // Past its rim, to the right of it: its middle is where the arrows to move it are.
+      this.pickBox.widget.set(at(l.center), at([l.center[0] + l.radius, l.center[1]]));
+      if (!this.pickBox.typed) this.pickBox.widget.setValue(2 * l.radius);
+      return;
+    }
     if (!id || l?.kind !== "line" || dimOf(this.constraints, id, "length")) return this.closePickBox();
     const len = Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
     if (len < 1e-9) return this.closePickBox();
@@ -1817,6 +1921,20 @@ export class SketchTool implements Tool {
     if (!b?.typed) return;
     const { v, text } = b.typed;
     b.typed = null;
+    if (this.entities.find((e) => e.id === b.id)?.kind === "circle") {
+      const next = setDim(this.constraints, b.id, "diameter", v, isExpression(text) ? text.trim() : null);
+      const res = sizeStrict(this.entities, next.filter((c) => this.constraints.includes(c)), next.filter((c) => !this.constraints.includes(c)), [b.id]);
+      if (!res.ok) {
+        this.refreshPickBox();
+        return this.refused();
+      }
+      this.opLabel = "Circle diameter";
+      this.commit(res.result.entities, res.constraints);
+      // (It has its size now: the box goes, the dimension on the sketch is there in its place.)
+      this.freshCircle = null;
+      this.refreshPickBox();
+      return;
+    }
     const base = this.constraints;
     const next = setDim(base, b.id, "length", v, isExpression(text) ? text.trim() : null);
     const added = next.filter((c) => !base.includes(c));
@@ -1834,6 +1952,10 @@ export class SketchTool implements Tool {
   }
 
   private updatePanel(): void {
+    this.panelNow();
+    this.joinQuick();
+  }
+  private panelNow(): void {
     this.refreshPickBox();
     this.refreshGapDims();
     const ui = this.app.ui;
@@ -2368,6 +2490,11 @@ export class SketchTool implements Tool {
 
   down(p: ToolPointer): boolean {
     this.pen = p.type === "pen";
+    // (The diameter box of a circle just drawn: something else pressed, and it goes.)
+    if (this.freshCircle) {
+      this.freshCircle = null;
+      this.refreshPickBox();
+    }
     if (this.phase !== "draw") return false;
     // 3D Sketch: a tap places a point (see tap); a drag turns the view, on the body too.
     if (this.kind === "bodyDraw") return false;
@@ -3549,6 +3676,7 @@ export class SketchTool implements Tool {
       { id: "delete", label: "Delete", icon: "trash", run: () => this.deleteSelected() },
     ];
     this.quick = QuickActions.show(this.app.view, sel.length ? "curve" : "point", items, at, { gap: 110 });
+    this.joinQuick();
   }
 
   /** The picked line's length made a variable: the window asks its name, and the length follows it from then on. */
@@ -4767,7 +4895,15 @@ export class SketchTool implements Tool {
         this.app.ui.setLabel(0, 0, null);
         if (e) this.commitAdd([e], cs);
         // A closed shape: back to Select (an arc is open - keep drawing them).
-        if (e && e.kind !== "arc") return this.shapeClosed();
+        if (e && e.kind !== "arc") {
+          this.shapeClosed();
+          // (A circle with no size typed: its diameter box beside it, to type now.)
+          if (e.kind === "circle" && !cs.some((c) => c.type === "dim")) {
+            this.freshCircle = e.id;
+            this.refreshPickBox();
+          }
+          return;
+        }
       }
     }
     if (k === "rect" || k === "circle" || k === "polygon" || k === "ellipse") this.setHint();
@@ -6657,6 +6793,8 @@ export class SketchTool implements Tool {
         if (c.type === "fix") return !inMoved;
         return !(inMoved && ids.some((i) => !moved.has(i)));
       });
+      // Mirrored: a rectangle's or polygon's corners are named round the other way - what is tied to one stays on it.
+      if (this.kind === "mirror" && ml) cons = cornersRenamed(cons, from, results, mirrorXf(...ml));
     }
     // Scaled: the sizes held by dimensions scale with it (angles stay) - or
     // the dimensions would pull the curves back to their old size.
@@ -7657,10 +7795,29 @@ export class SketchTool implements Tool {
     } else at = [(l1.a[0] + l1.b[0] + l2.a[0] + l2.b[0]) / 4, (l1.a[1] + l1.b[1] + l2.a[1] + l2.b[1]) / 4];
     const deg = this.angleBetween(l1.id, l2.id);
     const w = sketchToWorld(this.plane, at, 0.02).toArray() as Vec3;
+    // Where the lines meet is a point of its own - the two ends joined there, to pick and to drag: the box stands
+    // off it, on the outside of the corner (away from the two lines: between them is where the arrows that move
+    // them stand), not on top of it.
+    let away: Vec3 | undefined;
+    if (Math.abs(cr) > 1e-9 * L1 * L2) {
+      const far = (l: typeof l1): Vec2 => (Math.hypot(l.a[0] - at[0], l.a[1] - at[1]) > Math.hypot(l.b[0] - at[0], l.b[1] - at[1]) ? l.a : l.b);
+      const to = (q: Vec2): Vec2 => {
+        const d = Math.hypot(q[0] - at[0], q[1] - at[1]) || 1;
+        return [(q[0] - at[0]) / d, (q[1] - at[1]) / d];
+      };
+      const [u1, u2] = [to(far(l1)), to(far(l2))];
+      let b: Vec2 = [u1[0] + u2[0], u1[1] + u2[1]];
+      // (One line straight on from the other: to one side of them.)
+      if (Math.hypot(...b) < 1e-6) b = [-u1[1], u1[0]];
+      const n = Math.hypot(...b);
+      const tip = sketchToWorld(this.plane, [at[0] - b[0] / n, at[1] - b[1] / n], 0.02).toArray() as Vec3;
+      away = [tip[0] - w[0], tip[1] - w[1], tip[2] - w[2]];
+    }
     this.angleDim = new DimWidget(this.app.view, {
       value: deg,
       angle: true,
       noLine: true,
+      ...(away ? { boxAt: "beyond" as const, dir: away, boxGap: 16 } : {}),
       // A variable or a sum typed ("tilt", "90-a") stays: the angle follows it.
       onInput: (v, text) => this.setLinesAngle(l1.id, l2.id, v, text && isExpression(text) ? text : undefined),
       // Enter on the angle as it stands keeps it too: the box tapped and Enter pressed with nothing typed over it

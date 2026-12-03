@@ -593,6 +593,11 @@ export interface MoveFaceFeature extends FeatureBase {
   axis?: Vec3;
   translate: Vec3;
   rotate?: { origin: Vec3; axis: Vec3; angle: number };
+  /**
+   * Scale Edge: the edge made longer or shorter about its middle - its length times this (1, or none: as it is).
+   * Its two ends move apart or together along it; the flat faces at them turn to follow.
+   */
+  scale?: number;
 }
 
 /**
@@ -719,6 +724,22 @@ export interface ReplaceFaceFeature extends FeatureBase {
   plane: PlaneDef;
   /** Follow this face when it moves (else `plane` is used as is). */
   target?: FaceRef;
+}
+
+/**
+ * Thicken: a surface given a thickness. With no faces, the body is an open surface (a Fill, a 3D Sketch's
+ * Generate Geometry surface, a body with faces deleted) and becomes a solid: `thickness` along its faces' own
+ * way, negative the other way, or half each way (`both`). With faces of a solid body, a slab that thick stands on
+ * them (its sides square to them, unlike Offset Face, which carries the neighbours along): out of the body and
+ * joined to it, or - negative - into it and cut from it; or a body of its own (`newBody`, named by this step's id).
+ */
+export interface ThickenFeature extends FeatureBase {
+  type: "thicken";
+  body: string;
+  faces?: FaceRef[];
+  thickness: number;
+  both?: boolean;
+  newBody?: boolean;
 }
 
 /**
@@ -984,6 +1005,7 @@ export type Feature =
   | ConnectFeature
   | FaceFreeformFeature
   | FillToPlaneFeature
+  | ThickenFeature
   | ThreadFeature
   | HoleFeature
   | BossFeature

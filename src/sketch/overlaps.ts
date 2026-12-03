@@ -73,9 +73,14 @@ export function overlaps(entities: SketchEntity[], tol?: number): Overlap[] {
     const angle = Math.round(Math.atan2(d[1], d[0]) * 2000);
     const dist = Math.round(off / (near * 4));
     let home: { d: Vec2; o: Vec2; on: { id: string; t0: number; t1: number }[] } | undefined;
-    for (const da of [0, -1, 1]) {
-      for (const dd of [0, -1, 1]) {
-        const g = lines.get(`${angle + da}|${dist + dd}`);
+    // (An upright line leaning a hair one way is filed at +90 degrees, one leaning a hair the other way at -90, its
+    // distance from the origin the other way round: the bins half a turn on are the same line's.)
+    const HALF = Math.round(Math.PI * 2000);
+    const bins: string[] = [];
+    for (const da of [0, -1, 1]) for (const dd of [0, -1, 1]) bins.push(`${angle + da}|${dist + dd}`, `${angle + da - HALF}|${-(dist + dd)}`, `${angle + da + HALF}|${-(dist + dd)}`);
+    for (const bin of bins) {
+      {
+        const g = lines.get(bin);
         if (!g) continue;
         const cross = Math.abs(g.d[0] * d[1] - g.d[1] * d[0]);
         const apart = Math.abs((p.a[0] - g.o[0]) * -g.d[1] + (p.a[1] - g.o[1]) * g.d[0]);

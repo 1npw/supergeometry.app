@@ -138,7 +138,10 @@ const COLORS = {
   body: 0xb9bec7,
   edge: 0x23262b,
   hover: 0x7fb2ff,
-  select: 0x2f7bff,
+  // (What is picked: yellow, its lines dashed - as a tool's look ahead is; what a step adds is green, what it takes
+  // away red. It was a blue close to the pointer's own and to a sketch shape's fill.)
+  // (A soft one, and a light tint on a face: a strong yellow over a whole face was loud.)
+  select: 0xf2cc5c,
   sketch: 0xe8e8e8,
   sketchActive: 0xffc23d,
   // (A sketch's construction lines: an orange that stands out on a body's grey, a plane's blue and the dark floor
@@ -160,7 +163,7 @@ interface BodyView {
   capStencil: Mesh[];
   /** The cut's outline, drawn thick. */
   outline: LineSegments2 | null;
-  edges: LineSegments;
+  edges: LineSegments | LineSegments2;
   hidden: LineSegments;
   /** Unique edge endpoints (the body's vertices). */
   vertices: Vector3[];
@@ -173,7 +176,7 @@ export class Viewport {
   readonly overlay = new Group();
   readonly grid = new AdaptiveGrid();
   /** Called before each render, e.g. to keep handles a constant screen size. */
-  readonly frameHooks = new Set<() => void>();
+  readonly frameHooks = new Set<() => void>([() => this.sizeDashes()]);
   private bodiesGroup = new Group();
   private sketchGroup = new Group();
   private constructionGroup = new Group();
@@ -232,6 +235,13 @@ export class Viewport {
   private capGroup = new Group();
   private capPlaneGeo = new PlaneGeometry(1, 1);
   private edgeMat: LineBasicMaterial;
+  /**
+   * A body's edges, a little thicker than the one screen dot a plain line is: on a sharp screen that dot is a third
+   * of a millimetre's worth of nothing, and the edges were hard to see. (A body with more edge pieces than
+   * FAT_EDGES_MOST keeps the plain line: a thick one is drawn as a strip per piece.)
+   */
+  private edgeFat!: LineMaterial;
+  private static EDGE_PX = 1.5;
   private hiddenMat: LineDashedMaterial;
   /** Hidden edges on a dark body: light, where the dark ones could not be seen. */
   private hiddenLightMat: LineDashedMaterial;
@@ -281,6 +291,15 @@ export class Viewport {
         }),
     );
     this.edgeMat = new LineBasicMaterial({ color: COLORS.edge });
+    // A whole number of the screen's own dots wide (a width between two numbers of dots is smeared over the dot
+    // beside it: soft, and stepped on a slant) - two on an ordinary screen, three on a sharp one.
+    const dpr = this.renderer.getPixelRatio();
+    this.edgeFat = this.lineMaterial(COLORS.edge, Math.max(2, Math.round(Viewport.EDGE_PX * dpr)) / dpr, true);
+    // Drawn a hair nearer than it is: the line is a strip lying across the edge, and the half of it over a face
+    // that leans towards the eye was sunk in that face in patches - a ragged line.
+    this.edgeFat.polygonOffset = true;
+    this.edgeFat.polygonOffsetFactor = -1;
+    this.edgeFat.polygonOffsetUnits = -6;
     // Hidden edges: dashed, and only where an edge really is behind something (drawn where the depth already
     // there is nearer). They were drawn over every edge, the ones in plain sight too, in a grey close to the
     // body's own - on a lit face they could not be seen, and the edges in front looked broken.
@@ -414,6 +433,7 @@ export class Viewport {
     // A 2D section's lines are light (on the dark background), a 3D model's dark (on its grey faces). Wireframe
     // has no faces: its lines are light too (dark on the dark background, only the dashes over them showed).
     this.edgeMat.color.set((this.sectionStyle === "flat" && this.clip) || s.shader === "wireframe" ? 0xd8dbe2 : COLORS.edge);
+    this.edgeFat.color.copy(this.edgeMat.color);
     if (this.sectionStyle === "flat" && this.clip) {
       const m = (this.flatMat ??= new MeshBasicMaterial({ color: (this.scene.background as Color).clone(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
       m.clippingPlanes = [this.clip];
@@ -525,6 +545,8 @@ export class Viewport {
       if (keep.has(id)) continue;
       b.mesh.geometry.dispose();
       b.edges.geometry.dispose();
+      // (The dashed hidden lines have the plain geometry; the thick edges, one of their own.)
+      b.hidden.geometry.dispose();
     }
     this.openMats.forEach((m) => this.releaseLineMaterial(m));
     this.openMats = [];
@@ -566,6 +588,8 @@ export class Viewport {
       cap.onAfterRender = (r) => r.clearStencil();
       const eg = new BufferGeometry();
       eg.setAttribute("position", new BufferAttribute(data.edgePositions, 3));
+      // (A body's edges: the plain line again. They were drawn thick for a while - a strip per piece, more work for
+      // a phone's graphics chip than the look was worth.)
       const edges = new LineSegments(eg, this.edgeMat);
       const hidden = new LineSegments(eg, this.hiddenFor(data.id));
       hidden.computeLineDistances();
@@ -841,7 +865,7 @@ export class Viewport {
   private applyClip(): void {
     const planes = this.clip ? [this.clip] : [];
     // (The caps lie on the cut itself: never clipped.)
-    for (const m of [this.bodyMat, this.edgeMat, this.hiddenMat, this.hiddenLightMat, ...this.stencilMats, ...[...this.colorMats.values()].map((c) => c.body)]) {
+    for (const m of [this.bodyMat, this.edgeMat, this.edgeFat, this.hiddenMat, this.hiddenLightMat, ...this.stencilMats, ...[...this.colorMats.values()].map((c) => c.body)]) {
       m.clippingPlanes = planes;
       m.needsUpdate = true;
     }
@@ -1292,12 +1316,19 @@ export class Viewport {
     let width = 4;
     let cased = false;
     let hovering = false;
-    const fatLines = (pts: number[], color: number) => {
+    // (The picked things' lines are dashed; the pointer's are whole.)
+    let dashing = false;
+    this.dashMats = [];
+    this.dashWpp = 0;
+    const fatLines = (pts: number[], color: number, whole = false) => {
       const geo = new LineSegmentsGeometry().setPositions(pts);
-      const mat = new LineMaterial({ color, linewidth: width, depthTest: false });
+      const dashed = dashing && !whole;
+      const mat = new LineMaterial({ color, linewidth: width, depthTest: false, ...(dashed ? { dashed: true, dashSize: 8, gapSize: 5 } : {}) });
       mat.resolution.set(this.width, this.height);
       this.lineMaterials.push(mat);
+      if (dashed) this.dashMats.push(mat);
       const line = new LineSegments2(geo, mat);
+      if (dashed) line.computeLineDistances();
       line.renderOrder = 4;
       this.highlightGroup.add(line);
     };
@@ -1317,17 +1348,20 @@ export class Viewport {
           for (let i = 0; i < c.pts.length - 1; i++) pts.push(...c.pts[i].toArray(), ...c.pts[i + 1].toArray());
         }
         if (!pts.length) return;
+        // (A sketch's line picked is dashed only if it is a construction line - as it is drawn. Dashed like every
+        // other pick, a regular line and a construction line picked together could not be told apart.)
+        const whole = !this.sketches.find((k) => k.id === h.sketch)?.entities.find((e) => e.id === h.entity)?.construction;
         // A picked curve: dark edges to it, and wider. In the same blue as the fill of the shape it bounds, and
         // no wider than the others, it could hardly be told from them.
         if (cased) {
           const w = width;
           width = 10;
-          fatLines(pts, 0x05080e);
+          fatLines(pts, 0x05080e, true);
           (this.highlightGroup.children[this.highlightGroup.children.length - 1] as LineSegments2).renderOrder = 3.5;
           width = 5;
-          fatLines(pts, 0x5aa2ff);
+          fatLines(pts, color, whole);
           width = w;
-        } else fatLines(pts, color);
+        } else fatLines(pts, color, whole);
         return;
       }
       if (h.kind === "point") {
@@ -1419,12 +1453,19 @@ export class Viewport {
         m.renderOrder = 3;
         this.highlightGroup.add(m);
         // Outline the face/body with its edges so it reads clearly.
+        // (A face's edges: those with every point on a corner of its triangles - a round face's too. They were
+        // told by lying in the face's plane: a round face has none, and got no outline.)
         const outline: number[] = [];
-        b.data.edges.forEach((e, i) => {
-          if (h.kind === "face" && !edgeOnFace(e, b.data.faces[h.face])) return;
-          const g = b.data.edgeGroups.find((x) => x.edge === i);
-          if (g) outline.push(...Array.from(b.data.edgePositions.slice(g.start * 3, (g.start + g.count) * 3)));
-        });
+        const pos = b.data.positions;
+        const ep = b.data.edgePositions;
+        const at = (a: ArrayLike<number>, i: number) => `${Math.round(a[3 * i] * 1e4)},${Math.round(a[3 * i + 1] * 1e4)},${Math.round(a[3 * i + 2] * 1e4)}`;
+        const corners = h.kind === "face" ? new Set(idx.map((v) => at(pos, v))) : null;
+        for (const g of b.data.edgeGroups) {
+          if (!g.count) continue;
+          let on = true;
+          if (corners) for (let j = g.start; j < g.start + g.count && on; j++) on = corners.has(at(ep, j));
+          if (on) for (let j = g.start * 3; j < (g.start + g.count) * 3; j++) outline.push(ep[j]);
+        }
         const w = width;
         width = 2;
         if (outline.length) fatLines(outline, color);
@@ -1453,8 +1494,11 @@ export class Viewport {
     width = 4;
     const firstSel = this.highlightGroup.children.length;
     cased = true;
-    for (const s of selected) add(s, COLORS.select, 0.42);
+    dashing = true;
+    for (const s of selected) add(s, COLORS.select, 0.27);
+    dashing = false;
     cased = false;
+    this.sizeDashes();
     // A newly selected thing flashes briefly, so it's obvious what was picked.
     if (fresh) {
       const mats: { m: MeshBasicMaterial | LineMaterial | PointsMaterial; base: number }[] = [];
@@ -1468,6 +1512,17 @@ export class Viewport {
     }
     this.dirty = true;
   }
+
+  /** The picked things' dashed lines: their dashes keep their size on screen as the view zooms (set when it has changed). */
+  private dashMats: LineMaterial[] = [];
+  private dashWpp = 0;
+  private sizeDashes = (): void => {
+    if (!this.dashMats.length) return;
+    const w = this.cam.worldPerPixel(this.height);
+    if (Math.abs(w - this.dashWpp) < this.dashWpp * 0.02) return;
+    this.dashWpp = w;
+    for (const m of this.dashMats) m.dashScale = 1 / w;
+  };
 
   /** Advance the selection flash; returns true while it runs. */
   private tickPulse(now: number): boolean {

@@ -104,8 +104,32 @@ export function resolveRegion(arr: Arrangement, ref: RegionRef): Region | null {
 
 const sizeScore = (r: Region, ref: RegionRef) => Math.abs(Math.log((r.area + 1e-12) / (ref.a + 1e-12)));
 
+/**
+ * The regions a stored reference stands for now: the one that matches it (see resolveRegion), or - where it is
+ * outlined by the same curves no more, other curves now crossing it (a hole put in the face below a boss drawn on
+ * it: the face's new outline cuts the boss's circle in a ring and a disc) - all the pieces of the shape it was,
+ * when together they make it up. (Only the ring was kept: the boss came out a tube, with no word.)
+ */
+export function resolveRegions(arr: Arrangement, ref: RegionRef): Region[] {
+  const one = resolveRegion(arr, ref);
+  const key = ref.k?.join(",");
+  if (!key || (one && one.curves.join(",") === key)) return one ? [one] : [];
+  // The shape it was: its own curves alone.
+  const own = computePrims(arr.prims.filter((p) => ref.k!.includes(p.src)));
+  const was = resolveRegion(own, ref);
+  if (!was || was.curves.join(",") !== key || Math.abs(was.area - ref.a) > 1e-3 * Math.max(ref.a, 1e-9)) return one ? [one] : [];
+  const inWas = (q: Vec2) => insidePoly(was.outer.poly, q) && !was.holes.some((h) => insidePoly(h.poly, q));
+  const pieces = arr.regions.filter((r) => inWas(pointInRegion(r)));
+  const sum = pieces.reduce((t, r) => t + r.area, 0);
+  if (pieces.length > 1 && Math.abs(sum - was.area) <= 1e-3 * was.area) return pieces;
+  return one ? [one] : [];
+}
+
 function compute(entities: SketchEntity[]): Arrangement {
-  const prims = entities.flatMap(entityPrims);
+  return computePrims(entities.flatMap(entityPrims));
+}
+
+function computePrims(prims: Prim[]): Arrangement {
   const empty: Arrangement = { prims, nodes: [], pieces: [], regions: [] };
   if (!prims.length) return empty;
 

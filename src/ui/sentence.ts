@@ -869,6 +869,8 @@ export class Sentence {
       all.classList.add("sn-all");
       if (pro) all.classList.add("sn-has-menu");
       all.append(el("span", "sn-end-name", "More"));
+      // (For the video guide: which button this is.)
+      all.dataset.demo = "g-more";
       all.classList.toggle("on", this.open?.kind === "all");
       return all;
     };
@@ -879,6 +881,8 @@ export class Sentence {
       ones = loose.map((w) => {
         const one = this.endButton(w.icon ?? "grid", w.label, () => (buzz(), w.run!()));
         one.classList.add("sn-all");
+        // (Which tool it is, for the video guide.)
+        one.dataset.demo = w.key;
         one.append(el("span", "sn-end-name", w.label));
         return one;
       });
@@ -1465,7 +1469,10 @@ export class Sentence {
       if (w.rest?.length) blocks.push({ cap: w.restCap ?? `Other ${(w.cap ?? w.label).toLowerCase()} tools (each asks for its own pick)`, words: w.rest });
     }
     // A list with tools that have a row of their own (Create's enclosure tools): that row under the first, its name over it.
-    for (let i = blocks.length - 1; i >= 0; i--) {
+    // (Not on a phone held upright: there the list is one block, its tools in even rows - Create's nine, three by
+    // three. As two parts it was four and one, a line and a name, then four more: taller, and ragged.)
+    const upright = document.documentElement.dataset.screen === "phone" && window.innerHeight > 500;
+    for (let i = blocks.length - 1; i >= 0 && !upright; i--) {
       const b0 = blocks[i];
       const rows = [...new Set(b0.words.map((x) => x.row ?? ""))];
       if (rows.length < 2) continue;
@@ -1609,11 +1616,19 @@ export class Sentence {
     const frame = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
     const room = lineWidth - frame;
     const compact = sheet.classList.contains("sn-small");
-    const cell = Math.min(room, Math.max(widest, compact ? 56 : phone ? 92 : 84));
-    // (Up to five in one row; more than that, four across - a card, not a strip. Small buttons: five across.)
-    const fits = Math.max(1, Math.min(most <= 5 || compact ? 5 : 4, Math.floor((room + gap) / (cell + gap))));
+    // (A phone upright: four across. One long name - it runs to a second line in its cell - does not make every
+    // cell as wide as itself, and the list three across and a row taller.)
+    const four = phone && window.innerHeight > 500 ? Math.floor((room - 3 * gap) / 4) : Infinity;
+    const cell = Math.min(room, Math.max(Math.min(widest, four), compact ? 56 : phone ? 76 : 84));
+    // (Up to five in one row; more than that, four across - a card, not a strip. Small buttons: five across.
+    // A phone on its side: as many across as there is room for, to six - the screen is short there and wide, and
+    // ten tools four across ran to a third row and a scroll.)
+    const low = phone && window.innerHeight <= 500;
+    const fits = Math.max(1, Math.min(low ? 6 : (most <= 5 && !phone) || compact ? 5 : 4, Math.floor((room + gap) / (cell + gap))));
     const rows = Math.ceil(most / fits);
-    const cols = Math.max(1, Math.ceil(most / rows));
+    // (As many across as share its rows evenly - five tools: three and two. A phone's list of several parts: as
+    // many as fit, so a part of four is one row - Create's nine tools were four rows, three across.)
+    const cols = phone && groups.length > 1 ? fits : Math.max(1, Math.ceil(most / rows));
     const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
     for (const g of groups) {
       const kids = Array.from(g.children) as HTMLElement[];
@@ -1692,7 +1707,8 @@ export class Sentence {
       // number by looking at it. Enter on it as it is says "this size": a picked line's Length, entered, is that
       // line's length from now on. Its formula, if it has one, is entered with it and stays.)
       if (keep && (text !== was || entered)) {
-        const n = evaluate(text, v.kind === "int" ? "number" : v.kind);
+        // (Entered as it was shown: the size itself, not the 4 decimals it was shown to - 10.123456 stays, not 10.1235.)
+        const n = text === was && !v.expr ? v.now : evaluate(text, v.kind === "int" ? "number" : v.kind);
         if (n === null) {
           // Said as it is: a name no variable has, else what was typed.
           const names = new Set(this.host.ui.variableNames());

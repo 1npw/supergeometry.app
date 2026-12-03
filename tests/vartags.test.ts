@@ -18,6 +18,7 @@ const check = (name: string, ok: boolean, info = "") => {
 const f3 = (p: Vec3 | null) => (p ? p.map((x) => x.toFixed(1)).join(", ") : "none");
 
 check("names in a formula, not units", JSON.stringify(namesIn("2*kR + 3 mm - (p1)mm")) === '["kR","p1"]' && JSON.stringify(namesIn("mm + 4")) === '["mm"]', JSON.stringify(namesIn("2*kR + 3 mm - (p1)mm")));
+check("a number's exponent is no name (2e-3, 1.5E+2, 1e5)", JSON.stringify(namesIn("2e-3 + 1.5E+2 * e1 - 1e5 + x")) === '["e1","x"]', JSON.stringify(namesIn("2e-3 + 1.5E+2 * e1 - 1e5 + x")));
 
 const doc = JSON.parse(readFileSync(new URL("./fixtures/desklamp-hand.json", import.meta.url), "utf8")) as ProjectDoc;
 resolveDoc(doc);

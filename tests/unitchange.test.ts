@@ -109,5 +109,18 @@ check("a formula of variables only is left alone", doc.variables.find((v) => v.n
 const same = make();
 check("no change of unit: nothing rewritten", keepSizes(same, "mm", "mm").changed === 0 && JSON.stringify(same) === JSON.stringify(make()));
 
+// A variable used only as a sketch pattern's count stays a count (it became "6 in", a count of 152).
+{
+  const d = {
+    format: "super", version: 2, name: "t", units: "in",
+    variables: [{ name: "n", expr: "6" }],
+    features: [{ id: "s1", name: "Sketch 01", type: "sketch", plane: { origin: [0, 0, 0], xDir: [1, 0, 0], normal: [0, 0, 1] }, entities: [], constraints: [], repeats: [{ countExpr: "n", count: 6 }] }],
+  } as unknown as ProjectDoc;
+  keepSizes(d, "in", "mm");
+  setUnits("mm");
+  setVariables(d.variables);
+  check("a sketch pattern's count stays a count", d.variables[0].expr === "6" && evaluate("n", "number") === 6, d.variables[0].expr);
+}
+
 setUnits("mm");
 process.exit(failed ? 1 : 0);

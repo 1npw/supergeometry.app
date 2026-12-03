@@ -41,11 +41,26 @@ export interface PointerHandler {
   grab?(p: ToolPointer): boolean;
   /** Box (window) selection with mouse/pen; `final` on release. */
   box?(a: { x: number; y: number }, b: { x: number; y: number }, final: boolean, add: boolean): void;
+  /** The box begun (`box` with `final` false) ends with none: a tap that slipped, a cancelled drag, a second finger. */
+  boxCancel?(): void;
   /** A finger's drag on empty space draws the box too (instead of orbiting): a phone has no mouse to draw one. */
   boxByFinger?: boolean;
 }
 
-const TAP_SLOP = { mouse: 4, pen: 6, touch: 10 };
+// (A pencil's tip slides on the glass as it lands, as a finger rolls: it has a finger's room - it had 6.)
+// (A pencil has more again, 14: its hard tip slides further on glass than a finger's pad rolls, and a tap made in
+// passing - the hand already on its way - was still taken for a drag now and then.)
+const TAP_SLOP = { mouse: 4, pen: 14, touch: 10 };
+/**
+ * A tap that slipped: a pencil or a finger down and up again this quickly (ms), never further than this (px) from
+ * where it landed, is a tap all the same - though it went past the room above and began to turn the view or draw a
+ * box. The view is put back as it was and the tap is taken where it landed. (A tap with a pencil, its tip sliding a
+ * little as it touched, turned the view a hair and picked nothing.)
+ */
+// (A pencil: twice the time and twice the reach of a finger. 300 ms and 22 px still lost taps made with the hand
+// moving; a turn of the view meant as one is longer than 45 px or slower than 0.6 s.)
+const SLIP_MS = { mouse: 0, pen: 600, touch: 300 };
+const SLIP_REACH = { mouse: 0, pen: 45, touch: 22 };
 /** Press and hold this long (ms), still, for the right-click menu. */
 const HOLD_MS = 550;
 const DOUBLE_TAP_MS = 350;
@@ -77,6 +92,8 @@ interface Tracked {
   shift: boolean;
   /** When the finger touched (the event's own time). */
   at: number;
+  /** The furthest it has been from where it landed (px). */
+  far: number;
 }
 
 export class InputRouter {
@@ -156,7 +173,7 @@ export class InputRouter {
       // Synthetic/expired pointers can't be captured; tracking still works.
     }
     const [x, y] = this.local(e);
-    const t: Tracked = { id: e.pointerId, type, x0: x, y0: y, x, y, button: e.button, shift: e.shiftKey, at: e.timeStamp };
+    const t: Tracked = { id: e.pointerId, type, x0: x, y0: y, x, y, button: e.button, shift: e.shiftKey, at: e.timeStamp, far: 0 };
 
     t.penBarrel =
       type === "pen" &&
@@ -170,6 +187,7 @@ export class InputRouter {
         if (this.handler.breakOff) this.handler.breakOff();
         else this.handler.up?.(this.tp(t));
       }
+      if (this.mode === "box") this.boxOff();
       this.mode = "pinch";
       this.lastPinch = this.pinchState();
       const first = [...this.pointers.values()][0];
@@ -268,6 +286,7 @@ export class InputRouter {
     t.x = x;
     t.y = y;
     t.shift = e.shiftKey;
+    t.far = Math.max(t.far, Math.hypot(x - t.x0, y - t.y0));
 
     // A middle drag with another button held too (some programs' way to turn or zoom): what the preset says for
     // it, and back to the middle button's own once that button is let go.
@@ -289,6 +308,8 @@ export class InputRouter {
         }
         // Mouse/pen drag on empty space = box selection; a finger orbits.
         this.mode = (t.type !== "touch" || this.handler.boxByFinger) && this.handler.box ? "box" : "orbit";
+        // (The view as it is now: a tap that slipped puts it back - see SLIP_MS.)
+        this.slipFrom = this.mode === "orbit" ? this.view.cam.mark() : null;
         return;
       }
       case "box": {
@@ -390,8 +411,22 @@ export class InputRouter {
       return;
     }
     if (this.pointers.size > 0) return;
-    const mode = this.mode;
+    let mode = this.mode;
     this.mode = "idle";
+    // A tap that slipped (see SLIP_MS): the view back as it was, no box, and the tap where it landed.
+    if ((mode === "orbit" || mode === "box") && t.button === 0 && e.timeStamp - t.at < SLIP_MS[t.type] && t.far < SLIP_REACH[t.type]) {
+      if (mode === "orbit" && this.slipFrom) {
+        this.view.cam.animate = false;
+        this.view.cam.back(this.slipFrom);
+        this.view.cam.animate = true;
+        this.view.requestRender();
+      }
+      if (mode === "box") this.boxOff();
+      t.x = t.x0;
+      t.y = t.y0;
+      mode = "pending";
+    }
+    this.slipFrom = null;
     if (mode === "captured") this.handler.up?.(this.tp(t));
     if (mode === "pending" && !this.held) this.emitTap(t);
     // Held still on a face, an edge or a sketch's shape (it took hold of it: picked, ready to be dragged) and
@@ -419,17 +454,31 @@ export class InputRouter {
     if (e.pointerType === "pen") this.penDown = false;
     const t = this.pointers.get(e.pointerId);
     this.pointers.delete(e.pointerId);
+    // (A finger of a pinch taken away is no tap of two fingers when the other lifts: that would be Undo.)
+    if (t && this.many) this.many.moved = true;
     if (this.pointers.size === 0) {
       if (this.mode === "captured" && t) this.handler.up?.(this.tp(t));
+      if (this.mode === "box") this.boxOff();
       this.mode = "idle";
       this.many = null;
+      this.slipFrom = null;
+      this.held = false;
     }
+  }
+
+  /** The box begun is called off: its frame hidden, the tool told. */
+  private boxOff(): void {
+    this.marquee.hidden = true;
+    this.handler.boxCancel?.();
   }
 
   /** What the press that began this drag of the view does by itself (see the chord above). */
   private navBase: "orbit" | "pan" | "zoom" | null = null;
   private hoverAt: ToolPointer | null = null;
   private hoverFrame = 0;
+
+  /** The view when a drag began to turn it (for a tap that slipped). */
+  private slipFrom: ReturnType<Viewport["cam"]["mark"]> | null = null;
 
   private emitTap(t: Tracked): void {
     // By when the finger came down, not when the tap is handled: the first tap

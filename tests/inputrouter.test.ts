@@ -1,0 +1,135 @@
+// Run: npx tsx tests/inputrouter.test.ts
+// The view's pointer handling (src/view/input.ts) driven by pointer events as a pen, a mouse and fingers send them:
+// a box that never ends (a pen's tap that slipped, a cancelled drag, a second finger) is called off, its frame
+// hidden; a pinch with a finger the browser took away is no two-finger tap (Undo).
+const listeners: Record<string, ((e: any) => void)[]> = {};
+const mkEl = () => ({
+  style: {} as Record<string, string>,
+  classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+  hidden: false,
+  id: "",
+  addEventListener(t: string, fn: any) {
+    (listeners[t] ??= []).push(fn);
+  },
+  setPointerCapture() {},
+  getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 }),
+});
+const g = globalThis as any;
+g.document = { createElement: () => mkEl(), body: { append() {} }, addEventListener() {}, removeEventListener() {} };
+g.window ??= globalThis;
+g.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+g.matchMedia = () => ({ matches: false, addEventListener() {} });
+g.requestAnimationFrame = (f: any) => setTimeout(f, 0);
+g.cancelAnimationFrame = () => {};
+
+const { InputRouter } = await import("../src/view/input");
+
+let failed = 0;
+const check = (name: string, ok: boolean, info = "") => {
+  if (!ok) failed++;
+  console.log(ok ? "ok  " : "FAIL", name, ok ? "" : info);
+};
+
+const canvas = mkEl();
+const cam = { orbit() {}, pan() {}, zoom() {}, mark: () => ({}), back() {}, animate: true, twist() {}, settleRoll() {} };
+const view: any = { canvas, cam, requestRender() {}, height: 600, width: 800, worldUnder: () => [0, 0, 0] };
+const fire = (type: string, e: any) =>
+  listeners[type].forEach((fn) => fn({ button: 0, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, buttons: 1, preventDefault() {}, ...e }));
+
+/** A router whose handler logs its box and tap calls; `boxing` is what a tool that keeps a box's state would hold. */
+function router() {
+  for (const k of Object.keys(listeners)) delete listeners[k];
+  const log: string[] = [];
+  const r = new InputRouter(view);
+  r.plainTaps = true;
+  const h = { boxing: false };
+  r.handler = {
+    box: (_a: any, _b: any, final: boolean) => (log.push(`box(${final})`), (h.boxing = !final)),
+    boxCancel: () => (log.push("boxCancel"), (h.boxing = false)),
+    tap: () => log.push("tap"),
+    boxByFinger: true,
+  };
+  return { r, log, h, marquee: () => (r as any).marquee.hidden as boolean };
+}
+
+// A pen's tap that slid a little (a box begun, then taken as a tap where it landed): the box is called off.
+{
+  const { log, h, marquee } = router();
+  fire("pointerdown", { pointerId: 1, pointerType: "pen", clientX: 100, clientY: 100, timeStamp: 0 });
+  fire("pointermove", { pointerId: 1, pointerType: "pen", clientX: 115, clientY: 100, timeStamp: 60 });
+  fire("pointermove", { pointerId: 1, pointerType: "pen", clientX: 118, clientY: 101, timeStamp: 80 });
+  fire("pointerup", { pointerId: 1, pointerType: "pen", clientX: 115, clientY: 100, timeStamp: 120 });
+  check("a pen's tap that slipped: a tap, and the box it began called off", log.includes("tap") && !h.boxing && marquee(), log.join(", "));
+}
+
+// A pen's tip that slid 12 px as it landed is a tap with no box begun at all; one that slid 36 px over 0.45 s (the
+// hand on its way) is still a tap; a stroke of 70 px is a box, and so is a slow one of 30 px.
+{
+  const stroke = (dx: number, ms: number) => {
+    const { log } = router();
+    fire("pointerdown", { pointerId: 1, pointerType: "pen", clientX: 100, clientY: 100, timeStamp: 0 });
+    fire("pointermove", { pointerId: 1, pointerType: "pen", clientX: 100 + dx / 2, clientY: 100, timeStamp: ms / 2 });
+    fire("pointermove", { pointerId: 1, pointerType: "pen", clientX: 100 + dx, clientY: 100, timeStamp: ms * 0.9 });
+    fire("pointerup", { pointerId: 1, pointerType: "pen", clientX: 100 + dx, clientY: 100, timeStamp: ms });
+    return log;
+  };
+  const a = stroke(12, 100);
+  check("a pen sliding 12 px: a tap, no box begun", a.join() === "tap", a.join(", "));
+  const b = stroke(36, 450);
+  check("a pen sliding 36 px in 0.45 s: still a tap", b.includes("tap") && !b.includes("box(true)"), b.join(", "));
+  const c = stroke(70, 300);
+  check("a pen's stroke of 70 px: a box", c.includes("box(true)") && !c.includes("tap"), c.join(", "));
+  const d = stroke(30, 900);
+  check("a pen's slow stroke of 30 px: a box", d.includes("box(true)") && !d.includes("tap"), d.join(", "));
+}
+
+// A mouse's box the browser cancelled: its frame hidden, the box called off.
+{
+  const { log, h, marquee } = router();
+  fire("pointerdown", { pointerId: 1, pointerType: "mouse", clientX: 100, clientY: 100, timeStamp: 0 });
+  fire("pointermove", { pointerId: 1, pointerType: "mouse", clientX: 200, clientY: 200, timeStamp: 600 });
+  fire("pointermove", { pointerId: 1, pointerType: "mouse", clientX: 210, clientY: 210, timeStamp: 700 });
+  fire("pointercancel", { pointerId: 1, pointerType: "mouse", timeStamp: 800 });
+  check("a cancelled box: frame hidden, box called off", !h.boxing && marquee(), `${log.join(", ")} hidden=${marquee()}`);
+}
+
+// A finger's box (box by finger) and a second finger comes down: a pinch, the box called off.
+{
+  const { log, h, marquee } = router();
+  fire("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 100, clientY: 100, timeStamp: 0 });
+  fire("pointermove", { pointerId: 1, pointerType: "touch", clientX: 200, clientY: 200, timeStamp: 600 });
+  fire("pointermove", { pointerId: 1, pointerType: "touch", clientX: 210, clientY: 210, timeStamp: 700 });
+  fire("pointerdown", { pointerId: 2, pointerType: "touch", clientX: 400, clientY: 300, timeStamp: 800 });
+  check("a finger's box joined by a second finger: frame hidden, box called off", !h.boxing && marquee(), `${log.join(", ")} hidden=${marquee()}`);
+}
+
+// Two fingers down, the browser cancels one, the other lifts at once: no two-finger tap (Undo).
+{
+  router();
+  const r = new InputRouter(view);
+  let taps = 0;
+  r.fingerTap = (n: number) => (taps = n);
+  r.handler = {};
+  fire("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 100, clientY: 100, timeStamp: 0 });
+  fire("pointerdown", { pointerId: 2, pointerType: "touch", clientX: 200, clientY: 100, timeStamp: 10 });
+  fire("pointercancel", { pointerId: 2, pointerType: "touch", timeStamp: 50 });
+  fire("pointerup", { pointerId: 1, pointerType: "touch", clientX: 100, clientY: 100, timeStamp: 100 });
+  check("a pinch with one finger cancelled is no two-finger tap", taps === 0, `fingerTap(${taps})`);
+}
+
+// Still a two-finger tap when both lift (Undo works).
+{
+  router();
+  const r = new InputRouter(view);
+  let taps = 0;
+  r.fingerTap = (n: number) => (taps = n);
+  r.handler = {};
+  fire("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 100, clientY: 100, timeStamp: 0 });
+  fire("pointerdown", { pointerId: 2, pointerType: "touch", clientX: 200, clientY: 100, timeStamp: 10 });
+  fire("pointerup", { pointerId: 2, pointerType: "touch", clientX: 200, clientY: 100, timeStamp: 80 });
+  fire("pointerup", { pointerId: 1, pointerType: "touch", clientX: 100, clientY: 100, timeStamp: 100 });
+  check("two fingers tapped together: a two-finger tap", taps === 2, `fingerTap(${taps})`);
+}
+
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

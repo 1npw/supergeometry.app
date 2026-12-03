@@ -18,7 +18,7 @@ import {
 import type { PlaneDef, SketchEntity, Vec2, Vec3 } from "../doc/types";
 import { toWorld } from "../geom";
 import { entityPolylines, entityPrims, evalPrim, isClosedPrim, SPLINE_PER_SPAN, splineHeightSamples, splineSpanAt, splineSpans, type Prim } from "../sketch/curves";
-import { arrangement, resolveRegion, type Arrangement, type Loop, type LoopRef, type Piece, type Region, type RegionRef } from "../sketch/regions";
+import { arrangement, resolveRegion, resolveRegions, type Arrangement, type Loop, type LoopRef, type Piece, type Region, type RegionRef } from "../sketch/regions";
 
 /**
  * Faces for the referenced regions of a sketch: regions that share a stretch of outline are one face - their
@@ -31,9 +31,10 @@ import { arrangement, resolveRegion, type Arrangement, type Loop, type LoopRef, 
  */
 export function regionFaces(entities: SketchEntity[], plane: PlaneDef, refs: RegionRef[]): Face[] {
   const arr = arrangement(entities);
-  const regions = refs.map((ref) => {
-    const r = resolveRegion(arr, ref);
-    if (!r) throw new Error("A profile it used no longer exists in its sketch");
+  // (A shape now in pieces - a new outline across it - is all its pieces: see resolveRegions.)
+  const regions = refs.flatMap((ref) => {
+    const r = resolveRegions(arr, ref);
+    if (!r.length) throw new Error("A profile it used no longer exists in its sketch");
     return r;
   });
   return outlinesOf(arr, [...new Set(regions)]).map(({ outer, holes }) => {

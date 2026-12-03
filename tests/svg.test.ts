@@ -40,6 +40,15 @@ const checks: [string, () => string][] = [
     assert.throws(() => parseSVG(`<svg><text x="0" y="10">Hi</text></svg>`), /converted to paths/);
     return "ok";
   }],
+  ["arc flags written together (minified: a10 10 0 0110 10) read as with spaces", () => {
+    const spaced = parseSVG(`<svg viewBox="0 0 100 100" width="100mm"><path d="M0 0 a10 10 0 0 1 10 10 l0 20 z"/></svg>`);
+    const packed = parseSVG(`<svg viewBox="0 0 100 100" width="100mm"><path d="M0 0a10 10 0 0110 10l0 20z"/></svg>`);
+    const comma = parseSVG(`<svg viewBox="0 0 100 100" width="100mm"><path d="M0,0a10,10,0,0,1,10,10l0,20z"/></svg>`);
+    const show = (r: ReturnType<typeof parseSVG>) => `${r.entities.map((e) => e.kind).join(",")} ${r.size.map((v) => v.toFixed(3)).join("x")}`;
+    assert.equal(show(packed), show(spaced));
+    assert.equal(show(comma), show(spaced));
+    return show(packed);
+  }],
 ];
 let failed = 0;
 for (const [name, fn] of checks) {

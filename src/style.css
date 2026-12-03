@@ -4324,11 +4324,13 @@ body.history-open #topbar {
   .menu-wrap {
     position: static;
   }
+  /* (A little in from the edge: the lists come down past Isolate, Section and Measure, which stand at the left
+     edge half way down - at the edge they covered them. Clear of the buttons at the right edge too.) */
   #file-menu,
   #more-menu {
-    left: 0;
+    left: 48px;
     top: 44px;
-    max-width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px - 48px - 56px);
   }
 }
 /* Tablets: File / More open from the top bar's left edge too (like phones), so
@@ -5391,7 +5393,64 @@ html[data-screen="phone"] .bim-card {
   right: calc(8px + var(--safe-r));
   bottom: calc(118px + var(--safe-b));
   width: auto;
-  max-height: 40vh;
+  max-height: 46vh;
+}
+/* A tablet: above the line at the bottom, which reaches under it there (two rows of it with the tablet upright) -
+   Technical Sheet and Drawings were under the card. */
+html[data-screen="tablet"] .bim-card {
+  bottom: calc(70px + var(--safe-b));
+}
+@media (orientation: portrait) {
+  html[data-screen="tablet"] .bim-card {
+    bottom: calc(118px + var(--safe-b));
+  }
+}
+/* The two halves of it are one column (the halves themselves no boxes at all)... */
+.bim-half {
+  display: contents;
+}
+/* ... but on a phone held sideways, where the screen is low and wide: side by side - the bodies left, the materials
+   right - between the bar at the top and the line at the bottom, clear of the buttons at both edges. (It was the
+   upright card, too low for what is in it: the materials ran out under it.) */
+@media (orientation: landscape) {
+  html[data-screen="phone"] .bim-card {
+    left: calc(60px + var(--safe-l));
+    right: calc(60px + var(--safe-r));
+    top: 48px;
+    bottom: auto;
+    height: calc(100vh - 160px - var(--safe-b));
+    max-height: none;
+    padding-top: 4px;
+  }
+  html[data-screen="phone"] .bim-inner {
+    flex-direction: row;
+    gap: 10px;
+  }
+  html[data-screen="phone"] .bim-half {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+  html[data-screen="phone"] .bim-left {
+    flex: 0 1 44%;
+  }
+  html[data-screen="phone"] .bim-card .bim-bodies {
+    max-height: none;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  html[data-screen="phone"] .bim-picked {
+    margin: 4px 0 0;
+    border-bottom: 0;
+  }
+  html[data-screen="phone"] .bim-card .bim-materials {
+    min-height: 0;
+  }
+  html[data-screen="phone"] .bim-head {
+    padding-top: 8px;
+  }
 }
 html[data-screen="phone"] body.bim-open #hint {
   display: none;
@@ -5458,14 +5517,84 @@ html[data-screen="phone"] body.bim-open #hint {
   display: flex;
   flex-direction: column;
 }
+/* The bodies: four rows to scroll at most (it was 30% of a card with no height of its own - no limit at all: many
+   bodies took the whole card and the materials under them were out of sight), each row one line, under a heading
+   that folds them away. */
 .bim-bodies {
-  max-height: 30%;
-  min-height: 44px;
+  position: relative;
+  max-height: 138px;
   overflow-y: auto;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  touch-action: pan-y;
+}
+.bim-bodies[hidden] {
+  display: none;
+}
+.bim-bodies .bim-body {
+  min-height: 32px;
+  flex-shrink: 0;
+}
+.bim-bodies .bim-body-text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+.bim-bodies .bim-body-name {
+  flex: 0 1 auto;
+}
+.bim-bodies .bim-body-text .bim-sub {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+html[data-screen="phone"] .bim-bodies {
+  max-height: 70px;
+}
+.bim-fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.bim-fold:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.bim-fold .bim-sub {
+  flex: 1;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bim-fold-arrow {
+  display: flex;
+  color: var(--muted);
+  transform: rotate(-90deg);
+  transition: transform 0.12s;
+}
+.bim-fold.open .bim-fold-arrow {
+  transform: none;
+}
+.bim-fold-arrow svg {
+  width: 16px;
+  height: 16px;
 }
 .bim-body,
 .bim-material-pick {
@@ -5554,7 +5683,11 @@ html[data-screen="phone"] body.bim-open #hint {
 .bim-materials {
   overflow-y: auto;
   flex: 1;
-  min-height: 80px;
+  min-height: 120px;
+  touch-action: pan-y;
+}
+html[data-screen="phone"] .bim-materials {
+  min-height: 84px;
 }
 .bim-class {
   color: var(--muted);
@@ -7769,10 +7902,10 @@ body.headset .sn-compact .sn-end-btn.sn-exit {
   html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-    gap: 7px;
+    gap: 5px;
   }
   html[data-screen="phone"] .sn-sheet .sn-group-cap {
-    margin-bottom: 8px;
+    margin-bottom: 5px;
   }
 }
 /* (A phone either way up: the guide text is not under an open list; on a screen too short for the list and the buttons
@@ -7784,15 +7917,17 @@ body.sn-crowd #right-col {
   visibility: hidden;
 }
 
-/* A phone: a list's tools are buttons a finger finds - a big picture over its name, both in the middle of the cell
-   (they were a small picture and small text at the cell's left edge). A long name runs to a second line. */
+/* A phone: a list's tools are buttons a finger finds - a picture over its name, both in the middle of the cell
+   (they were a small picture and small text at the cell's left edge). A long name runs to a second line.
+   As low as a finger still finds (40: they were 64, and a list of nine stood over a third of the screen -
+   over two thirds of it with the phone on its side). */
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word {
   align-items: center;
   justify-content: center;
-  min-height: 64px;
-  padding: 8px 6px 7px;
-  font-size: 13.5px;
-  line-height: 1.2;
+  min-height: 40px;
+  padding: 3px 3px 3px;
+  font-size: 11.5px;
+  line-height: 1.12;
   white-space: normal;
   text-align: center;
   background: rgba(255, 255, 255, 0.06);
@@ -7802,13 +7937,13 @@ html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 2px;
   width: 100%;
 }
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn-icon,
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn-icon svg {
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
 }
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn-icon {
   opacity: 1;
@@ -7817,20 +7952,31 @@ html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+/* (A tool still being tried out: its BETA mark small in the cell's other corner - under the name it made that cell,
+   and so its whole row, half as tall again.) */
+html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .beta-tag {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  margin: 0;
+  padding: 0 3px;
+  font-size: 7.5px;
+  line-height: 11px;
+}
 /* (Its "there is more under this" mark: in the cell's corner, out of the name's way.) */
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word .sn-more {
   position: absolute;
-  top: 6px;
-  right: 8px;
-  font-size: 12px;
+  top: 3px;
+  right: 6px;
+  font-size: 11px;
 }
 /* (A choice with no picture - Center, 2 Points: just its name, a little lower.) */
 html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word:not(:has(.sn-icon)):not(:has(.sn-swatch)) {
-  min-height: 50px;
-  font-size: 14px;
+  min-height: 42px;
+  font-size: 13px;
 }
 html[data-screen="phone"] .sn-sheet .sn-group-cap {
-  font-size: 11.5px;
+  font-size: 10.5px;
 }
 /* A sketch's constraints: small buttons, five across, both rows (in use, to add) in view at once - the big ones ran
    to a scroll before what could be added. */
@@ -7864,12 +8010,16 @@ html[data-screen="phone"] .sn-sheet.sn-kids.sn-small .sn-group + .sn-group {
 }
 /* (A phone on its side: the list is a card over its word - its cells as wide as a finger.) */
 @media (orientation: landscape) {
+  /* (Low and many across: the screen is short there, and wide - a list of ten is two rows, not four.) */
+  html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  }
   html[data-screen="phone"] .sn-sheet:not(.sn-typing) .sn-group-words .sn-word {
-    min-width: 88px;
-    min-height: 66px;
+    min-width: 76px;
+    min-height: 40px;
   }
   html[data-screen="phone"] .sn-sheet.sn-kids {
-    max-width: min(100%, 520px);
+    max-width: min(100%, 560px);
   }
 }
 /* A group's other tools, under the pick's own: a quieter part of the same list. */
@@ -7877,6 +8027,11 @@ html[data-screen="phone"] .sn-sheet.sn-kids.sn-small .sn-group + .sn-group {
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+/* (A phone: closer together - Create's two parts, nine tools, are all in view without a scroll.) */
+html[data-screen="phone"] .sn-sheet.sn-kids:not(.sn-small) .sn-group + .sn-group {
+  margin-top: 7px;
+  padding-top: 6px;
 }
 /* (Its buttons are as clear as the ones above: they can be used. They were drawn darker, and read as switched off.) */
 /* A phone: a passing note comes up under the top bar - along the bottom it lay on the guide text. */
@@ -7911,6 +8066,43 @@ html[data-screen="phone"] body.sentence-ui #toast {
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  /* One window for the pick: its value (a face's thickness, a line's length) at the top where it has one, the
+     buttons in a row under it, in the middle however many they are, and what More opens under them. */
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(24, 26, 30, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+.quick-actions .quick-action {
+  box-shadow: none;
+}
+/* (With a value in it, it is what is typed into: in front of the marks and labels on the model, as the box was.) */
+.quick-actions.has-value {
+  z-index: 46;
+}
+.quick-actions > .dim-widget {
+  position: static;
+  align-self: stretch;
+  justify-content: center;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0 0 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0;
+  z-index: auto;
+}
+.quick-actions > .dim-widget input {
+  border-color: rgba(61, 139, 255, 0.7);
+}
+/* (A value and no buttons yet - an extrude from a face before it is pulled: the value alone, no line under it.) */
+.quick-row:empty {
+  display: none;
+}
+.quick-actions > .dim-widget:has(+ .quick-row:empty) {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 .quick-row {
   display: flex;
@@ -7922,20 +8114,27 @@ html[data-screen="phone"] body.sentence-ui #toast {
   grid-template-columns: repeat(4, 52px);
   gap: 6px;
   justify-content: center;
-  padding: 7px;
-  border-radius: 18px;
-  background: rgba(24, 26, 30, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
-  max-height: min(46vh, 300px);
+  /* (Part of the pick's window: a line over it, and it goes down from the row.) */
+  padding: 7px 1px 1px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  /* (A phone on its side: no taller than fits between the bar at the top and the line at the bottom, under a value
+     and the row.) */
+  max-height: min(46vh, 300px, calc(100vh - 232px));
   overflow-y: auto;
   touch-action: pan-y;
 }
-/* A computer's screen: all of them in view at once - four across as everywhere, as tall as it takes (it ran to a scroll). */
-@media (pointer: fine) and (min-width: 900px) and (min-height: 640px) {
-  .quick-rest {
-    max-height: calc(100vh - 150px);
+/* A touch screen: More's card open stands in front of the pick's value box (a face's distance, an edge's radius).
+   The box is in front of the round buttons otherwise - but over the open card it covered tools, and a finger meant
+   for one of them landed in the box. */
+@media (pointer: coarse), (max-width: 720px) {
+  .quick-actions:has(.quick-rest:not([hidden])) {
+    z-index: 60;
   }
+}
+/* Any screen bigger than a phone's - a tablet's too, worked by finger: all of them in view at once, as tall as it
+   takes (it was a short card to scroll, on a tablet with room for the whole of it). */
+html:not([data-screen="phone"]) .quick-rest {
+  max-height: calc(100vh - 210px);
 }
 /* A tool used a lot (quickActions.ts counts): its rim and ground a little towards blue, the most used the most. */
 .quick-rest .quick-action.used {
@@ -7949,6 +8148,121 @@ html[data-screen="phone"] body.sentence-ui #toast {
 }
 .quick-rest[hidden] {
   display: none;
+}
+/* What a tool does, shown while the pointer rests on it (ui/toolDemo.ts): a small dark card, the picture and the
+   tool's name under it. Never in the pointer's way. */
+.tool-demo {
+  position: fixed;
+  z-index: 1200;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 6px 7px;
+  border-radius: 14px;
+  background: rgba(24, 26, 30, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  color: #e9ebef;
+  font: 600 12px system-ui, sans-serif;
+}
+/* (Whatever its layout: a phone's strip is a grid, set further down - and that rule, as strong as this one and
+   later, kept the strip on screen after it was put away: the X did nothing, a tool ended and its guide stayed.) */
+.tool-demo[hidden] {
+  display: none !important;
+}
+.tool-demo canvas {
+  display: block;
+  border-radius: 9px;
+  background: #1c1e23;
+}
+/* The guide's words for the step being shown: two lines' room, so the window does not jump as they change. */
+.tool-demo-step {
+  margin: 1px 0 0;
+  width: 208px;
+  min-height: 2.5em;
+  font: 500 11px/1.25 system-ui, sans-serif;
+  color: #b9bfca;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* The X of a tool's guide: switches the video guide off. (Not on the picture a pointer over a button brings up.) */
+.tool-demo-x {
+  display: none;
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(24, 26, 30, 0.82);
+  color: #b9bfca;
+  font: 500 17px/1 system-ui, sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.tool-demo-x:hover {
+  color: #fff;
+}
+.tool-demo.guided .tool-demo-x {
+  display: block;
+}
+/* A phone's guide: the picture small at the left, the tool's name and the words beside it - a low strip. */
+.tool-demo.side {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr;
+  column-gap: 9px;
+  row-gap: 2px;
+  align-items: start;
+  padding: 5px 9px 5px 5px;
+  border-radius: 12px;
+}
+.tool-demo.side canvas {
+  grid-row: 1 / span 2;
+  border-radius: 8px;
+}
+.tool-demo.side > span {
+  margin-top: 4px;
+  padding-right: 18px;
+}
+/* (Little room beside Undo and Redo - a list is open, the buttons at the right edge are level with it: the words
+   under the picture.) */
+.tool-demo.side.tight {
+  display: flex;
+  padding: 5px 6px 6px;
+}
+.tool-demo.side.tight > span {
+  display: none;
+}
+.tool-demo.side.tight .tool-demo-step {
+  height: calc(3 * 1.28em);
+  text-align: center;
+}
+.tool-demo.side .tool-demo-step {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.28;
+  /* (Four lines' room, always: longer words are shown a page at a time, and the strip keeps its height.) */
+  height: calc(4 * 1.28em);
+  overflow: hidden;
+  text-wrap: wrap;
+}
+
+/* Between two groups of tools under More: a grey line right across, the next group on a row of its own. */
+.quick-sep {
+  grid-column: 1 / -1;
+  height: 1px;
+  margin: 1px 4px;
+  background: rgba(255, 255, 255, 0.16);
 }
 .quick-rest .quick-action {
   border-color: rgba(255, 255, 255, 0.18);
@@ -8018,7 +8332,7 @@ html[data-screen="phone"] .quick-glyph {
 html[data-screen="phone"] .quick-rest {
   grid-template-columns: repeat(4, 52px);
   gap: 6px;
-  padding: 7px;
+  padding: 7px 1px 1px;
 }
 
 /* A list at the right edge (Settings and its pages, Display): its parts apart - a grey line over each heading but

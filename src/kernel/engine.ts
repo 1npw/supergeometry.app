@@ -63,7 +63,7 @@ import { outlineOffsetCurves, projectPolyline } from "../sketch/edit";
 import { solveFine } from "../sketch/constraints";
 import { carried } from "../sketch/follow";
 
-import { cageToShape } from "./freeform";
+import { cageToShape, thickenSheet } from "./freeform";
 import { arcSpine, carriedFrames, evenly, gentle, guideCurve, oriented, plainSpine, slideAxis, slidingSpine, smoothed } from "../freeform/connect";
 import { deepCopy, hairThin, meshVolume, openEdges, pinchedEdges, shapeValid, subShapes } from "./health";
 import { healthOf, isHealthy, repairShape } from "./repair";
@@ -2934,6 +2934,109 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       return;
     }
 
+    case "thicken": {
+      if (!(Math.abs(f.thickness) > 1e-6)) throw new Error("The thickness must be more or less than 0");
+      const oc = getOC();
+      const body = need(bodies, f.body);
+      const t = Math.abs(f.thickness);
+      const size = sizeOf(body);
+      // The faces as one sheet (one face alone too: the kernel thickens a shell).
+      const sheetOf = (faces: Face[]): unknown => {
+        const sew = new oc.BRepBuilderAPI_Sewing(Math.max(size * 1e-6, 1e-7), true, true, true, false);
+        const progress = new oc.Message_ProgressRange();
+        try {
+          for (const fc of faces) sew.Add(fc.wrapped);
+          sew.Perform(progress);
+          const made = sew.SewedShape();
+          if (made.ShapeType() === oc.TopAbs_ShapeEnum.TopAbs_SHELL) return made;
+          if (made.ShapeType() === oc.TopAbs_ShapeEnum.TopAbs_FACE) {
+            const builder = new oc.TopoDS_Builder();
+            const shell = new oc.TopoDS_Shell();
+            builder.MakeShell(shell);
+            builder.Add(shell, made);
+            builder.delete();
+            return shell;
+          }
+          throw new Error(WONT);
+        } finally {
+          sew.delete();
+          progress.delete();
+        }
+      };
+      const WONT = "That thickness doesn't fit this surface (it folds into itself, or bends tighter than that) - try a thinner one, or the other side";
+      const checked = (made: Shape3D): Shape3D => {
+        if (!shapeValid(made) || subShapes(made, "SOLID").length !== 1 || !(Math.abs(volumeOf(made)) > 1e-9)) throw new Error(WONT);
+        return made;
+      };
+      const thick = (faces: Face[], side: "up" | "down" | "both"): Shape3D => {
+        try {
+          return checked(thickenSheet(sheetOf(faces), { thickness: t, side }));
+        } catch (err) {
+          if (isFault(err)) throw err;
+          throw new Error(WONT);
+        }
+      };
+      // The faces thickened. Where they all run smoothly into each other (or there is one), as one sheet. Where
+      // some meet at a corner, the kernel's thickening of the sheet comes out short there (two faces of a block:
+      // a third less than the two slabs) - so each face its own slab, joined, and along each straight corner
+      // between flat faces the gap between the slabs filled to where their outsides meet.
+      const slab = (faces: Face[], side: "up" | "down" | "both"): Shape3D => {
+        const P = (v: { toTuple(): number[] }) => v.toTuple() as Vec3;
+        const shared: { e: Edge; a: Face; b: Face }[] = [];
+        for (let i = 0; i < faces.length; i++)
+          for (let k = i + 1; k < faces.length; k++) for (const e of faces[i].edges) if (faces[k].edges.some((x) => x.isSame(e))) shared.push({ e, a: faces[i], b: faces[k] });
+        const corner = ({ e, a, b }: { e: Edge; a: Face; b: Face }) => {
+          const at = e.pointAt(0.5);
+          return len(cross(norm(P(a.normalAt(at))), norm(P(b.normalAt(at))))) > 0.05;
+        };
+        if (faces.length === 1) return thick(faces, side);
+        // (As one sheet where that can be; faces that do not touch are a slab each, below.)
+        if (shared.length && !shared.some(corner))
+          try {
+            return thick(faces, side);
+          } catch (err) {
+            if (isFault(err)) throw err;
+          }
+        let out: Shape3D | null = null;
+        const join = (piece: Shape3D) => (out = out ? (out.fuse(piece) as Shape3D) : piece);
+        for (const fc of faces) join(thick([fc], side));
+        for (const c of shared) {
+          if (!corner(c) || c.e.geomType !== "LINE" || c.a.geomType !== "PLANE" || c.b.geomType !== "PLANE") continue;
+          const [p0, p1] = [P(c.e.startPoint), P(c.e.endPoint)];
+          const mid = c.e.pointAt(0.5);
+          for (const [way, d] of (side === "both" ? [[1, t / 2], [-1, t / 2]] : [[side === "up" ? 1 : -1, t]]) as [number, number][]) {
+            const [n1, n2] = [scale(norm(P(c.a.normalAt(mid))), way), scale(norm(P(c.b.normalAt(mid))), way)];
+            const k = 1 + dot(n1, n2);
+            if (k < 0.05) continue;
+            const q = (v: Vec3): Vec3 => add(p0, v);
+            try {
+              join(basicFaceExtrusion(makePolygon([p0, q(scale(n1, d)), q(scale(add(n1, n2), d / k)), q(scale(n2, d))]), new Vector(sub(p1, p0))) as Shape3D);
+            } catch (err) {
+              if (isFault(err)) throw err;
+            }
+          }
+        }
+        // (Slabs of faces apart are apart: sound, each of them.)
+        if (!out || !shapeValid(out) || !subShapes(out, "SOLID").length) throw new Error(WONT);
+        return out;
+      };
+      const side = f.both ? "both" : f.thickness > 0 ? "up" : "down";
+      if (!f.faces?.length) {
+        if (subShapes(body, "SOLID").length) throw new Error("This body is a solid already: tap the faces of it to thicken - or Offset Face, Shell");
+        bodies.set(f.body, slab(body.faces, side));
+        ctx.freeforms.delete(f.body);
+        return;
+      }
+      const faces = f.faces.map((r) => resolveFace(body, r));
+      const made = slab(faces.map((fc) => fc.clone()), f.thickness > 0 ? "up" : "down");
+      if (f.newBody || !subShapes(body, "SOLID").length) {
+        bodies.set(f.id, made);
+        return;
+      }
+      bodies.set(f.body, f.thickness > 0 ? (body.fuse(made) as Shape3D) : (body.cut(made) as Shape3D));
+      return;
+    }
+
     case "fillToPlane": {
       const sheet = need(bodies, f.body);
       bodies.set(f.body, fillToPlane(sheet, f.plane));
@@ -3060,7 +3163,7 @@ async function apply(f: Feature, ctx: Ctx): Promise<void> {
       }
       if (!f.edge) throw new Error("Nothing to move");
       const eb = need(bodies, f.edge.body);
-      bodies.set(f.edge.body, staysClosed(eb, moveEdge(eb, f.edge, move)));
+      bodies.set(f.edge.body, staysClosed(eb, moveEdge(eb, f.edge, move, f.scale ?? 1)));
       return;
     }
   }
@@ -3338,17 +3441,24 @@ function rotateAbout(p: Vec3, o: Vec3, a: Vec3, deg: number): Vec3 {
  * Move a straight edge: each flat face on it turns about its far side so it
  * passes through the edge's new position.
  */
-function moveEdge(body: Shape3D, ref: EdgeRef, move: (p: Vec3) => Vec3): Shape3D {
+function moveEdge(body: Shape3D, ref: EdgeRef, move: (p: Vec3) => Vec3, factor = 1): Shape3D {
   const edge = resolveEdge(body, ref);
-  if (edge.geomType !== "LINE") throw new Error("Only straight edges can be moved");
+  if (edge.geomType !== "LINE") throw new Error(factor !== 1 ? "Only straight edges can be scaled" : "Only straight edges can be moved");
+  if (!(factor > 0)) throw new Error("The scale has to be more than 0");
   const a = edge.startPoint.toTuple() as Vec3;
   const b = edge.endPoint.toTuple() as Vec3;
-  const a2 = move(a);
-  const b2 = move(b);
+  // (Scale Edge: its two ends, each as far from its middle as the scale says.)
+  const mid = scale(add(a, b), 0.5);
+  const grow = (p: Vec3): Vec3 => (factor === 1 ? p : add(mid, scale(sub(p, mid), factor)));
+  const a2 = move(grow(a));
+  const b2 = move(grow(b));
   // A body of flat faces: just the edge's two corners move; every other corner
   // stays (bending faces are split) - repeated moves don't drift or pile up.
   const poly = movePolyhedronPoints(body, [[a, a2], [b, b2]]);
   if (poly) return poly;
+  // (Longer or shorter along its own line: the two faces on it stay in their planes - there is nothing to turn. It
+  // is the faces at its ends that follow, and only a body of flat faces has those worked out.)
+  if (factor !== 1) throw new Error("Scale Edge works on bodies of flat, straight-edged faces");
   const d2 = norm(sub(b2, a2));
   const faces = body.faces.filter((g) => g.edges.some((e) => e.isSame(edge)));
   if (faces.some((g) => g.geomType !== "PLANE")) throw new Error("Only edges between flat faces can be moved");
@@ -6711,6 +6821,20 @@ function otherEnd(curve: string): string | null {
   return m ? `${m[1] ?? ""}cap:${m[2] === "1" ? 2 : 1}@${curve.slice(m[0].length)}` : null;
 }
 
+/** An end's name: "…cap:1@r:0" (the step, which end, and the sketch curve nearest its middle). */
+const CAP_NAME = /^((?:.*\|)?cap:\d)@.*$/;
+/** Edge origins with each end named by its number alone (sorted, as saved). */
+const capsLoose = (cs: string[]) => cs.map((c) => c.replace(CAP_NAME, "$1")).sort();
+/** Which end of which step each end name is: the near one (on the sketch's plane) or the far one. */
+function endsOf(cs: string[]): Map<string, "near" | "far"> {
+  const out = new Map<string, "near" | "far">();
+  for (const c of cs) {
+    const m = /^(.*\|)?cap:(\d)@/.exec(c);
+    if (m) out.set(m[1] ?? "", m[2] === "0" ? "near" : "far");
+  }
+  return out;
+}
+
 function resolveEdge(body: Shape3D, ref: EdgeRef, rounding = false): Edge {
   const size = ref.length || 1;
   // (Saved directions are of unit length; one that isn't - written by hand, or by a
@@ -6753,11 +6877,29 @@ function resolveEdge(body: Shape3D, ref: EdgeRef, rounding = false): Edge {
       same = all.filter((_, i) => isIt(i));
     }
   }
+  // An end of an extrusion is named with the sketch curve nearest its middle ("cap:1@r:2"): which curve that is
+  // changes with the sketch's proportions, or a cut across the end. Still that end: by its number alone. (A rounding
+  // of a block's top edge went to its bottom edge when the block was made wider and taller.)
+  let isOne = isIt;
+  if (origins && !same.length && curves!.some((c) => CAP_NAME.test(c))) {
+    const want = capsLoose(curves!);
+    const one = (i: number) => !!origins[i] && !seams?.[i] && sameSteps(capsLoose(origins[i]!), want);
+    const found = all.filter((_, i) => one(i));
+    if (found.length) ((same = found), (isOne = one));
+  }
   if (same.length === 1) return same[0];
+  // Nor, looked for by place, an edge of the other end of the same step: the near end's for the far end's.
+  const ends = endsOf(curves ?? []);
+  const otherSide = (i: number) => {
+    if (!ends.size || !origins?.[i]) return false;
+    const mine = endsOf(origins[i]!);
+    return [...mine].some(([k, side]) => ends.has(k) && ends.get(k) !== side);
+  };
   for (const [i, edge] of all.entries()) {
     if (steps && !sameSteps(steps[i], ref.steps!)) continue;
-    if (same.length && !isIt(i)) continue;
+    if (same.length && !isOne(i)) continue;
     if (seams?.[i]) continue;
+    if (!same.length && otherSide(i)) continue;
     const ei = table.infoOf(i);
     const align = Math.min(1, Math.abs(dot(ei.dir, refDir)));
     const like = (1 - align) * 2 + Math.abs(Math.log((ei.length + 1e-9) / (ref.length + 1e-9)));

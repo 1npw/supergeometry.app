@@ -53,4 +53,17 @@ const hand = `
 #57=STYLED_ITEM('',(#56),#20);
 `;
 check("a colour on the shape that holds two solids, and one solid's own: its own wins, the other takes the shape's", JSON.stringify(stepColours(hand)) === JSON.stringify(["#00ff00", "#ff0000"]), JSON.stringify(stepColours(hand)));
+// Reals as Open CASCADE, FreeCAD and KiCad write them: "1.E+000", "2.5E-01".
+const realsAs = (r: string, g: string, b: string) => `#10=MANIFOLD_SOLID_BREP('',#11);
+#20=STYLED_ITEM('color',(#21),#10);
+#21=PRESENTATION_STYLE_ASSIGNMENT((#22));
+#22=SURFACE_STYLE_USAGE(.BOTH.,#23);
+#23=SURFACE_SIDE_STYLE('',(#24));
+#24=SURFACE_STYLE_FILL_AREA(#25);
+#25=FILL_AREA_STYLE('',(#26));
+#26=FILL_AREA_STYLE_COLOUR('',#27);
+#27=COLOUR_RGB('',${r},${g},${b});
+`;
+const ex = [stepColours(realsAs("0.E+000", "0.E+000", "1.E+000"))[0], stepColours(realsAs("2.5E-01", "5.E-01", "1.E+000"))[0]];
+check("colours written with exponents (1.E+000)", ex[0] === "#0000ff" && ex[1] === "#4080ff", ex.join(" "));
 done();

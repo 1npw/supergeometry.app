@@ -2465,13 +2465,8 @@ export class FreeformTool implements Tool {
       this.typing.box(this.boxP, this.boxText, this.targetFor(dr, true));
     } else this.typing.hideBox();
     this.gimbal?.setHot(null);
-    if (this.placing && moved) {
-      // In place: on to editing points, edges and faces.
-      this.placing = false;
-      this.picks = [];
-      this.selectionChanged();
-      return;
-    }
+    // (Let go while putting the new shape in place: the arrows stay, to move it again. A tap on the shape is what
+    // goes on to its points, edges and faces - the arrows went at the first move, and it could not be moved twice.)
     this.placeGimbal();
     // (The line drawn again for where the drag left the points.)
     if (moved) this.panel();

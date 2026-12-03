@@ -42,6 +42,8 @@ export class BimTool implements Tool {
   private search = "";
   /** The material whose technical data is shown open. */
   private details: string | null = null;
+  /** The list of bodies folded away: a line saying how many there are, the materials with the card to themselves. */
+  private folded = document.documentElement.dataset.screen === "phone";
 
   constructor(private app: AppContext) {}
 
@@ -209,12 +211,26 @@ export class BimTool implements Tool {
     if (!card) return;
     const doc = this.app.store.doc;
     const keep = card.querySelector<HTMLElement>(".bim-materials")?.scrollTop ?? 0;
+    const keepBodies = card.querySelector<HTMLElement>(".bim-bodies")?.scrollTop ?? 0;
     card.innerHTML = "";
 
-    // ---- The bodies, each with its material and mass.
+    // ---- The bodies, each with its material and mass: a few rows to scroll, never the whole card (with many bodies
+    // the list grew until the materials under it were out of sight), and folded away by its heading.
     const bodies = this.app.view.bodyList.filter((b) => !doc.hidden.includes(b.id));
     const picked = new Set(this.picked);
+    const made = bodies.filter((b) => materialOf(doc, b.id)).length;
+    const fold = el("button", `bim-fold${this.folded ? "" : " open"}`);
+    fold.title = this.folded ? "Show the bodies" : "Hide the bodies";
+    const arrow = el("span", "bim-fold-arrow");
+    arrow.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
+    fold.append(el("span", "bim-fold-name", `Bodies (${bodies.length})`), el("span", "bim-sub", bodies.length ? `${made} of ${bodies.length} with a material` : ""), arrow);
+    fold.addEventListener("click", () => {
+      this.folded = !this.folded;
+      this.render();
+    });
+    card.append(fold);
     const list = el("div", "bim-bodies");
+    list.hidden = this.folded;
     bodies.forEach((b, i) => {
       const m = materialOf(doc, b.id);
       const p = this.props.get(b.id);
@@ -233,6 +249,10 @@ export class BimTool implements Tool {
     });
     if (!bodies.length) list.append(el("div", "bim-sub", "No bodies yet: make one, then give it a material."));
     card.append(list);
+    list.scrollTop = keepBodies;
+    // (The one picked on the model is in view in the list.)
+    const lit = list.querySelector<HTMLElement>(".bim-body.on");
+    if (lit && !this.folded && (lit.offsetTop < list.scrollTop || lit.offsetTop + lit.offsetHeight > list.scrollTop + list.clientHeight)) list.scrollTop = lit.offsetTop - 4;
 
     // ---- What's picked, and what it weighs.
     const sel = this.picked;

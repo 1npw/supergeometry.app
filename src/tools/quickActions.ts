@@ -100,7 +100,7 @@ const MORE_PLACE = new Map(MORE_ORDER.flatMap((ids, i) => ids.map((id) => [id, i
 const GROUP_OF_PLACE: number[] = MORE_GROUPS.flatMap((g, gi) => g.map(() => gi));
 /** The very last under More, in this order: how a body looks, after all that changes it. (Named in the order above,
  * a tool it did not name came after them.) */
-const LAST = ["color", "opacity"];
+const LAST = ["color", "opacity", "material"];
 
 /** A tool's place under More: by the order above; one it does not name, after them all; Color and Fade last. */
 function placeUnderMore(it: ToolItem): number {
@@ -211,7 +211,7 @@ export class QuickActions {
     // It is still under Transform on the line.)
     // (A body's own Color and Fade are there too: each a button opening its choices in the same card.)
     const choosers = kind === "body" ? ["color", "opacity"] : [];
-    const skip = new Set(["deselect", "reveal", "material", "wholePattern", ...["color", "opacity"].filter((id) => !choosers.includes(id)), ...(kind === "vertex" ? ["move"] : [])]);
+    const skip = new Set(["deselect", "reveal", "wholePattern", ...["color", "opacity"].filter((id) => !choosers.includes(id)), ...(kind === "vertex" ? ["move"] : [])]);
     const gather = (its: ToolItem[]) => {
       for (const it of its) {
         if (!it.label || it.id.startsWith("---") || skip.has(it.id) || it.disabled) continue;
@@ -532,7 +532,7 @@ export class QuickActions {
  * The quick buttons' own names, where the first word alone isn't the one wanted: an edge's Move/Rotate is Edge. (Only
  * on the round buttons - its line at the bottom, the menus and the button's tip keep the tool's whole name.)
  */
-const QUICK_NAMES: Record<string, string> = { "Move/Rotate Edge": "Edge" };
+const QUICK_NAMES: Record<string, string> = { "Move/Rotate Edge": "Edge", Material: "Materials" };
 
 /** A short name under the icon ("Move/Rotate Face" → "Move"). */
 function shortName(label: string): string {

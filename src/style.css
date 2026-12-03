@@ -5393,7 +5393,7 @@ html[data-screen="phone"] .bim-card {
   right: calc(8px + var(--safe-r));
   bottom: calc(118px + var(--safe-b));
   width: auto;
-  max-height: 40vh;
+  max-height: 46vh;
 }
 html[data-screen="phone"] body.bim-open #hint {
   display: none;
@@ -5460,14 +5460,84 @@ html[data-screen="phone"] body.bim-open #hint {
   display: flex;
   flex-direction: column;
 }
+/* The bodies: four rows to scroll at most (it was 30% of a card with no height of its own - no limit at all: many
+   bodies took the whole card and the materials under them were out of sight), each row one line, under a heading
+   that folds them away. */
 .bim-bodies {
-  max-height: 30%;
-  min-height: 44px;
+  position: relative;
+  max-height: 138px;
   overflow-y: auto;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  touch-action: pan-y;
+}
+.bim-bodies[hidden] {
+  display: none;
+}
+.bim-bodies .bim-body {
+  min-height: 32px;
+  flex-shrink: 0;
+}
+.bim-bodies .bim-body-text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+.bim-bodies .bim-body-name {
+  flex: 0 1 auto;
+}
+.bim-bodies .bim-body-text .bim-sub {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+html[data-screen="phone"] .bim-bodies {
+  max-height: 70px;
+}
+.bim-fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.bim-fold:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.bim-fold .bim-sub {
+  flex: 1;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bim-fold-arrow {
+  display: flex;
+  color: var(--muted);
+  transform: rotate(-90deg);
+  transition: transform 0.12s;
+}
+.bim-fold.open .bim-fold-arrow {
+  transform: none;
+}
+.bim-fold-arrow svg {
+  width: 16px;
+  height: 16px;
 }
 .bim-body,
 .bim-material-pick {
@@ -5556,7 +5626,11 @@ html[data-screen="phone"] body.bim-open #hint {
 .bim-materials {
   overflow-y: auto;
   flex: 1;
-  min-height: 80px;
+  min-height: 120px;
+  touch-action: pan-y;
+}
+html[data-screen="phone"] .bim-materials {
+  min-height: 84px;
 }
 .bim-class {
   color: var(--muted);

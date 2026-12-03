@@ -66,8 +66,9 @@ individual workspace colors.
 | Custom appearance | Multiple themes and independent layout preferences |
 | Project manager | Grid and detailed views, sorting and project management |
 | Model library | Import models and insert existing projects |
-| Floating project explorer | Movable and collapsible project panel |
+| Floating project explorer | Movable and collapsible panel with body selection, grouping and appearance controls |
 | History timeline | Compact parametric timeline with automatic scrolling to the latest operation |
+| Loading indicator | Theme-adaptive circular animation with native cancellation controls |
 | Native file saving | Android system file-saving interface |
 | Animated startup | Custom animated application logo |
 
@@ -133,7 +134,7 @@ Everyone is welcome to participate through:
 - Compatibility with all Android devices and styluses has not yet been established.
 - Not all import formats and CAD workflows have been independently tested in the Android edition.
 - The current development dependency tree contains a known high-severity vulnerability in node-tar through Capacitor CLI. The production npm audit reported zero known vulnerabilities at the time of preparation.
-- Full TypeScript validation remains pending.
+- TypeScript validation passes using TypeScript 6. Native TypeScript 7 validation remains pending.
 
 ## License and distribution
 

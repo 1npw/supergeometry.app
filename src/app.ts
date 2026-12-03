@@ -78,6 +78,7 @@ import { PivotButton } from "./ui/pivot";
 import { HelpPanel } from "./ui/help";
 import { icons } from "./ui/icons";
 import { comingUpdate, Updates } from "./ui/update";
+import { isAndroidUpdate, checkAndroidUpdate, androidVersion } from "./inpw/update";
 import { Offline } from "./ui/offline";
 import { Install, isInstalled, isIOS, notice } from "./ui/install";
 import { onShortPage } from "./ui/steady";
@@ -2799,6 +2800,44 @@ export class App implements AppContext {
 
   /** More → Update: asked first (it reloads the app), with the option to save a copy. */
   private async confirmReset(): Promise<void> {
+    if (isAndroidUpdate()) {
+      const result = await checkAndroidUpdate(true);
+
+      if (result.status === "available") {
+        const release = result.release;
+        const notes = el("div", "update-news");
+        const text = el("div", "", release.notes);
+        text.style.whiteSpace = "pre-wrap";
+        notes.append(text);
+
+        const choice = await this.ui.ask(
+          `Update to ${release.version}?`,
+          `Installed: ${androidVersion}. ` +
+          "Your projects stay on this device. " +
+          "Download the signed APK from our GitHub release.",
+          [{ id: "open", label: "Open release", primary: true }],
+          notes
+        );
+
+        if (choice === "open") {
+          await this.store.flush();
+          window.open(release.url, "_blank");
+        }
+      } else {
+        const message = result.status === "latest"
+          ? "You have the latest published compatible beta."
+          : result.status === "unpublished"
+            ? "First Android port — Inpw Beta 1. You are running the Android edition before its first compatible GitHub release is published."
+            : "Could not check for updates. Try again later.";
+
+        await this.ui.ask(
+          "Android updates",
+          `${androidVersion}. ${message}`,
+          [{ id: "ok", label: "OK", primary: true }]
+        );
+      }
+      return;
+    }
     // What the update brings, asked of the site first (a moment's wait at most): this page only knows the list it
     // was built with.
     const coming = await comingUpdate();

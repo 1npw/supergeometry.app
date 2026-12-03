@@ -8958,8 +8958,7 @@ html[data-appearance] .project-name:focus {
 /* Hide browser-specific menu options in Android. */
 html[data-native-android="true"] #m-fullscreen,
 html[data-native-android="true"] #m-install,
-html[data-native-android="true"] #m-offline,
-html[data-native-android="true"] #m-update {
+html[data-native-android="true"] #m-offline {
   display: none !important;
 }
 
@@ -8973,3 +8972,8 @@ html[data-appearance] #bottom-left {
   border-color: var(--line) !important;
 }
 
+
+/* Inpw: main menus above the floating explorer; guides below interactive panels. */
+html[data-inpw-layout="pro"] body #topbar { z-index: 48; }
+html[data-inpw-layout="pro"] .tool-demo { z-index: 33; background: var(--chrome-solid); color: var(--text); border-color: var(--line); }
+html[data-inpw-layout="pro"] .tool-demo-step { color: var(--text); }

@@ -5,6 +5,7 @@
 // the app's files and reloads. Your project is saved first and stays.
 
 import { el } from "./ui";
+import { isAndroidUpdate, checkAndroidUpdate } from "../inpw/update";
 import { UPDATES, type Update } from "./updates";
 
 /** What the version that is out has and this page has not: its number, and the new lines of What's new. */
@@ -82,6 +83,16 @@ export class Updates {
   /** `beforeReload` saves the project before the page is reloaded. */
   constructor(private beforeReload: () => Promise<void>) {
     // Only a built site has a build to compare (not the dev server).
+    if (isAndroidUpdate()) {
+      const due = () => {
+        if (document.visibilityState === "visible")
+          void this.check();
+      };
+      setTimeout(due, 20_000);
+      setInterval(due, 60 * 60_000);
+      document.addEventListener("visibilitychange", due);
+      return;
+    }
     if (!loadedBuild()) return;
     // A while after the start, then every ten minutes while the page is looked at, and on coming back to it if it
     // has been a while. (A tab left open out of sight asked six times an hour all day; every flick back to the
@@ -117,6 +128,20 @@ export class Updates {
 
   /** Is a newer build out? Marks More if so. Returns whether it is. */
   async check(): Promise<boolean> {
+    if (isAndroidUpdate()) {
+      const result = await checkAndroidUpdate();
+      if (result.status === "available") {
+        this.markPending();
+        return true;
+      }
+      if (result.status === "latest") {
+        document.body.classList.remove("update-pending");
+        document.getElementById("m-update")
+          ?.querySelector(".new-badge")?.remove();
+        this.markLatest();
+      }
+      return false;
+    }
     this.asked = Date.now();
     const mine = loadedBuild();
     const live = mine ? await liveBuild(mine) : null;
@@ -136,6 +161,7 @@ export class Updates {
    * workers) and reload from the site. The project is saved first.
    */
   async reset(): Promise<void> {
+    if (isAndroidUpdate()) return;
     await this.beforeReload();
     // Offline mode: the stored copy is downloaded again (the newest version), not removed.
     if (this.offline?.on && navigator.onLine) {

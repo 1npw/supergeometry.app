@@ -1,3 +1,4 @@
+import { inpwGuide, placeInpwGuide } from "../inpw/pro/guidePlacement";
 // The video guide: what a tool does, shown. The pointer resting on a tool - on the line at the bottom, in its lists,
 // on the round buttons beside a pick - brings up a small window with a few seconds of animation, a tiny part being
 // worked on by that tool; and a tool just started shows the same at the top of the screen, where the guide text used
@@ -3048,7 +3049,8 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
   // A phone: a smaller picture with its words beside it, a low strip under the top bar - the full window took a
   // quarter of the screen, over the model being worked on.
   // (A phone on its side too: short, if not narrow - the full window stood over more than half of it.)
-  const side = guide && (window.innerWidth <= 720 || window.innerHeight <= 500);
+  const pro = inpwGuide();
+  const side = pro || (guide && (window.innerWidth <= 720 || window.innerHeight <= 500));
   box.classList.toggle("side", side);
   // (In a narrow corner - a phone on its side - the picture a little smaller still, so its words have room.)
   const corner = side ? cornerRoom() : 0;
@@ -3062,7 +3064,11 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
   const step = box.children[2] as HTMLElement;
   step.textContent = "";
   box.hidden = false;
-  if (side) placeSide();
+  if (pro) {
+    box.classList.remove("tight");
+    box.style.width = `${Math.min(290, window.innerWidth - 16)}px`;
+    placeInpwGuide(box);
+  } else if (side) placeSide();
   else {
     box.classList.remove("tight");
     box.style.width = "";
@@ -3077,7 +3083,7 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
       box.style.bottom = `${Math.round(foot)}px`;
     }
   }
-  box.style.visibility = "";
+  box.style.visibility = pro && !placeInpwGuide(box) ? "hidden" : "";
   let away = false;
   let looked = 0;
   const g = canvas!.getContext("2d")!;
@@ -3120,7 +3126,11 @@ function show(d: { demo: Demo; ms: number }, name: string, place: (w: number, h:
     // open, and is back when none is. (Looked at a few times a second, not each frame.)
     // (A tablet's guide, in the middle under the bar: File's and More's lists come down there; Items and History
     // stand at the sides.)
-    if ((side || guide) && performance.now() - looked > 200) {
+    if (pro && performance.now() - looked > 200) {
+      looked = performance.now();
+      const covered = !!document.querySelector("#file-menu:not([hidden]), #more-menu:not([hidden])");
+      box!.style.visibility = !covered && placeInpwGuide(box!) ? "" : "hidden";
+    } else if (!pro && (side || guide) && performance.now() - looked > 200) {
       looked = performance.now();
       const covered = !!document.querySelector(side ? "#file-menu:not([hidden]), #more-menu:not([hidden]), #items.open, #history.open" : "#file-menu:not([hidden]), #more-menu:not([hidden])");
       if (covered !== away) box!.style.visibility = (away = covered) ? "hidden" : "";

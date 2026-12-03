@@ -1503,7 +1503,8 @@ export class Sentence {
       // number by looking at it. Enter on it as it is says "this size": a picked line's Length, entered, is that
       // line's length from now on. Its formula, if it has one, is entered with it and stays.)
       if (keep && (text !== was || entered)) {
-        const n = evaluate(text, v.kind === "int" ? "number" : v.kind);
+        // (Entered as it was shown: the size itself, not the 4 decimals it was shown to - 10.123456 stays, not 10.1235.)
+        const n = text === was && !v.expr ? v.now : evaluate(text, v.kind === "int" ? "number" : v.kind);
         if (n === null) {
           // Said as it is: a name no variable has, else what was typed.
           const names = new Set(this.host.ui.variableNames());

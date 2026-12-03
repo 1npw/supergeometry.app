@@ -62,6 +62,27 @@ function router() {
   check("a pen's tap that slipped: a tap, and the box it began called off", log.includes("tap") && !h.boxing && marquee(), log.join(", "));
 }
 
+// A pen's tip that slid 12 px as it landed is a tap with no box begun at all; one that slid 36 px over 0.45 s (the
+// hand on its way) is still a tap; a stroke of 70 px is a box, and so is a slow one of 30 px.
+{
+  const stroke = (dx: number, ms: number) => {
+    const { log } = router();
+    fire("pointerdown", { pointerId: 1, pointerType: "pen", clientX: 100, clientY: 100, timeStamp: 0 });
+    fire("pointermove", { pointerId: 1, pointerType: "pen", clientX: 100 + dx / 2, clientY: 100, timeStamp: ms / 2 });
+    fire("pointermove", { pointerId: 1, pointerType: "pen", clientX: 100 + dx, clientY: 100, timeStamp: ms * 0.9 });
+    fire("pointerup", { pointerId: 1, pointerType: "pen", clientX: 100 + dx, clientY: 100, timeStamp: ms });
+    return log;
+  };
+  const a = stroke(12, 100);
+  check("a pen sliding 12 px: a tap, no box begun", a.join() === "tap", a.join(", "));
+  const b = stroke(36, 450);
+  check("a pen sliding 36 px in 0.45 s: still a tap", b.includes("tap") && !b.includes("box(true)"), b.join(", "));
+  const c = stroke(70, 300);
+  check("a pen's stroke of 70 px: a box", c.includes("box(true)") && !c.includes("tap"), c.join(", "));
+  const d = stroke(30, 900);
+  check("a pen's slow stroke of 30 px: a box", d.includes("box(true)") && !d.includes("tap"), d.join(", "));
+}
+
 // A mouse's box the browser cancelled: its frame hidden, the box called off.
 {
   const { log, h, marquee } = router();

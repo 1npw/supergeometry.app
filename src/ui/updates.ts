@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-03",
     fixed: [
+      "A pencil's tap whose tip slides a little as it lands is a tap more surely: it has more room before it counts as a drag, and a short quick stroke that began to turn the view or draw a box is put back and taken as the tap it was.",
       "Materials: with many bodies the list of them no longer takes the whole window. It is a few rows to scroll, one line a body, under a heading that folds it away (folded on a phone), and the materials always have their room. A body picked: Materials is under More beside it, after Color and Fade.",
       "One window for what is picked, on every screen: its value at the top (a face's thickness, the distance between two faces, a sketch line's length, a circle's diameter, the angle of two lines), its round buttons in a row under it, in the middle however many they are, and More opening downward from there. Typing a thickness carries on in the same window as Extrude takes over, its Add, Cut and New body under the value.",
       "On a touch screen, More's card of the round buttons opens in front of the pick's value box (the box lay over its tools, and a finger meant for one of them landed in the box).",

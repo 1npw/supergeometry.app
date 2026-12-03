@@ -5,6 +5,7 @@
 // folders come along inside it, and so do its names, colours, hidden items and the variables its steps use.
 
 import type { Feature, ItemFolder, ProjectDoc } from "./types";
+import { keepSizes } from "./unitChange";
 
 /** An id's text made safe inside a regular expression. */
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -34,7 +35,14 @@ export interface Inserted {
  * `src`'s steps put into `doc` (changed in place). `name`: the file's name, for the group and the folder.
  * `newId`: a fresh id for a step of the given type.
  */
-export function insertProjectInto(doc: ProjectDoc, src: ProjectDoc, name: string, newId: (type: string) => string): Inserted {
+export function insertProjectInto(doc: ProjectDoc, given: ProjectDoc, name: string, newId: (type: string) => string): Inserted {
+  // (A project in another unit: its formulas' plain numbers would be read in this one's - 2 in as 2 mm. Written as
+  // they would be had its unit been changed to this one's, on a copy.)
+  let src = given;
+  if (given.units && doc.units && given.units !== doc.units) {
+    src = JSON.parse(JSON.stringify(given)) as ProjectDoc;
+    keepSizes(src, given.units, doc.units);
+  }
   const title = name.replace(/\.(super|tessel)$/i, "") || "Inserted";
   const map = new Map(src.features.map((f) => [f.id, newId(f.type)]));
   const re = <T>(v: T): T => JSON.parse(renameIn(JSON.stringify(v), map)) as T;

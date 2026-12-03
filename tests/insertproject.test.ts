@@ -59,4 +59,16 @@ check("the merged project builds: this project's block, and the inserted block a
 const changed = fileFreshBodies(mine, [...built, `${added[1].id}:2`]);
 check("a body built later for one of its steps joins the folder; the folder then stops waiting", changed && folder.items.includes(`${added[1].id}:2`) && !folder.fresh && !fileFreshBodies(mine, built));
 check("this project's own body is in no inserted folder", !mine.folders!.slice(1).some((f) => f.items.includes("base")));
+// From a project in another unit: its sizes stay (an inch project's w = 2 was read as 2 mm).
+{
+  const { resolveDoc } = await import("../src/doc/params");
+  const inch = { ...empty("inch"), units: "in" } as ProjectDoc;
+  inch.variables = [{ name: "w", expr: "2" }];
+  inch.features = [{ id: "e1", name: "Extrude 01", type: "extrude", distance: 50.8, exprs: { distance: "w" } } as unknown as Feature];
+  const into = empty("into");
+  insertProjectInto(into, inch, "inch.super", newId);
+  resolveDoc(into);
+  const d = (into.features[0] as unknown as { distance: number }).distance;
+  check("a project in inches put into one in mm keeps its sizes (2 in = 50.8 mm)", Math.abs(d - 50.8) < 1e-9 && inch.variables[0].expr === "2", { d, w: into.variables[0]?.expr });
+}
 done();

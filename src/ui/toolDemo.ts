@@ -3248,14 +3248,17 @@ if (typeof document !== "undefined") {
         if (over !== el) return;
         show(d, name, (w, h) => {
           const r = el.getBoundingClientRect();
+          // (Never over the bar at the top - the project's name, File, Items, History, More: a tablet's bar is
+          // under a button's picture held 8 px from the top.)
+          const top = Math.max(8, Math.round((where("#topbar")?.bottom ?? 0) + 8));
           const x = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
           // A button in a list opened from the line, or among the tools under More: outside the list - over it, or
           // beside it where there is no room over - so the tools around the button are not covered while one is
           // looked at.
           const list = el.closest<HTMLElement>(".sn-sheet, .quick-rest")?.getBoundingClientRect();
           if (list && list.width > 0) {
-            if (list.top - h - 10 >= 8) return [x, 0, window.innerHeight - list.top + 10];
-            const y = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2));
+            if (list.top - h - 10 >= top) return [x, 0, window.innerHeight - list.top + 10];
+            const y = Math.max(top, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2));
             if (list.right + 10 + w <= window.innerWidth - 8) return [list.right + 10, y];
             if (list.left - 10 - w >= 8) return [list.left - 10 - w, y];
             return [x, Math.min(window.innerHeight - h - 8, list.bottom + 10)];
@@ -3264,12 +3267,12 @@ if (typeof document !== "undefined") {
           // column, level with the button - not over the buttons above it.
           const col = el.closest<HTMLElement>("#left-col, #right-col")?.getBoundingClientRect();
           if (col && col.width > 0) {
-            const y = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2));
+            const y = Math.max(top, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2));
             return [col.left + col.width / 2 < window.innerWidth / 2 ? col.right + 10 : col.left - 10 - w, y];
           }
           // Over the button, or under it where there is no room; never off the screen.
           const above = r.top - h - 10;
-          return [x, above >= 8 ? above : Math.min(window.innerHeight - h - 8, r.bottom + 10)];
+          return [x, above >= top ? above : Math.min(window.innerHeight - h - 8, r.bottom + 10)];
         }, () => over === el && el.isConnected);
       }, WAIT_MS);
     },

@@ -2,7 +2,7 @@ import { shownKey } from "../ui/keymap";
 import { AssemblyTool } from "../assembly/assemblyTool";
 import { QuickActions, type QuickKind, type QuickPlace } from "./quickActions";
 import { circleAxis } from "./slots";
-import { isTouchDevice } from "../device";
+import { hoverReach, isTouchDevice } from "../device";
 import { peekSegs } from "./ghost";
 import { settings } from "../settings";
 import { BODY_COLORS, BODY_OPACITY, DEFAULT_BODY_COLOR, bodyColor } from "../doc/types";
@@ -80,13 +80,18 @@ export class SelectTool implements Tool {
   }
 
   hover(p: ToolPointer | null): void {
-    if (!p) return this.app.setHover(null);
+    // (Gone from over the model: nothing is lit, and a tap takes what is under it.)
+    if (!p) {
+      this.lastHover = null;
+      return this.app.setHover(null);
+    }
     const g = this.gimbal?.hit(p) ?? null;
     this.gimbal?.setHot(g);
     const onHandle = !!this.handle?.hit(p);
     this.handle?.setHot(onHandle);
     if (g || onHandle) {
       this.app.view.canvas.style.cursor = "grab";
+      this.lastHover = null;
       return this.app.setHover(null);
     }
     this.app.view.canvas.style.cursor = "";
@@ -108,7 +113,7 @@ export class SelectTool implements Tool {
 
   private tapHit(p: ToolPointer) {
     const h = this.lastHover;
-    if (h?.hit && Math.hypot(h.x - p.x, h.y - p.y) < 6) return h.hit;
+    if (h?.hit && Math.hypot(h.x - p.x, h.y - p.y) < hoverReach(p.type)) return h.hit;
     return this.pickAt(p);
   }
 

@@ -12,7 +12,20 @@ export const isCoarse = isHeadset || (typeof matchMedia !== "undefined" && match
  */
 export function pickTolerance(type: string): number {
   if (type === "touch") return 18;
+  // (A pencil: more than a mouse. Its tip lands a little off where it was aimed, and an edge or a corner 8 px wide
+  // was missed for the face behind it.)
+  if (type === "pen") return 13;
   return isHeadset ? 14 : 8;
+}
+
+/**
+ * How far from where something was last lit under the pointer a tap still takes exactly that (px): what is lit is
+ * what a tap gives. A pencil held over the screen lights what is under it, then lands a little to the side - and the
+ * light is drawn once a frame, so a quick hand is already past it: the tap took the face behind the edge that was
+ * lit. (It was 6 for all.)
+ */
+export function hoverReach(type: string): number {
+  return type === "pen" ? 24 : type === "touch" ? 0 : 10;
 }
 
 /**

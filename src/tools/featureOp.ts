@@ -11,7 +11,7 @@ import { DragTyping } from "./dragTyping";
 import { Ghost } from "./ghost";
 import { ADDED, BEFORE, REMOVED, bodyChange } from "./changeOutline";
 import type { BodyMesh } from "../kernel/protocol";
-import { screenClass } from "../device";
+import { hoverReach, screenClass } from "../device";
 import { smallerSize } from "../geom";
 import { arrangement, materialRegions, pointInRegion, resolveRegion, type Region } from "../sketch/regions";
 import { pointInPoly } from "../sketch/curves";
@@ -291,7 +291,10 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
 
   hover(p: ToolPointer | null): void {
     const slot = this.slots[this.active];
-    if (!p || !slot) return this.app.setHover(null);
+    if (!p || !slot) {
+      this.lastHover = null;
+      return this.app.setHover(null);
+    }
     const hit = this.app.view.pick(p.x, p.y, { edgeTolPx: p.tol, ...slot.pick });
     this.lastHover = { x: p.x, y: p.y, hit };
     this.app.setHover(hitToSel(hit));
@@ -388,7 +391,7 @@ export abstract class FeatureOp<F extends Feature> implements Tool {
   tap(p: ToolPointer): void {
     const slot = this.slots[this.active];
     const h = this.lastHover;
-    let hit = h?.hit && Math.hypot(h.x - p.x, h.y - p.y) < 6 ? h.hit : this.app.view.pick(p.x, p.y, { edgeTolPx: p.tol, ...(slot?.pick ?? {}) });
+    let hit = h?.hit && Math.hypot(h.x - p.x, h.y - p.y) < hoverReach(p.type) ? h.hit : this.app.view.pick(p.x, p.y, { edgeTolPx: p.tol, ...(slot?.pick ?? {}) });
     // Not what this step is making (its preview): what's under it. (A Fill's
     // last boundary curve, tapped once the loop closed, took the edge of the
     // surface just made on it instead.)

@@ -41,6 +41,8 @@ export interface PointerHandler {
   grab?(p: ToolPointer): boolean;
   /** Box (window) selection with mouse/pen; `final` on release. */
   box?(a: { x: number; y: number }, b: { x: number; y: number }, final: boolean, add: boolean): void;
+  /** The box begun (`box` with `final` false) ends with none: a tap that slipped, a cancelled drag, a second finger. */
+  boxCancel?(): void;
   /** A finger's drag on empty space draws the box too (instead of orbiting): a phone has no mouse to draw one. */
   boxByFinger?: boolean;
 }
@@ -174,6 +176,7 @@ export class InputRouter {
         if (this.handler.breakOff) this.handler.breakOff();
         else this.handler.up?.(this.tp(t));
       }
+      if (this.mode === "box") this.boxOff();
       this.mode = "pinch";
       this.lastPinch = this.pinchState();
       const first = [...this.pointers.values()][0];
@@ -392,7 +395,7 @@ export class InputRouter {
         this.view.cam.animate = true;
         this.view.requestRender();
       }
-      this.marquee.hidden = true;
+      if (mode === "box") this.boxOff();
       t.x = t.x0;
       t.y = t.y0;
       mode = "pending";
@@ -425,11 +428,22 @@ export class InputRouter {
     if (e.pointerType === "pen") this.penDown = false;
     const t = this.pointers.get(e.pointerId);
     this.pointers.delete(e.pointerId);
+    // (A finger of a pinch taken away is no tap of two fingers when the other lifts: that would be Undo.)
+    if (t && this.many) this.many.moved = true;
     if (this.pointers.size === 0) {
       if (this.mode === "captured" && t) this.handler.up?.(this.tp(t));
+      if (this.mode === "box") this.boxOff();
       this.mode = "idle";
       this.many = null;
+      this.slipFrom = null;
+      this.held = false;
     }
+  }
+
+  /** The box begun is called off: its frame hidden, the tool told. */
+  private boxOff(): void {
+    this.marquee.hidden = true;
+    this.handler.boxCancel?.();
   }
 
   /** What the press that began this drag of the view does by itself (see the chord above). */

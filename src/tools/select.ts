@@ -351,6 +351,14 @@ export class SelectTool implements Tool {
    * Box selection. Dragged left to right it takes what's wholly inside; right
    * to left, whatever it touches. Bodies, faces or edges (Tab while dragging).
    */
+  /** The box begun ended with none (a tap that slipped, a cancelled drag): its hint gone, the keys B, F, E, A, Tab free. */
+  boxCancel(): void {
+    if (!this.boxing) return;
+    this.boxing = false;
+    this.boxKind = "all";
+    this.app.ui.setHint(null);
+  }
+
   box(a: { x: number; y: number }, b: { x: number; y: number }, final: boolean, add: boolean): void {
     if (!final) {
       if (!this.boxing) ((this.boxing = true), this.boxHint());

@@ -61,13 +61,13 @@ individual workspace colors.
 |---|---|
 | Dedicated Android application | Dedicated Android APK |
 | Super Layout | Preserves the original SuperGeometry interface |
-| Super Pro Layout | Alternative professional CAD workspace |
+| Super Inpw | Modern, customizable CAD workspace optimized for touch and stylus |
 | S Pen integration | Dedicated stylus mode and contextual radial menus |
 | Custom appearance | Multiple themes and independent layout preferences |
 | Project manager | Grid and detailed views, sorting and project management |
 | Model library | Import models and insert existing projects |
 | Floating project explorer | Movable and collapsible project panel |
-| History timeline | Horizontal parametric history in Super Pro |
+| History timeline | Compact parametric timeline with automatic scrolling to the latest operation |
 | Native file saving | Android system file-saving interface |
 | Animated startup | Custom animated application logo |
 

@@ -445,8 +445,9 @@ export class SketchTool implements Tool {
 
   constructor(
     private app: AppContext,
-    opts: { sketchId?: string; plane?: PlaneDef; attachedTo?: FaceRef; onPlane?: string; kind?: Kind } = {},
+    opts: { sketchId?: string; plane?: PlaneDef; attachedTo?: FaceRef; onPlane?: string; kind?: Kind; through?: { p: Vec3; body: string }[] } = {},
   ) {
+    this.through = opts.through ?? null;
     this.sketchId = opts.sketchId ?? null;
     this.plane = opts.sketchId ? (app.sketchPlane(opts.sketchId) ?? null) : (opts.plane ?? null);
     this.attachedTo = opts.attachedTo;
@@ -518,6 +519,61 @@ export class SketchTool implements Tool {
 
   // ------------------------------------------------------------ lifecycle
 
+  /** Started as a 3D Sketch from corners picked on the model (see throughCorners): those corners, each with its body. */
+  private through: { p: Vec3; body: string }[] | null = null;
+
+  /**
+   * 3D Sketch begun from corners picked: one, and the line starts there; two, the line between them, going on; three
+   * or more that lie on one plane, the closed outline through them all (round their middle in turn, whatever order
+   * they were picked in) - a wireframe at once. Three or more not on one plane: 3D Sketch with nothing drawn, and
+   * said so.
+   */
+  private throughCorners(): void {
+    const all = this.through ?? [];
+    this.through = null;
+    this.startBodyDraw();
+    if (this.kind !== "bodyDraw" || !all.length) return;
+    const first = all[0];
+    this.planeFromFirst(first.p, -1, this.app.view.body(first.body));
+    if (all.length >= 3) {
+      const pts = all.map((c) => c.p);
+      const size = Math.max(1e-9, ...pts.map((q) => Math.hypot(q[0] - pts[0][0], q[1] - pts[0][1], q[2] - pts[0][2])));
+      // The plane of the first three not in line, and every one of them on it.
+      let n: Vec3 | null = null;
+      const ab = sub3(pts[1], pts[0]);
+      for (let k = 2; k < pts.length && !n; k++) {
+        const ac = sub3(pts[k], pts[0]);
+        const c: Vec3 = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
+        const m = Math.hypot(...c);
+        if (m > Math.hypot(...ab) * Math.hypot(...ac) * 0.01) n = scale3(c, 1 / m);
+      }
+      const flat = !!n && pts.every((q) => Math.abs(dot(sub3(q, pts[0]), n!)) < size * 1e-4);
+      if (!n || !flat) {
+        this.app.ui.toast(n ? "These corners are not on one plane: tap them in turn to draw the lines." : "These corners are in one line: tap points to draw from them.");
+        return this.updatePanel();
+      }
+      // Round their middle in turn: the outline, not a line crossing itself from the order they were picked in.
+      const mid: Vec3 = [0, 1, 2].map((i) => pts.reduce((s, q) => s + q[i], 0) / pts.length) as Vec3;
+      const u = scale3(sub3(pts[0], mid), 1 / Math.max(1e-12, Math.hypot(...sub3(pts[0], mid))));
+      const v: Vec3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+      const turn = (c: { p: Vec3 }) => Math.atan2(dot(sub3(c.p, mid), v), dot(sub3(c.p, mid), u));
+      const round = [...all].sort((a, b) => turn(a) - turn(b));
+      this.bd = { pts: round.map((c) => c.p), bodies: round.map((c) => c.body), ids: [], near: false };
+      this.planeThrough(this.bd.pts);
+      this.closeBodyLine();
+      return;
+    }
+    this.bd = { pts: all.map((c) => c.p), bodies: all.map((c) => c.body), ids: [], near: false };
+    this.endLit = null;
+    this.snapLit = null;
+    if (all.length === 2) {
+      for (const b of new Set(this.bd.bodies)) if (this.planeOfPiece(this.bd.pts[0], this.bd.pts[1], b)) break;
+      this.commitBodyLine();
+    }
+    this.drawBodyLine();
+    this.updatePanel();
+  }
+
   enter(): void {
     document.body.classList.remove("sketch-compact");
     // (Only flat for a view of the cube's: perspective is what to go back to. A sketch stays flat when turned.)
@@ -525,7 +581,7 @@ export class SketchTool implements Tool {
     this.app.view.cam.flatForNow = false;
     // Already looking straight at the model along an axis (Top, Front, Right, …):
     // sketch on that origin plane, facing the camera, without asking.
-    if (this.phase === "plane") {
+    if (this.phase === "plane" && !this.through) {
       const cam = this.app.view.cam;
       const d = cam.viewDir().toArray() as Vec3;
       const k = d.findIndex((x) => Math.abs(x) > 0.9999);
@@ -601,6 +657,7 @@ export class SketchTool implements Tool {
         }
       }
     }
+    if (this.through) return this.throughCorners();
     if (this.phase === "plane") this.showPlaneChoice();
     else this.beginDrawing();
   }

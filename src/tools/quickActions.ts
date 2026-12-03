@@ -50,7 +50,8 @@ export const QUICK = {
   face: ["editFreeform", "thread", "sketch", "fillet", "thicken"],
   // (Fillet first, before Chamfer. Its dot is on the edge to drag as well.)
   edge: ["fillet", "chamfer", "move", "thread", "connect"],
-  vertex: ["moveVertex", "delete"],
+  // (Move first - it is what its gimbal does - then 3D Sketch, then Delete.)
+  vertex: ["moveVertex", "sketch3d", "delete"],
   // (A body that is, or began as, a freeform: Edit Freeform first.)
   body: ["editFreeform", "fillet", "mirror"],
   profile: ["extrude", "revolve"],
@@ -541,7 +542,7 @@ export class QuickActions {
  * The quick buttons' own names, where the first word alone isn't the one wanted: an edge's Move/Rotate is Edge. (Only
  * on the round buttons - its line at the bottom, the menus and the button's tip keep the tool's whole name.)
  */
-const QUICK_NAMES: Record<string, string> = { "Move/Rotate Edge": "Edge", Material: "Materials" };
+const QUICK_NAMES: Record<string, string> = { "Move/Rotate Edge": "Edge", Material: "Materials", "3D Sketch": "3D Sketch" };
 
 /** A short name under the icon ("Move/Rotate Face" → "Move"). */
 function shortName(label: string): string {

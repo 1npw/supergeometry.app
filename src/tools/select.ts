@@ -809,6 +809,22 @@ export class SelectTool implements Tool {
         return [
           ...head,
           ...(isFreeform ? [] : [{ id: "moveVertex", label: "Move Vertex", icon: "point" as const, shortcut: "M", active: true, disabled: !pivot, run: () => pivot && this.app.setTool(new MoveFaceOp(this.app, { vertex: { body: s.body, at: pivot } })) }]),
+          // 3D Sketch from the corners picked: the line starts at one; three or more on one plane are the outline
+          // through them at once (SketchTool.throughCorners).
+          {
+            id: "sketch3d",
+            label: "3D Sketch",
+            icon: "bodyDraw",
+            beta: true,
+            run: () => {
+              const through = sel.flatMap((x) => {
+                const p = x.kind === "vertex" ? this.app.view.vertexOf(x.body, x.vertex) : undefined;
+                return x.kind === "vertex" && p ? [{ p, body: x.body }] : [];
+              });
+              this.app.setSelection([]);
+              this.app.setTool(new SketchTool(this.app, { through }));
+            },
+          },
           { id: "move", label: "Move/Rotate Body", icon: "move", run: () => this.app.setTool(new TransformOp(this.app, "move", bodies, undefined, pivot)) },
           { id: "delete", label: "Delete Vertex", icon: "trash", shortcut: "Del", run: () => this.deleteGeom(s.body, { vertices: at }) },
         ];

@@ -6,7 +6,7 @@ import { roundSig, toPlane, toWorld } from "../geom";
 import type { Arrangement, Region } from "./regions";
 import { constraintError, pointOf, pointsOf, refsOf, solve } from "./constraints";
 import { fitSpline } from "./freehand";
-import { arcFrom3, closestOnPrim, entityCorners, entityPrims, evalPrim, isClosedPrim, primSegments, samplePrim, splineHeights, splineHeightSamples, type Prim } from "./curves";
+import { arcFrom3, closestOnPrim, entityCorners, entityPrims, evalPrim, isClosedPrim, primSegments, samplePrim, SPLINE_PER_SPAN, splineHeights, splineHeightSamples, type Prim } from "./curves";
 
 export function uid(): string {
   return Math.random().toString(36).slice(2, 10);
@@ -315,8 +315,12 @@ export function pieceEntity(p: Prim, t0: number, t1: number, construction?: bool
   const at = (t: number) => evalPrim(p, isClosedPrim(p) && p.t !== "spline" ? t : Math.min(1, t > 1 ? t - 1 : t));
   if (p.t === "line") return { id: uid(), kind: "line", a: at(t0), b: at(t1), construction };
   if (p.t === "circle") return { id: uid(), kind: "arc", a: at(t0), m: at((t0 + t1) / 2), b: at(t1), construction };
-  // Ellipses and splines: keep shape as a fit spline through samples.
-  const n = 12;
+  // An ellipse: a part of it, exactly. (It was a fit spline through 13 points, 0.1 off a 20 x 4 ellipse.)
+  if (p.t === "ellipse") return { id: uid(), kind: "ellipse", center: p.c, rx: p.rx, ry: p.ry, rotation: p.rot, a0: p.a0 + p.sweep * t0, sweep: p.sweep * (t1 - t0), construction };
+  // A spline: a fit spline through samples of it - four to each span of the part kept (13 in all, a wavy spline's
+  // long piece strayed 1.6 from it).
+  const spans = p.t === "spline" ? (p.pts.length - 1) / SPLINE_PER_SPAN : 1;
+  const n = Math.max(12, Math.ceil(spans * Math.abs(t1 - t0) * 4));
   const pts = Array.from({ length: n + 1 }, (_, i) => at(t0 + ((t1 - t0) * i) / n));
   return { id: uid(), kind: "spline", points: pts, closed: false, mode: "fit", construction };
 }

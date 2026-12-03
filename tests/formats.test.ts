@@ -30,6 +30,30 @@ const bytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
   check("a slicer's 3MF: its meshes as STL, components placed, inches to mm", r.format === "stl" && n === 2 && Math.abs(p[0] - 76.2) < 1e-3 && Math.abs(p[2] - 50.8) < 1e-3, { n, p });
 }
 
+// Bambu Studio / Orca / PrusaSlicer: the main model only places an object whose mesh is in another
+// model file (3D/Objects/*.model, named by the component's p:path), whichever comes first in the zip.
+{
+  const tet = `<mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/></vertices>
+<triangles><triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="0" v2="3" v3="2"/><triangle v1="1" v2="2" v3="3"/></triangles></mesh>`;
+  const main = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p">
+<resources><object id="2" type="model"><components><component p:path="/3D/Objects/object_1.model" objectid="1" transform="1 0 0 0 1 0 0 0 1 0 0 0"/></components></object></resources>
+<build><item objectid="2" transform="1 0 0 0 1 0 0 0 1 100 100 5" printable="1"/></build></model>`;
+  const part = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model">${tet}</object></resources><build/></model>`;
+  for (const order of [["3D/3dmodel.model", "3D/Objects/object_1.model"], ["3D/Objects/object_1.model", "3D/3dmodel.model"]]) {
+    const enc = new TextEncoder();
+    const file = await bytes(await zip(order.map((name) => ({ name, data: enc.encode(name.includes("Objects") ? part : main) }))));
+    let n = 0;
+    let x = 0;
+    try {
+      const r = await read3mf(file);
+      const dv = new DataView(r.bytes.buffer, r.bytes.byteOffset);
+      n = dv.getUint32(80, true);
+      x = dv.getFloat32(84 + 12, true);
+    } catch {}
+    check(`a slicer's 3MF, mesh in its own model file (${order[0]} first): 4 triangles, placed at x 100`, n === 4 && x === 100, { n, x });
+  }
+}
+
 // GLB: a valid header, the JSON chunk, a mesh per body with its colour.
 {
   const out = glb([cube, { ...cube, name: "Glass", color: "#ffffff", opacity: 0.4 }], "Project");

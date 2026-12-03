@@ -167,6 +167,9 @@ export const icons = {
   faceFreeform: svg('<path d="M3 18l4-5h14l-4 5z"/><path d="M8.5 15.5C9.5 9 14.5 9 15.5 15.5"/><path d="M12 10V4M10 6l2-2 2 2" stroke-width="1.4"/><circle cx="12" cy="10.3" r="1.5" fill="currentColor" stroke="none"/>'),
   connect: svg('<path d="M3 6c2 1 3 3 3 6s-1 5-3 6"/><path d="M21 6c-2 1-3 3-3 6s1 5 3 6"/><path d="M6 8.5c4 1.5 8 1.5 12 0M6 15.5c4-1.5 8-1.5 12 0" stroke-dasharray="2 2" stroke-width="1.2"/><circle cx="6" cy="8.5" r="1.5" fill="currentColor" stroke="none"/><circle cx="18" cy="8.5" r="1.5" fill="currentColor" stroke="none"/><circle cx="6" cy="15.5" r="1.5" fill="currentColor" stroke="none"/><circle cx="18" cy="15.5" r="1.5" fill="currentColor" stroke="none"/>'),
   editFreeform: svg('<path d="M3 16c2.5-6 6-8 9-5.5s5 1 7-3" stroke-dasharray="2 2" stroke-width="1.2"/><path d="M3 16c3 2.5 7 3 10 .5s4-5 6-8.5"/><circle cx="3" cy="16" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="7.5" r="1.5" fill="currentColor" stroke="none"/><path d="M13.5 4.5l5 5L11 17H6v-5z" stroke-width="1.4" fill="var(--chrome, #1e2026)"/>'),
+  pasteBody: svg('<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M9 14h6m-3-3v6"/>'),
+  duplicateBody: svg('<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 5H4v12m8-3h4m-2-2v4"/>'),
+  linkedDuplicateBody: svg('<path d="m10 8 3-3a4 4 0 0 1 6 6l-3 3M14 16l-3 3a4 4 0 0 1-6-6l3-3M9 15l6-6"/>'),
   copy: svg('<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
   color: svg('<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'),
   /** A folder with an arrow out of it (steps out of their group). */

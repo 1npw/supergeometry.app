@@ -1,6 +1,6 @@
 import { initViewportMenus } from "./inpw/pro/viewportMenus";
 import { initFloatingPanel } from "./inpw/pro/floatingPanel";
-import { initProLayout } from "./inpw/pro/layout";
+import { getLayout, initProLayout } from "./inpw/pro/layout";
 import { initNavigation } from "./inpw/navigation";
 import { initAppearance } from "./ui/appearance";
 import { initInpwAbout } from "./inpw/about";
@@ -42,6 +42,11 @@ import "./inpw/pro/layout.css";
 
 initProLayout();
 
+// Fresh Pro launch: close native drawers via their existing controls.
+if (getLayout() === "pro") {
+  if (document.getElementById("history")?.classList.contains("open")) document.getElementById("history-close")?.click();
+}
+
 initFloatingPanel();
 
 import "./inpw/pro/ribbon.css";
@@ -61,3 +66,5 @@ initPenMode();
 
 import { initSplash } from "./inpw/splash";
 initSplash();
+
+import "./inpw/pro/toolbar.css";

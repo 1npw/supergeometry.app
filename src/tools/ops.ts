@@ -1801,6 +1801,11 @@ export class TransformOp extends FeatureOp<TransformFeature> {
     }
   }
 
+  /** Commit an explicit zero-displacement duplicate using the native copy path. */
+  duplicateHere(): void {
+    if (this.kind === "move" && this.feature.copy && !this.existing && this.ready()) this.done();
+  }
+
   /** A finished copy is selected, gimbal and all, so the next drag copies it again. */
   protected done(): void {
     const f = this.feature;
@@ -1820,12 +1825,26 @@ export class TransformOp extends FeatureOp<TransformFeature> {
         if (out) ((doc = out.doc), ids.set(body, out.id));
       }
     }
+    // Preserve body appearance in the same history transaction as the copy.
+    if (document.documentElement.dataset.inpwLayout === "pro") {
+      const source = this.app.store.doc;
+      const colors = { ...doc.colors }, materials = { ...doc.materials }, opacity = { ...doc.opacity };
+      for (const b of f.bodies) {
+        const target = ids.get(`${f.id}:${b}:0`) ?? `${f.id}:${b}:0`;
+        const color = source.colors?.[b], material = source.materials?.[b], fade = source.opacity?.[b];
+        if (color !== undefined) colors[target] = color;
+        if (material !== undefined) materials[target] = material;
+        if (fade !== undefined) opacity[target] = fade;
+      }
+      doc = { ...doc, colors, materials, opacity };
+    }
     this.app.store.commit((d) => {
       d.features = doc.features;
       d.names = doc.names;
       d.hidden = doc.hidden;
       if (doc.colors) d.colors = doc.colors;
       if (doc.materials) d.materials = doc.materials;
+      if (document.documentElement.dataset.inpwLayout === "pro" && doc.opacity) d.opacity = doc.opacity;
     });
     this.app.setTool(null);
     this.app.setSelection(f.bodies.map((b) => ({ kind: "body" as const, body: ids.get(`${f.id}:${b}:0`) ?? `${f.id}:${b}:0` })));

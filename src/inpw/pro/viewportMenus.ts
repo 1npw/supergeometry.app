@@ -35,7 +35,7 @@ export function initViewportMenus(): void {
     button.type = "button";
     button.className = "inpw-viewport-button";
     button.innerHTML = icon +
-      `<span>${label}</span><small>⌄</small>`;
+      `<span>${label}</span><small aria-hidden="true"></small>`;
 
     button.setAttribute("aria-expanded", "false");
 
@@ -128,8 +128,11 @@ export function initViewportMenus(): void {
     if (e.key === "Escape") close();
   });
 
+  let viewportSize = `${innerWidth}:${innerHeight}`;
   window.addEventListener("resize", () => {
-    close();
+    const next = `${innerWidth}:${innerHeight}`;
+    if (next !== viewportSize) close();
+    viewportSize = next;
     requestAnimationFrame(place);
   });
 

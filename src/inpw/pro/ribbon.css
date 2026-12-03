@@ -93,3 +93,18 @@ html[data-inpw-layout="pro"] #sentence .sn-sheet {
     right: calc(8px + var(--safe-r, 0px)) !important;
   }
 }
+
+/* Reserve the native 143px navigation cube plus margins on tablets. */
+@media (min-width: 721px) {
+  html[data-inpw-layout="pro"] body #sentence {
+    right: calc(164px + var(--safe-r, 0px)) !important;
+  }
+}
+/* Keep the native busy/Stop controls clear of the ribbon and history. */
+html[data-inpw-layout="pro"] body #busy {
+  top: auto !important;
+  bottom: calc(76px + var(--safe-b, 0px)) !important;
+}
+html[data-inpw-layout="pro"] body:has(#history.open) #busy {
+  bottom: calc(35dvh + 20px + var(--safe-b, 0px)) !important;
+}

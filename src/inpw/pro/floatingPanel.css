@@ -80,3 +80,17 @@ html[data-inpw-layout="pro"]
   overflow: hidden !important;
 }
 
+
+#inpw-items-resize { display: none; }
+html[data-inpw-layout="pro"] body #items {
+  width: var(--inpw-panel-width, 300px) !important;
+  height: var(--inpw-panel-size, auto) !important;
+  overflow: hidden;
+}
+html[data-inpw-layout="pro"] #items #items-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+html[data-inpw-layout="pro"] #items:not(.inpw-collapsed) #inpw-items-resize {
+  display: block; align-self: flex-end; flex: none; width: 36px; height: 28px;
+  border: 0; background: var(--chrome-solid); color: var(--muted);
+  cursor: nwse-resize; touch-action: none; user-select: none;
+}
+html[data-inpw-layout="pro"] body #items.inpw-collapsed { height: auto !important; }

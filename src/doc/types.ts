@@ -1082,6 +1082,8 @@ export interface ProjectDoc {
   names: Record<string, string>;
   /** Items folders: any bodies / sketches / planes / images, grouped. */
   folders?: ItemFolder[];
+  /** Inpw: visual ordering of loose bodies only; never feature order. */
+  inpwBodyOrder?: string[];
   /** History groups: runs of steps next to each other, shown folded under one name. */
   historyGroups?: HistoryGroup[];
   /** Body colours (by body id), "#rrggbb"; missing = the default grey. */

@@ -547,7 +547,10 @@ export class Sentence {
         }
       };
       for (const g of main) walk([g], g.id);
-      for (const it of items) put(GROUP_OF[it.id] ?? where.get(ALIAS[it.id] ?? it.id) ?? "own", it);
+      for (const it of items) {
+        const appearance = document.documentElement.dataset.inpwLayout === "pro" && ["color", "material", "opacity"].includes(it.id);
+        put(appearance ? "modify" : GROUP_OF[it.id] ?? where.get(ALIAS[it.id] ?? it.id) ?? "own", it);
+      }
       subject = { key: "s-pick", kind: "subject", label: name, lets: true, run: () => des?.run?.() };
       // What it has no use for, and what those need instead: said, never offered.
       others = [];
@@ -1189,8 +1192,14 @@ export class Sentence {
 
     const convert = (w: Word): RadialItem => {
       const item: RadialItem = {
-        label: w.label,
+        label: w.cap || w.label || "Select",
+        detail: w.cap && w.label && w.cap !== w.label
+          ? w.label
+          : undefined,
         icon: w.icon ? icons[w.icon] : undefined,
+        glyph: w.glyph,
+        active: !!w.on,
+        pending: !!w.blank,
         disabled: !!w.soon || !!w.off
       };
 
@@ -1234,6 +1243,7 @@ export class Sentence {
     if (b.done) {
       items.push({
         label: b.done.label,
+        icon: icons.check,
         action: () => this.finish(b.done!.run)
       });
     }
@@ -1241,6 +1251,7 @@ export class Sentence {
     if (b.cancel) {
       items.push({
         label: b.cancel.label,
+        icon: icons.close,
         action: () => this.finish(b.cancel!.run)
       });
     }
@@ -1248,6 +1259,7 @@ export class Sentence {
     if (b.exit) {
       items.push({
         label: b.exit.label,
+        icon: icons.close,
         action: () => this.finish(b.exit!.run)
       });
     }

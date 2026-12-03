@@ -28,8 +28,16 @@ export function initFloatingPanel(): void {
 
   header.append(grip, title, reset, collapse);
   panel.prepend(header);
+  const resize = document.createElement("button");
+  resize.type = "button";
+  resize.id = "inpw-items-resize";
+  resize.title = "Drag to resize explorer";
+  resize.setAttribute("aria-label", resize.title);
+  resize.textContent = "◢";
+  panel.append(resize);
 
-  let collapsed = false;
+  let collapsed = true;
+  let dimensions: { width: number; height: number } | null = null;
   let position: { x: number; y: number } | null = null;
 
   function key(): string {
@@ -40,7 +48,7 @@ export function initFloatingPanel(): void {
 
   function load(): void {
     position = null;
-    collapsed = false;
+    dimensions = null;
 
     try {
       const saved = JSON.parse(
@@ -49,7 +57,7 @@ export function initFloatingPanel(): void {
 
       if (saved) {
         position = saved.position;
-        collapsed = !!saved.collapsed;
+        if (Number.isFinite(saved.dimensions?.width) && Number.isFinite(saved.dimensions?.height)) dimensions = saved.dimensions;
       }
     } catch {}
   }
@@ -57,7 +65,7 @@ export function initFloatingPanel(): void {
   function save(): void {
     try {
       localStorage.setItem(key(), JSON.stringify({
-        position, collapsed
+        position, dimensions
       }));
     } catch {}
   }
@@ -99,6 +107,8 @@ export function initFloatingPanel(): void {
       panel.style.removeProperty("--inpw-panel-x");
       panel.style.removeProperty("--inpw-panel-y");
       panel.style.removeProperty("--inpw-panel-height");
+      panel.style.removeProperty("--inpw-panel-width");
+      panel.style.removeProperty("--inpw-panel-size");
       panel.classList.remove("inpw-collapsed");
       return;
     }
@@ -111,9 +121,11 @@ export function initFloatingPanel(): void {
 
     const top = minimumTop();
 
+    const width = Math.min(Math.max(220, dimensions?.width ?? 300), Math.max(100, window.innerWidth - 16));
+    panel.style.setProperty("--inpw-panel-width", `${width}px`);
     const x = Math.max(8, Math.min(
       position?.x ?? 8,
-      window.innerWidth - panel.offsetWidth - 8
+      window.innerWidth - width - 8
     ));
 
     const y = Math.max(top, Math.min(
@@ -124,10 +136,9 @@ export function initFloatingPanel(): void {
     panel.style.setProperty("--inpw-panel-x", `${x}px`);
     panel.style.setProperty("--inpw-panel-y", `${y}px`);
 
-    panel.style.setProperty(
-      "--inpw-panel-height",
-      `${Math.max(60, window.innerHeight - y - 85)}px`
-    );
+    const available = Math.max(60, window.innerHeight - y - 85);
+    panel.style.setProperty("--inpw-panel-height", `${available}px`);
+    panel.style.setProperty("--inpw-panel-size", dimensions ? `${Math.min(available, Math.max(120, dimensions.height))}px` : "auto");
   }
 
   collapse.addEventListener("click", () => {
@@ -138,6 +149,7 @@ export function initFloatingPanel(): void {
 
   reset.addEventListener("click", () => {
     position = null;
+    dimensions = null;
     place();
     save();
   });
@@ -194,6 +206,25 @@ export function initFloatingPanel(): void {
   header.addEventListener("pointercancel", finish);
   header.addEventListener("lostpointercapture", finish);
 
+  let sizing: { id: number; x: number; y: number; width: number; height: number } | null = null;
+  resize.addEventListener("pointerdown", e => {
+    if (getLayout() !== "pro" || e.button !== 0) return;
+    const rect = panel.getBoundingClientRect();
+    sizing = { id: e.pointerId, x: e.clientX, y: e.clientY, width: rect.width, height: rect.height };
+    resize.setPointerCapture(e.pointerId);
+    e.preventDefault(); e.stopPropagation();
+  });
+  resize.addEventListener("pointermove", e => {
+    if (!sizing || sizing.id !== e.pointerId) return;
+    const rect = panel.getBoundingClientRect();
+    dimensions = { width: Math.min(Math.max(220, sizing.width + e.clientX - sizing.x), window.innerWidth - rect.left - 8), height: Math.max(120, sizing.height + e.clientY - sizing.y) };
+    place(); e.preventDefault(); e.stopPropagation();
+  });
+  const finishSize = () => { if (sizing) { sizing = null; save(); } };
+  resize.addEventListener("pointerup", finishSize);
+  resize.addEventListener("pointercancel", finishSize);
+  resize.addEventListener("lostpointercapture", finishSize);
+
   let orientation = key();
 
   window.addEventListener("resize", () => {
@@ -227,5 +258,9 @@ export function initFloatingPanel(): void {
   });
 
   load();
+  // Keep the native panel open so its custom collapsed header remains reachable.
+  if (getLayout() === "pro" && !panel.classList.contains("open")) {
+    document.getElementById("items-btn")?.click();
+  }
   place();
 }

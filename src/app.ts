@@ -60,6 +60,7 @@ import { isLoop, loopParent } from "./sketch/loopPlanes";
 import { builtFor, builtKey, keepBuilt } from "./doc/built";
 import { setupRightColumn } from "./ui/panels";
 import type { ToolItem } from "./ui/ui";
+import { copyMode } from "./tools/copyToggle";
 import { el, isExpression, UI } from "./ui/ui";
 import { Timelapse } from "./ui/timelapse";
 import { fileFreshBodies } from "./doc/insertProject";
@@ -417,7 +418,7 @@ export class App implements AppContext {
     this.showPose();
     this.refreshHighlights();
     // Selected bodies, planes, axes and images light up in Items too.
-    this.items?.markSelected(sel.flatMap((s) => (s.kind === "body" ? [s.body] : s.kind === "plane" || s.kind === "axis" || s.kind === "image" ? [s.id] : [])));
+    this.items?.markSelected(sel.flatMap((s) => ((s.kind === "body" || (document.documentElement.dataset.inpwLayout === "pro" && (s.kind === "face" || s.kind === "edge" || s.kind === "vertex"))) ? [s.body] : s.kind === "plane" || s.kind === "axis" || s.kind === "image" ? [s.id] : [])));
     if (this.tool === this.selectTool) this.selectTool.refresh();
   }
 
@@ -1761,6 +1762,59 @@ export class App implements AppContext {
     return !this.result?.bodies.length && this.view.profileCount > 0;
   }
 
+  private bodyClipboard: { project: string | null; bodies: string[] } | null = null;
+
+  private proClipboard(): boolean {
+    return document.documentElement.dataset.inpwLayout === "pro" && this.tool === this.selectTool;
+  }
+
+  private selectedClipboardBodies(): string[] {
+    if (!this.selection.length || this.selection.some(s => s.kind !== "body")) return [];
+    return bodiesOf(this.selection).filter(id => !!this.view.body(id));
+  }
+
+  private clipboardBodies(): string[] {
+    const c = this.bodyClipboard;
+    return c && c.project === this.projectId && c.bodies.every(id => !!this.view.body(id)) ? [...c.bodies] : [];
+  }
+
+  private copyBodies(): void {
+    if (!this.proClipboard()) return;
+    const bodies = this.selectedClipboardBodies();
+    if (!bodies.length) return;
+    this.bodyClipboard = { project: this.projectId, bodies: [...bodies] };
+    this.selectTool.refresh();
+    this.ui.toast(`${bodies.length} ${bodies.length === 1 ? "body" : "bodies"} copied`);
+  }
+
+  private startBodyCopy(bodies: string[], linked: boolean, immediate: boolean): void {
+    if (!this.proClipboard() || !bodies.length || bodies.some(id => !this.view.body(id))) return;
+    if (this.regenerating) return this.ui.toast("Wait for the model to finish building");
+    const previous = copyMode.on;
+    copyMode.on = true;
+    const op = new TransformOp(this, "move", [...bodies], undefined, undefined, true);
+    if (linked) op.feature.link = true;
+    else delete op.feature.link;
+    this.setTool(op);
+    if (immediate) {
+      copyMode.on = previous;
+      op.duplicateHere();
+    }
+  }
+
+  clipboardTools(): ToolItem[] {
+    if (!this.proClipboard()) return [];
+    const bodies = this.selectedClipboardBodies();
+    const items: ToolItem[] = [];
+    if (bodies.length) items.push({ id: "copyBody", label: "Copy", icon: "copy", shortcut: "Ctrl+C", run: () => this.copyBodies() });
+    if (this.clipboardBodies().length) items.push({ id: "pasteBody", label: "Paste", icon: "pasteBody", shortcut: "Ctrl+V", run: () => this.startBodyCopy(this.clipboardBodies(), false, false) });
+    if (bodies.length) items.push(
+      { id: "duplicateBody", label: "Duplicate", icon: "duplicateBody", shortcut: "Ctrl+D", run: () => this.startBodyCopy(this.selectedClipboardBodies(), false, true) },
+      { id: "linkedDuplicateBody", label: "Linked Duplicate", icon: "linkedDuplicateBody", run: () => this.startBodyCopy(this.selectedClipboardBodies(), true, true) },
+    );
+    return items;
+  }
+
   mainTools(): ToolItem[] {
     // (Marked: it asks for a pick after it is tapped. The sentence bar leaves those out - there the pick comes first.)
     const wait = (label: string, accepts: Sel["kind"][], run: () => void) =>
@@ -1862,6 +1916,7 @@ export class App implements AppContext {
         label: "Transform",
         icon: "transform",
         children: [
+          ...this.clipboardTools(),
           // Moved: freely, along a line, round an axis.
           {
             id: "moveKinds",
@@ -2061,6 +2116,15 @@ export class App implements AppContext {
     }
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
+    if (mod && !e.shiftKey && !e.altKey && !this.input.dragging && this.proClipboard()) {
+      const id = ({ c: "copyBody", v: "pasteBody", d: "duplicateBody" } as Record<string, string>)[k];
+      const action = this.clipboardTools().find(it => it.id === id);
+      if (action?.run) {
+        e.preventDefault();
+        if (!e.repeat) action.run();
+        return;
+      }
+    }
     if (mod && k === "z") {
       e.preventDefault();
       if (e.shiftKey) this.redo();
@@ -2761,7 +2825,7 @@ export class App implements AppContext {
 
   private timelineObserver: MutationObserver | null = null;
 
-  private restoreProTimeline(): void {
+  private restoreProTimeline(startup = false): void {
     this.timelineObserver?.disconnect();
 
     const id = this.projectId;
@@ -2777,7 +2841,7 @@ export class App implements AppContext {
         open = localStorage.getItem(key) !== "closed";
       } catch {}
 
-      this.ui.toggleHistory(open);
+      this.ui.toggleHistory(startup ? false : open);
     }
 
     this.timelineObserver = new MutationObserver(() => {
@@ -2806,8 +2870,9 @@ export class App implements AppContext {
       id = newProjectId();
       await setCurrentProject(id);
     }
+    this.bodyClipboard = null;
     this.projectId = id;
-    this.restoreProTimeline();
+    this.restoreProTimeline(true);
 
     // (The first build was asked for before the project was known: shown as last built now, while the engine loads.)
     if (!this.builtOnce) void this.showKept(this.store.doc.features);
@@ -2862,6 +2927,7 @@ export class App implements AppContext {
     const kept = (await libraryEntries()).some((e) => e.id === id);
     await setCurrentProject(id);
     // The id and the document change together: an autosave due meanwhile went to the old project.
+    this.bodyClipboard = null;
     this.projectId = id;
     this.restoreProTimeline();
 

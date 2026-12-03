@@ -237,7 +237,7 @@ export class UI {
     $("#history-close").addEventListener("click", () => this.toggleHistory(false));
     document.addEventListener("pointerdown", (e) => {
       const t = e.target as HTMLElement;
-      if (!t.closest("#flyout, #toolbar, #bottom-left")) this.closeFlyout();
+      if (!t.closest("#flyout, #toolbar, #bottom-left, .inpw-body-appearance")) this.closeFlyout();
     });
     // History opens by default everywhere (on phones it floats and can be closed).
     this.toggleHistory(true);
@@ -568,6 +568,17 @@ export class UI {
   /** Back-compat: the context list now lives in the main column. */
   setContext(_items: ToolItem[]): void {}
 
+  openExplorerAppearance(items: ToolItem[], rect: DOMRect): void {
+    this.closeFlyout();
+    const row = (it: ToolItem): MenuRow => ({
+      label: it.label + (it.sub ? ` · ${it.sub}` : ""),
+      checked: it.active, disabled: it.disabled,
+      run: () => { void it.run?.(); },
+      ...(it.children?.length ? { kids: it.children.map(row) } : {}),
+    });
+    this.menu(rect.left, rect.bottom + 4, items.map(row));
+  }
+
   private openFlyout(item: ToolItem, anchor: HTMLElement): void {
     if (this.flyoutOwner === item.id) return this.closeFlyout();
     this.flyoutOwner = item.id;
@@ -582,7 +593,7 @@ export class UI {
     // Inpw Pro: open tools underneath the ribbon.
     if (
       document.documentElement.dataset.inpwLayout === "pro"
-      && anchor.closest("#toolbar, #flyout")
+      && anchor.closest("#toolbar, #flyout, .inpw-body-appearance")
     ) {
       const rect = anchor.getBoundingClientRect();
       const ribbon = this.toolbar.getBoundingClientRect();
@@ -657,6 +668,12 @@ export class UI {
       b.dataset.dynamic = "1";
       (b as HTMLButtonElement & { refresh?: () => void }).refresh = () => (l.textContent = label());
       (b as HTMLButtonElement & { refresh?: () => void }).refresh!();
+    }
+    if (!label) {
+      const l = document.createElement("span");
+      l.className = "right-label inpw-right-fallback";
+      l.textContent = id === "constraints" ? "Constraints" : title.split(" (")[0];
+      b.append(l);
     }
     b.addEventListener("click", () => {
       // Popovers stay open until their button is clicked again.

@@ -1,6 +1,8 @@
 // Items panel: every body, sketch, plane, axis and image, with visibility
 // toggles - plus folders (at the bottom) to group any of them.
 
+import { appearanceRow, dragHandle, moveItem, orderedBodies, bodySteps, shiftBody } from "../inpw/pro/explorer";
+import { getLayout } from "../inpw/pro/layout";
 import type { DocStore } from "../doc/store";
 import type { Feature, ItemFolder } from "../doc/types";
 import type { RegenResult } from "../kernel/protocol";
@@ -9,7 +11,10 @@ import { el, twoTap } from "./ui";
 
 export interface ItemsHandlers {
   selectBody(id: string): void;
+  selectBodies?(ids: string[]): void;
+  appearance?(id: string, anchor: HTMLElement): void;
   editSketch(id: string): void;
+  editStep?(id: string): void;
   selectPlane(id: string): void;
   selectImage(id: string): void;
   deleteBody(id: string): void;
@@ -51,6 +56,7 @@ export class ItemsPanel {
     document.getElementById("items-btn")!.addEventListener("click", () => this.toggle());
     document.getElementById("items-close")!.innerHTML = icons.close;
     document.getElementById("items-close")!.addEventListener("click", () => this.toggle(false));
+    window.addEventListener("inpw-layout", () => this.render(this.last));
     const pick = document.getElementById("items-pick")!;
     pick.addEventListener("click", () => {
       // Ticks made with Ctrl/Shift+click (Select off): Select clears them.
@@ -93,9 +99,10 @@ export class ItemsPanel {
     // click that's in progress would swallow that click).
     const d = this.store.doc;
     const sig = JSON.stringify([
+      getLayout(), d.colors, d.opacity, d.materials, d.customMaterials, d.inpwBodyOrder,
       d.hidden, d.names, d.folders, this.h.isolated(), [...this.checked], this.picking, this.moving, [...this.collapsed], [...this.selectedIds], this.used,
       result?.bodies.map((b) => [b.id, b.name]),
-      d.features.filter((f) => ["sketch", "plane", "axis", "image"].includes(f.type)).map((f) => [f.id, f.name, f.type]),
+      getLayout() === "pro" ? d.features : d.features.filter((f) => ["sketch", "plane", "axis", "image"].includes(f.type)).map((f) => [f.id, f.name, f.type]),
     ]);
     if (sig === this.shown) return;
     this.shown = sig;
@@ -106,7 +113,19 @@ export class ItemsPanel {
     const section = (title: string) => this.list.append(el("li", "items-heading", title));
 
     // Everything there is, by kind.
-    const bodies = result?.bodies ?? [];
+    const pro = getLayout() === "pro";
+    const bodies = pro ? orderedBodies(result?.bodies ?? [], d.inpwBodyOrder) : result?.bodies ?? [];
+    if (pro) {
+      const bar = el("li", "inpw-explorer-actions");
+      const add = el("button", "text-btn small", "+ Group");
+      add.addEventListener("click", async () => {
+        const doc = this.store.doc;
+        const name = await this.h.askName("New group", `Group ${this.folders.length + 1}`);
+        if (!name || this.store.doc !== doc) return;
+        this.store.commit(d => { d.folders = [...(d.folders ?? []), { id: `folder-${crypto.randomUUID()}`, name, items: [] }]; });
+      });
+      bar.append(add); this.list.append(bar);
+    }
     const names = this.store.doc.names ?? {};
     const feats = this.store.doc.features;
     const of = <T extends Feature["type"]>(t: T) => feats.filter((f) => f.type === t);
@@ -132,16 +151,18 @@ export class ItemsPanel {
         this.render(this.last);
       });
       li.append(b);
+      if (pro && title === "Bodies") li.dataset.inpwDrop = "root";
       this.list.append(li);
       return !this.collapsed.has(key);
     };
-    for (const [title, list] of Object.entries(rows)) {
+    const drawCategory = (title: string, list: Row[]) => {
       const loose = list.filter((r) => !inFolder.has(r.id));
-      if (title !== "Bodies" && !loose.length) continue;
-      if (!category(title, loose.length)) continue;
+      if (title !== "Bodies" && !loose.length) return;
+      if (!category(title, loose.length)) return;
       if (!loose.length) this.list.append(el("li", "items-empty", bodies.length ? "All in folders" : "No bodies yet"));
       for (const r of loose) this.row(r, hidden, 0);
-    }
+    };
+    for (const [title, list] of Object.entries(rows)) if (!pro || title !== "Sketches") drawCategory(title, list);
 
     // Folders last, each with its subfolders and then what it holds.
     const ids = new Set(this.folders.map((f) => f.id));
@@ -161,9 +182,15 @@ export class ItemsPanel {
       for (const s of subs(f)) drawFolder(s, depth + 1, seen);
       for (const r of rowsOf(f)) this.row(r, hidden, depth + 1);
     };
-    if (top.length) section(`Folders (${top.length})`);
+    let showFolders = true;
+    if (top.length) {
+      if (pro) showFolders = category("Folders", top.length);
+      else section(`Folders (${top.length})`);
+      if (pro) (this.list.lastElementChild as HTMLElement).dataset.inpwDrop = "root";
+    }
     const drawn = new Set<string>();
-    for (const f of top) drawFolder(f, 0, drawn);
+    if (showFolders) for (const f of top) drawFolder(f, 0, drawn);
+    if (pro) drawCategory("Sketches", rows.Sketches);
 
     // Grouping bar: for the ticked items - or, nothing ticked, for two or more selected ones (rows lit by plain
     // clicks look the same as ticked ones, and offered nothing). Once used, not again for the same selection.
@@ -251,7 +278,38 @@ export class ItemsPanel {
     li.dataset.id = r.id;
     li.classList.toggle("selected", this.selectedIds.has(r.id));
     li.classList.toggle("flash", this.revealed.has(r.id));
+    if (getLayout() === "pro" && r.isBody) {
+      li.dataset.inpwDrop = "body";
+      li.prepend(dragHandle(r.id, this.list, (target, id) => this.store.commit(d => moveItem(d, id, target, this.last?.bodies.map(b => b.id) ?? []))));
+    }
     this.list.append(li);
+    if (getLayout() === "pro" && r.isBody) {
+      const appearance = appearanceRow(this.store.doc, r.id, depth, anchor => this.h.appearance?.(r.id, anchor));
+
+      this.list.append(appearance);
+      const controls = el("li", "inpw-explorer-detail");
+      controls.style.paddingLeft = `${26 + depth * 18}px`;
+      const key = `body-details:${r.id}`;
+      const toggle = el("button", "text-btn small", `${this.collapsed.has(key) ? "▸" : "▾"} Features`);
+      toggle.addEventListener("click", () => { if (this.collapsed.has(key)) this.collapsed.delete(key); else this.collapsed.add(key); this.render(this.last); });
+      controls.append(toggle);
+      for (const [delta, label] of [[-1,"↑"],[1,"↓"]] as const) {
+        const b = el("button", "text-btn small", label); b.title = delta < 0 ? "Move body up" : "Move body down";
+        b.addEventListener("click", () => this.store.commit(d => shiftBody(d,r.id,delta,this.last?.bodies.map(b => b.id) ?? [])));
+        controls.append(b);
+      }
+      this.list.append(controls);
+      if (!this.collapsed.has(key)) for (const {feature, sketches} of bodySteps(this.store.doc.features,r.id)) {
+        const line = el("li", "inpw-explorer-detail"); line.style.paddingLeft = `${36 + depth * 18}px`;
+        const params = Object.entries(feature).filter(([k,v]) => ["distance","radius","angle","thickness","diameter","depth","factor"].includes(k) && typeof v === "number").map(([k,v]) => `${k}: ${v}`).join(" · ");
+        const b = el("button", "inpw-feature-link", `${feature.name}${params ? " · " + params : ""}`);
+        b.addEventListener("click", () => this.h.editStep?.(feature.id)); line.append(b); this.list.append(line);
+        for (const sketch of sketches) {
+          const row = el("li", "inpw-explorer-detail"); row.style.paddingLeft = `${48 + depth * 18}px`;
+          const link = el("button", "inpw-feature-link", `↳ ${sketch.name}`); link.addEventListener("click", () => this.h.editSketch(sketch.id)); row.append(link); this.list.append(row);
+        }
+      }
+    }
   }
 
   /**
@@ -315,6 +373,27 @@ export class ItemsPanel {
     const next = new Set(ids);
     if (next.size === this.selectedIds.size && ids.every((id) => this.selectedIds.has(id))) return;
     this.selectedIds = next;
+    if (getLayout() === "pro") {
+      const bodyIds = new Set(this.last?.bodies.map(b => b.id) ?? []);
+      const selectedBodies = [...next].filter(id => bodyIds.has(id));
+      if (selectedBodies.length) {
+        this.collapsed.delete("cat:Bodies");
+        const folders = new Map(this.folders.map(f => [f.id, f]));
+        for (const f of this.folders) {
+          if (!f.items.some(id => selectedBodies.includes(id))) continue;
+          this.collapsed.delete("cat:Folders");
+          const seen = new Set<string>();
+          for (let g: ItemFolder | undefined = f; g && !seen.has(g.id); g = g.parent ? folders.get(g.parent) : undefined) {
+            seen.add(g.id);
+            this.collapsed.delete(g.id);
+          }
+        }
+      }
+      this.render(this.last);
+      const first = [...this.list.querySelectorAll<HTMLElement>("li[data-id]")].find(li => next.has(li.dataset.id!));
+      if (first && this.list.getClientRects().length) first.scrollIntoView({ block: "nearest", inline: "nearest" });
+      return;
+    }
     let first: HTMLElement | null = null;
     for (const li of this.list.querySelectorAll<HTMLElement>("li[data-id]")) {
       const on = next.has(li.dataset.id!);
@@ -380,6 +459,27 @@ export class ItemsPanel {
       }),
     );
     li.append(eye, label, ren, del);
+    if (getLayout() === "pro") {
+      li.dataset.inpwDrop = "folder"; li.dataset.inpwFolder = f.id; li.dataset.id = f.id;
+      li.prepend(dragHandle(f.id, this.list, (target, id) => this.store.commit(d => moveItem(d, id, target, this.last?.bodies.map(b => b.id) ?? [])), true, target => {
+        if (target.kind === "root") return true;
+        if (target.kind !== "folder") return false;
+        const dest = this.folders.find(x => x.id === target.id);
+        if (!dest || dest.id === f.id) return false;
+        let parent = target.position === "before" || target.position === "after" ? dest.parent : dest.id;
+        const seen = new Set<string>();
+        while (parent) {
+          if (parent === f.id || seen.has(parent)) return false;
+          seen.add(parent); parent = this.folders.find(x => x.id === parent)?.parent;
+        }
+        return true;
+      }));
+      const select = el("button", "icon-btn", "✓");
+      select.title = "Select all bodies in group";
+      select.disabled = !items.some(r => r.isBody);
+      select.addEventListener("click", () => this.h.selectBodies?.(items.filter(r => r.isBody).map(r => r.id)));
+      li.insertBefore(select, ren);
+    }
     this.list.append(li);
   }
 

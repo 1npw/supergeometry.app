@@ -77,6 +77,8 @@ export interface AppContext {
   /** A sketch by its id, or a 3D Sketch's loop plane as a sketch of its own. */
   sketchFeature(id: string): SketchFeature | undefined;
   mainTools(): ToolItem[];
+  /** Super Pro project-local body clipboard commands. */
+  clipboardTools?(): ToolItem[];
   /** Give a variable another name, everywhere it is used. What is wrong with the name, or null: done. */
   renameVar(from: string, to: string): string | null;
   /** Set a variable's formula; false when it isn't a valid value (nothing changes). */

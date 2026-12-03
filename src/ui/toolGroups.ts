@@ -13,6 +13,7 @@ export const GROUP_OF: Record<string, string> = {
   text: "sketch", offset: "sketch", projs: "sketch",
   editFreeform: "freeform", fillHole: "freeform", thicken: "freeform",
   planePerp: "construct", planeEdge: "construct", proje: "construct",
+  copyBody: "transform", pasteBody: "transform", duplicateBody: "transform", linkedDuplicateBody: "transform",
   moveBody: "transform", moveVertex: "transform", patl: "transform", patc: "transform", copySketch: "transform", align: "transform",
   offsetFromEdge: "modify", meshFaces: "modify",
   drawing: "more", material: "more",
@@ -29,6 +30,7 @@ export const RANK = [
   "fillet", "chamfer", "shell", "offsetFace", "fix", "offsetEdge", "thread", "wrap",
   "subtract", "union", "intersect", "split",
   // (Move's three ways together: in Transform's own list now, not under Move.)
+  "copyBody", "pasteBody", "duplicateBody", "linkedDuplicateBody",
   "move", "translate", "rotate", "mirror", "pattern", "scale",
   "plane", "axis", "proje",
   "ff-box", "ff-cylinder", "ff-sphere", "ff-torus", "ff-plane", "faceFreeform", "connect",

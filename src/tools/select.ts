@@ -700,12 +700,16 @@ export class SelectTool implements Tool {
   // --------------------------------------------------------------- menus
 
   /** The list for what's picked, its groups apart with a dim line. */
+  appearanceActions(): ToolItem[] {
+    return this.bodyActions().filter(it => ["color", "material", "opacity"].includes(it.id));
+  }
+
   private actions(): ToolItem[] {
     // Each tool that has a telling picture of what it would do to the pick shows it while the pointer is over it.
     const sel = this.picks;
     const look = (items: ToolItem[]): ToolItem[] =>
       items.map((it) => ({ ...it, peek: () => peekSegs(this.app, it.id, sel), ...(it.children ? { children: look(it.children) } : {}) }));
-    return withGroups(look(this.actionList()));
+    return withGroups(look([...this.actionList(), ...(this.app.clipboardTools?.() ?? [])]));
   }
 
   /**
@@ -1064,6 +1068,7 @@ export class SelectTool implements Tool {
         ? [{ id: "wholePattern", label: "Whole Pattern", icon: "patternCircular" as const, sub: `${pattern.length} bodies`, run: () => app.setSelection([...app.selection, ...pattern.filter((id) => !chosen.has(id)).map((body) => ({ kind: "body" as const, body }))]) }]
         : []),
       { id: "move", label: "Move/Rotate", icon: "move", shortcut: "M", active: true, run: () => app.setTool(new TransformOp(app, "move", bodies)) },
+
       {
         id: "scale",
         label: "Scale",
@@ -1676,7 +1681,7 @@ function cap(s: string): string {
 /** Which group a list entry belongs to (a dim line goes between groups). */
 const GROUP: Record<string, string> = {
   deselect: "pick", editFreeform: "pick", connect: "pick", fillHole: "pick", thicken: "pick", wholePattern: "pick",
-  move: "move", moveVertex: "move", moveBody: "move", scale: "move", translate: "move", rotate: "move", mirror: "move", patl: "move", patc: "move", copySketch: "move", align: "move",
+  move: "move", moveVertex: "move", moveBody: "move", copyBody: "move", pasteBody: "move", duplicateBody: "move", linkedDuplicateBody: "move", scale: "move", translate: "move", rotate: "move", mirror: "move", patl: "move", patc: "move", copySketch: "move", align: "move",
   sketch: "make", extrude: "make", revolve: "make", sweep: "make", loft: "make", shell: "make", split: "make", fillet: "make", chamfer: "make", thread: "make", hole: "make", lip: "make", boss: "make", snap: "make", rib: "make", meshFaces: "make", offsetFace: "make", offsetEdge: "make", offset: "make", replace: "make", fill: "make", fillToPlane: "make", text: "make", wrap: "make", proje: "make", projs: "make", total: "make",
   union: "combine", subtract: "combine", intersect: "combine",
   axis: "construct", plane: "construct", planePerp: "construct",

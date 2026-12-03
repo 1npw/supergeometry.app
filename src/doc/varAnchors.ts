@@ -46,6 +46,8 @@ export function namesIn(expr: string): string[] {
     // A unit after a number ("3 mm", "3mm") is no name.
     const before = expr.slice(0, m.index).trimEnd();
     if (UNIT_WORDS.has(m[0].toLowerCase()) && /[\d.)]$/.test(before)) continue;
+    // A number's exponent ("2e-3", "1e5") is no name either.
+    if (/^e\d*$/i.test(m[0]) && /(?:^|[^a-z0-9_])\d*\.?\d+\.?$/i.test(expr.slice(0, m.index))) continue;
     if (!out.includes(m[0])) out.push(m[0]);
   }
   return out;

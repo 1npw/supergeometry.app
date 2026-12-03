@@ -23,7 +23,8 @@ import { stepColours } from "./stepColours";
  */
 export function acceptFor(accept: string): string {
   const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  return apple && accept.split(",").some((a) => a.trim().startsWith(".")) ? "" : accept;
+  const android = /Android/i.test(navigator.userAgent);
+  return (apple || android) && accept.split(",").some((a) => a.trim().startsWith(".")) ? "" : accept;
 }
 
 export function pickFile(accept: string): Promise<File | null> {
@@ -106,7 +107,7 @@ export function sayRounds(app: AppContext, id: string, name: string, before = -1
 }
 
 export async function insertFile(app: AppContext, selectedFile?: File, libraryOnly = false): Promise<void> {
-  const file = selectedFile ?? await pickFile(".step,.stp,.stl,.obj,.3mf,.glb,.gltf,.brep,.brp,.fcstd,.ifc,.dxf,.svg,.dwg,.super,.tessel");
+  const file = selectedFile ?? await pickFile(".step,.stp,.stl,.obj,.3mf,.glb,.gltf,.brep,.brp,.fcstd,.ifc,.dxf,.svg,.dwg,.super,.tessel,.json");
   if (!file) return;
   const ext = file.name.split(".").pop()!.toLowerCase();
   try {
@@ -133,7 +134,7 @@ export async function insertFile(app: AppContext, selectedFile?: File, libraryOn
       app.ui.toast(`Inserted ${entities.length} curves (${fmtLen(size[0])} × ${fmtLen(size[1])}) as a sketch on the ground plane`);
       return;
     }
-    if (ext === "super" || ext === "tessel") {
+    if (ext === "super" || ext === "tessel" || ext === "json") {
       // (Not a mesh in it far over what can be brought in: see MESH_MAX.)
       const theirs = parseProject(await file.text());
       const parts = theirs.features;
@@ -230,7 +231,7 @@ function insertProject(app: AppContext, theirs: ProjectDoc, name: string): void 
   app.store.commit((d) => (done = insertProjectInto(d, theirs, name, newId)));
   const made = done as Inserted | null;
   if (!made) return;
-  const title = name.replace(/\.(super|tessel)$/i, "");
+  const title = name.replace(/\.(super|tessel)(\.json)?$|\.json$/i, "");
   app.ui.toast(
     `Inserted ${made.steps.length} step${made.steps.length === 1 ? "" : "s"} from ${name}: one group in History and one folder in Items, both named ${title}` +
       (made.clashes.length ? `. This project's own value is used for ${made.clashes.join(", ")}` : ""),
@@ -581,17 +582,17 @@ export async function importLibraryModel(
   app: AppContext
 ): Promise<ProjectDoc | null> {
   const file = await pickFile(
-    ".step,.stp,.stl,.obj,.3mf,.glb,.gltf,.brep,.brp,.fcstd,.ifc,.dxf,.svg,.super,.tessel"
+    ".step,.stp,.stl,.obj,.3mf,.glb,.gltf,.brep,.brp,.fcstd,.ifc,.dxf,.svg,.super,.tessel,.json"
   );
 
   if (!file) return null;
 
   const doc = emptyDoc();
-  doc.name = file.name.replace(/\.[^.]+$/, "");
+  doc.name = file.name.replace(/\.(super|tessel)\.json$|\.[^.]+$/i, "");
 
   const ext = file.name.split(".").pop()?.toLowerCase();
 
-  if (ext === "super" || ext === "tessel") {
+  if (ext === "super" || ext === "tessel" || ext === "json") {
     const project = parseProject(await file.text());
     project.name = doc.name;
     return project;

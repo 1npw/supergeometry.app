@@ -3148,13 +3148,13 @@ export class App implements AppContext {
   private open(): void {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = acceptFor(".super,.tessel,application/json");
+    input.accept = acceptFor(".super,.tessel,.json,application/json");
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
       try {
         const doc = parseProject(await file.text());
-        doc.name = file.name.replace(/\.(super|tessel)$/i, "");
+        doc.name = file.name.replace(/\.(super|tessel)(\.json)?$|\.json$/i, "");
         // A project of its own in the library (the open one is kept as it was).
         await this.switchProject(doc, newProjectId());
       } catch (err) {

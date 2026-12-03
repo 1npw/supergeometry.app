@@ -21,7 +21,9 @@ async function nativeSave(blob: Blob, name: string): Promise<void> {
 
   await NativeSave.save({
     name,
-    mime: blob.type || "application/octet-stream",
+    mime: /\.(super|tessel)$/i.test(name)
+      ? "application/octet-stream"
+      : (blob.type || "application/octet-stream"),
     data
   });
 }

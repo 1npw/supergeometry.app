@@ -15,6 +15,10 @@ check("36/sqrt(3)", "length", 36 / Math.sqrt(3)); // a hex's corner radius from 
 check("af/sqrt(3)", "length", 36 / Math.sqrt(3));
 check("2^3", "number", 8);
 check("2^3^2", "number", 512); // right to left
+check("-2^2", "number", -4); // the power first, then the sign
+check("-2^2", "length", -4);
+check("2^-1", "number", 0.5);
+check("3 - -2^2", "number", 7);
 check("3*2^2", "length", 12);
 check("10*sin(30)", "length", 5); // degrees
 check("cos(60)", "number", 0.5);

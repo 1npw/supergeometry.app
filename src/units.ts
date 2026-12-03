@@ -176,6 +176,10 @@ class Parser {
 
   /** a ^ b, right to left; both sides as plain numbers in the field's unit. */
   private power(): number {
+    // A sign before a power is the power's: -2^2 is -4.
+    this.ws();
+    if (this.s[this.i] === "-") return this.i++, -this.power();
+    if (this.s[this.i] === "+") return this.i++, this.power();
     const v = this.factor();
     this.ws();
     if (this.s[this.i] !== "^") return v;

@@ -464,9 +464,12 @@ export class QuickActions {
     if (!this.grid.hidden && this.spot) return put(s[0] + this.spot[0], s[1] + this.spot[1]);
     // (A face's arrow points out along its normal: they go the other way on the screen, not under it.)
     const first: [number, number][] = [];
+    // (The arrow's head, where it is taken hold of: see `offArrow`.)
+    let head: [number, number] | null = null;
     if (this.facing) {
-      const k = this.view.cam.worldPerPixel(this.view.height) * 60;
+      const k = this.view.cam.worldPerPixel(this.view.height) * 64;
       const tip = this.view.toScreen([this.at[0] + this.facing[0] * k, this.at[1] + this.facing[1] * k, this.at[2] + this.facing[2] * k]);
+      head = tip;
       const dx = tip ? s[0] - tip[0] : 0;
       const dy = tip ? s[1] - tip[1] : 0;
       const l = Math.hypot(dx, dy);
@@ -481,6 +484,12 @@ export class QuickActions {
     const boxes = [...document.querySelectorAll<HTMLElement>(".dim-widget")].filter((b) => !this.box.contains(b)).map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
     const M = 18;
     const clear = ([x, y]: [number, number]) => !boxes.some((r) => x + hw + M > r.left && x - hw - M < r.right && y + hh + M > r.top && y - hh - M < r.bottom);
+    // Nor near the head of the pick's arrow, nor on its foot: the arrow is there to be dragged, and with the face
+    // seen nearly straight on its head is right by the middle of the face - the card stood against it, and a finger
+    // meant for the arrow landed on the card. (A finger's width clear of the head, all round.)
+    const KEEP = isCoarse ? 58 : 46;
+    const far = (pt: [number, number], [x, y]: [number, number], keep: number) => Math.hypot(Math.max(Math.abs(x - pt[0]) - hw, 0), Math.max(Math.abs(y - pt[1]) - hh, 0)) >= keep;
+    const offArrow = (q: [number, number]) => !head || (far(head, q, KEEP) && far(s, q, 24));
     // Nor near where it was clicked: the next click there is on the model, not on a button.
     const p = this.press;
     const offPress = ([x, y]: [number, number]) => !p || Math.abs(p[0] - x) > hw + CLEAR_OF_PRESS || Math.abs(p[1] - y) > hh + CLEAR_OF_PRESS;
@@ -500,7 +509,7 @@ export class QuickActions {
     for (const { u, d0 } of ways)
       for (let more = 0; more < 900 && (!best || more < best.more); more += 6) {
         const q = clampToFree([s[0] + u[0] * (d0 + more), s[1] + u[1] * (d0 + more)], hw, hh);
-        if (clear(q) && offPress(q)) {
+        if (clear(q) && offPress(q) && offArrow(q)) {
           best = { q, more };
           break;
         }

@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-03",
     fixed: [
+      "The window beside a picked face keeps a finger's width clear of the yellow arrow's head: with the face seen nearly straight on it stood against the arrow, which was hard to take hold of.",
       "What is lit under the pointer is what a tap takes: a pencil that lands a little beside the edge or corner it lit selects that one, not the face behind it. An edge and a corner are also easier to hit with a pencil.",
       "A pencil's tap whose tip slides a little as it lands is a tap more surely: it has more room before it counts as a drag, and a short quick stroke that began to turn the view or draw a box is put back and taken as the tap it was.",
       "Materials: with many bodies the list of them no longer takes the whole window. It is a few rows to scroll, one line a body, under a heading that folds it away (folded on a phone), and the materials always have their room. A body picked: Materials is under More beside it, after Color and Fade.",

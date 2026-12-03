@@ -7955,6 +7955,14 @@ html[data-screen="phone"] body.sentence-ui #toast {
   overflow-y: auto;
   touch-action: pan-y;
 }
+/* A touch screen: More's card open stands in front of the pick's value box (a face's distance, an edge's radius).
+   The box is in front of the round buttons otherwise - but over the open card it covered tools, and a finger meant
+   for one of them landed in the box. */
+@media (pointer: coarse), (max-width: 720px) {
+  .quick-actions:has(.quick-rest:not([hidden])) {
+    z-index: 60;
+  }
+}
 /* Any screen bigger than a phone's - a tablet's too, worked by finger: all of them in view at once, as tall as it
    takes (it was a short card to scroll, on a tablet with room for the whole of it). */
 html:not([data-screen="phone"]) .quick-rest {

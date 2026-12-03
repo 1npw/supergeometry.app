@@ -19,6 +19,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-03",
     fixed: [
+      "On a touch screen, More's card of the round buttons opens in front of the pick's value box (the box lay over its tools, and a finger meant for one of them landed in the box).",
       "Import: a 3MF saved by a slicer (the mesh kept in a file of its own inside it) opens - it said there were no triangles in it.",
       "Import: an SVG whose paths are written tightly (an arc's two flags run together, as minifiers write them) comes in right; a STEP file's colours written as 1.E+000 are read right.",
       "Insert > Project from a project in another unit keeps its sizes: an inch project's 2 was read as 2 mm.",

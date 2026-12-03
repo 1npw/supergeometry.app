@@ -2747,7 +2747,7 @@ export class App implements AppContext {
     const choice = await this.ui.ask(
       news && coming ? `Update to version ${coming.version}?` : "Update?",
       news
-        ? `This update brings what is listed below. The app reloads with it. ${keeps}`
+        ? `You have version ${__APP_VERSION__}. Everything that has come since is listed below, day by day. The app reloads with it. ${keeps}`
         : coming
           ? `You already have the newest version (${coming.version}): there is nothing new to bring in. Updating only loads the app's files afresh. ${keeps}`
           : `The app reloads with its newest version. ${keeps}`,

@@ -75,7 +75,11 @@ const two = (h: number) => [...block("A", 0, 0, 30, 30, h), ...block("B", -100, 
 
   // The block beside it made taller: nothing built on the bar loses its face.
   r = await regenerate([...two(40), f1, f2, up, { ...f3, edges: f3.edges.filter((e: any) => e.length > 40) } as Feature]);
-  check("the other block changed: the steps on the bar still find their faces", !r.errors.length, said(r));
+  // (The rounding of the top's long edges, picked before the top was pulled up 5: those edges are the pulled-up
+  // part's now. It went to the bar's bottom edges, with no word - now said to be gone, or found at the top.)
+  const f3at = r.bodies.find((x: any) => x.id === "B").faces.filter((x: any) => x.step === "f3").map((x: any) => x.center[2]);
+  check("the other block changed: the steps on the bar still find their faces", !r.errors.some((e: any) => e.featureId !== "f3"), said(r));
+  check("...and the top's rounding is not put on the bar's bottom edges", f3at.every((z: number) => z > 20), JSON.stringify(f3at));
 }
 
 // A project saved when the bar's top was put down to the block's step: its picks are still found.

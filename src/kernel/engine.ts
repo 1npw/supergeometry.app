@@ -6821,6 +6821,20 @@ function otherEnd(curve: string): string | null {
   return m ? `${m[1] ?? ""}cap:${m[2] === "1" ? 2 : 1}@${curve.slice(m[0].length)}` : null;
 }
 
+/** An end's name: "…cap:1@r:0" (the step, which end, and the sketch curve nearest its middle). */
+const CAP_NAME = /^((?:.*\|)?cap:\d)@.*$/;
+/** Edge origins with each end named by its number alone (sorted, as saved). */
+const capsLoose = (cs: string[]) => cs.map((c) => c.replace(CAP_NAME, "$1")).sort();
+/** Which end of which step each end name is: the near one (on the sketch's plane) or the far one. */
+function endsOf(cs: string[]): Map<string, "near" | "far"> {
+  const out = new Map<string, "near" | "far">();
+  for (const c of cs) {
+    const m = /^(.*\|)?cap:(\d)@/.exec(c);
+    if (m) out.set(m[1] ?? "", m[2] === "0" ? "near" : "far");
+  }
+  return out;
+}
+
 function resolveEdge(body: Shape3D, ref: EdgeRef, rounding = false): Edge {
   const size = ref.length || 1;
   // (Saved directions are of unit length; one that isn't - written by hand, or by a
@@ -6863,11 +6877,29 @@ function resolveEdge(body: Shape3D, ref: EdgeRef, rounding = false): Edge {
       same = all.filter((_, i) => isIt(i));
     }
   }
+  // An end of an extrusion is named with the sketch curve nearest its middle ("cap:1@r:2"): which curve that is
+  // changes with the sketch's proportions, or a cut across the end. Still that end: by its number alone. (A rounding
+  // of a block's top edge went to its bottom edge when the block was made wider and taller.)
+  let isOne = isIt;
+  if (origins && !same.length && curves!.some((c) => CAP_NAME.test(c))) {
+    const want = capsLoose(curves!);
+    const one = (i: number) => !!origins[i] && !seams?.[i] && sameSteps(capsLoose(origins[i]!), want);
+    const found = all.filter((_, i) => one(i));
+    if (found.length) ((same = found), (isOne = one));
+  }
   if (same.length === 1) return same[0];
+  // Nor, looked for by place, an edge of the other end of the same step: the near end's for the far end's.
+  const ends = endsOf(curves ?? []);
+  const otherSide = (i: number) => {
+    if (!ends.size || !origins?.[i]) return false;
+    const mine = endsOf(origins[i]!);
+    return [...mine].some(([k, side]) => ends.has(k) && ends.get(k) !== side);
+  };
   for (const [i, edge] of all.entries()) {
     if (steps && !sameSteps(steps[i], ref.steps!)) continue;
-    if (same.length && !isIt(i)) continue;
+    if (same.length && !isOne(i)) continue;
     if (seams?.[i]) continue;
+    if (!same.length && otherSide(i)) continue;
     const ei = table.infoOf(i);
     const align = Math.min(1, Math.abs(dot(ei.dir, refDir)));
     const like = (1 - align) * 2 + Math.abs(Math.log((ei.length + 1e-9) / (ref.length + 1e-9)));

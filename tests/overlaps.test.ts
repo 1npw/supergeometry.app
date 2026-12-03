@@ -80,4 +80,9 @@ check("nothing drawn, or one line: nothing", overlaps([]).length === 0 && overla
   const ms = performance.now() - t0;
   check("1500 lines and one hidden duplicate: found, in well under a tenth of a second", o.length === 1 && o[0].ids.includes("dup") && ms < 100, `${o.length} in ${ms.toFixed(1)} ms`);
 }
+// Upright lines on one another, one leaning a hair right and the other a hair left (a projected edge, a turned shape).
+{
+  const es = [{ id: "a", kind: "line", a: [5, 0], b: [5 + 1e-9, 10] }, { id: "b", kind: "line", a: [5, 2], b: [5 - 1e-9, 12] }] as SketchEntity[];
+  check("upright lines on one another, leaning a hair either way: their overlap found", overlaps(es).length === 1, JSON.stringify(overlaps(es)));
+}
 done();
